@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  A desktop tool for Windows and macOS that turns videos, GIFs and images into Telegram stickers in bulk<br>
+  A Windows desktop tool that turns videos, GIFs and images into Telegram stickers in bulk<br>
   Trim clips, crop the frame, set emoji and keywords, then convert everything to spec-compliant WebM / WebP stickers in one click
 </p>
 
@@ -17,7 +17,6 @@
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=latest" alt="Latest release"></a>
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
-  <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
@@ -62,9 +61,8 @@ Get it from [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases
 |---|---|
 | `TelegramStickerMaker-x.y.z-win64-setup.exe` | Installer; installs for the current user by default, no admin rights needed |
 | `TelegramStickerMaker-x.y.z-win64.zip` | Portable version; unzip and double-click `TelegramStickerMaker.exe` |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS version; open it and drag the app into Applications |
 
-Requirements: Windows 10 / 11, 64-bit; or macOS 12 or later on Apple Silicon (M-series chips). Every package bundles its runtimes, nothing else to install.
+Requirements: Windows 10 / 11, 64-bit. Both packages bundle their runtimes, nothing else to install.
 
 ## 🚀 Quick start
 
@@ -106,12 +104,6 @@ The app isn't signed with a paid code-signing certificate, so Windows SmartScree
 </details>
 
 <details>
-<summary><b>macOS says the developer cannot be verified / the app can't be opened</b></summary>
-
-The macOS version isn't notarized by Apple, so macOS blocks it the first time. Go to System Settings → Privacy & Security and click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` in Terminal and open it again. You only need to do this once.
-</details>
-
-<details>
 <summary><b>How do I use AI emoji matching?</b></summary>
 
 Click "⚙️ AI settings" in the toolbar and fill in the API key, base URL and model name. Any vision model that speaks the OpenAI Chat Completions format works (OpenAI, Gemini, Moonshot, OneAPI-style relays and so on). If the model name is left empty it defaults to `gemini-3.5-flash-lite`, but an empty base URL means the official OpenAI address; to use Gemini, set the base URL to `https://generativelanguage.googleapis.com/v1beta/openai/`. If the base URL points to your own machine (localhost / 127.0.0.1), the key can be left empty. Recognition only looks at the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.
@@ -126,7 +118,7 @@ Long clips with complex, fast-moving content may not fit in 256 KB even at the l
 <details>
 <summary><b>Where are settings and caches stored?</b></summary>
 
-By default in `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS (settings, the auto-saved list and preview caches). You can move it to another drive with "Data folder" on the right, and "Clear preview cache" frees up space. Uninstalling keeps this data, so you can pick up where you left off after reinstalling.
+By default in `%LOCALAPPDATA%\TelegramStickerMaker` (settings, the auto-saved list and preview caches). You can move it to another drive with "Data folder" on the right, and "Clear preview cache" frees up space. Uninstalling keeps this data, so you can pick up where you left off after reinstalling.
 </details>
 
 ## 🛠️ Development
