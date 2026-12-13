@@ -11,6 +11,9 @@
 namespace tsm::FilterGraph {
 
 namespace {
+// 只列带 Alpha 的格式：YUVA 透明视频原样通过，调色板 / 灰度透明图转成 RGBA 系
+constexpr char kAlphaFormats[] = "format=pix_fmts=yuva420p|yuva422p|yuva444p|gbrap|rgba|bgra|argb|abgr|ya8";
+
 QString fpsValue(double fps)
 {
     QString s = QString::number(fps, 'f', 3);
@@ -54,6 +57,10 @@ bool writeRoundMask(QSize size, double radius, const QString& path)
 QString build(const Spec& spec)
 {
     QStringList chain;
+    // 素材带透明时先锁定到带 Alpha 的像素格式。调色板 PNG（pal8 + tRNS）在 FFmpeg 里不算带透明的格式，
+    // 缩放到 atadenoise 之间会被协商成 gbrp，透明区域就露出调色板里的底色
+    if (spec.sourceAlpha)
+        chain << QString::fromLatin1(kAlphaFormats);
     if (spec.mirror)
         chain << QStringLiteral("hflip");
     if (spec.crop) {

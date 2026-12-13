@@ -242,6 +242,26 @@ private slots:
         QVERIFY(!g.contains(QStringLiteral("unsharp")));
         QVERIFY(!g.contains(QStringLiteral("atadenoise")));
     }
+
+    // 调色板 PNG 的透明：带透明的素材先锁定 Alpha 格式，再做镜像 / 缩放 / 降噪
+    void filterGraphKeepsSourceAlphaFormat()
+    {
+        FilterGraph::Spec s;
+        s.mirror = true;
+        s.scale = {512, 443};
+        s.canvas = {512, 443};
+        s.sourceAlpha = true;
+        s.alphaOutput = true;
+        s.rgbaOutput = true;
+        const QString g = FilterGraph::build(s);
+        QVERIFY(g.startsWith(QStringLiteral("[0:v]format=pix_fmts=")));
+        QVERIFY(g.indexOf(QStringLiteral("format=pix_fmts=")) < g.indexOf(QStringLiteral("hflip")));
+        QVERIFY(g.contains(QStringLiteral("yuva420p|")));
+        QVERIFY(g.contains(QStringLiteral("|rgba|")));
+
+        s.sourceAlpha = false;
+        QVERIFY(!FilterGraph::build(s).contains(QStringLiteral("pix_fmts")));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPlan)
