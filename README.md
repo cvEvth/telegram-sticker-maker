@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  把视频、动图、图片批量做成 Telegram 贴纸的桌面工具（Windows / macOS）<br>
+  把视频、动图、图片批量做成 Telegram 贴纸的Windows 桌面工具<br>
   截取片段、裁切画面、配好 Emoji 和关键词，一键转换成符合官方规格的 WebM / WebP 贴纸
 </p>
 
@@ -17,7 +17,6 @@
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="最新版本"></a>
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=%E4%B8%8B%E8%BD%BD" alt="下载次数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
-  <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
@@ -62,9 +61,8 @@
 |---|---|
 | `TelegramStickerMaker-x.y.z-win64-setup.exe` | 安装程序，默认装到当前用户，不需要管理员权限 |
 | `TelegramStickerMaker-x.y.z-win64.zip` | 便携版，解压后双击 `TelegramStickerMaker.exe` 即可运行 |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后把程序拖进「应用程序」文件夹 |
 
-系统要求：Windows 10 / 11 64 位；macOS 12 及以上，Apple Silicon（M 系列芯片）。所有安装包都自带运行库，不需要另外安装任何东西。
+系统要求：Windows 10 / 11 64 位。两个包都自带运行库，不需要另外安装任何东西。
 
 ## 🚀 快速上手
 
@@ -106,12 +104,6 @@
 </details>
 
 <details>
-<summary><b>macOS 提示无法验证开发者 / 无法打开</b></summary>
-
-macOS 版没有经过 Apple 公证，第一次打开会被拦下。到「系统设置 → 隐私与安全性」里点「仍要打开」，或在终端执行 `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` 后再打开。只需要处理一次。
-</details>
-
-<details>
 <summary><b>AI 匹配 Emoji 怎么用</b></summary>
 
 点工具栏的「⚙️ AI 设置」，填写 API Key、Base URL 和模型名称。支持任何兼容 OpenAI Chat Completions 格式的视觉模型（如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转）。模型名称留空时默认用 `gemini-3.5-flash-lite`，但 Base URL 留空时是 OpenAI 官方地址；用 Gemini 时 Base URL 要填 `https://generativelanguage.googleapis.com/v1beta/openai/`。Base URL 指向本机（localhost / 127.0.0.1）时可以不填 Key。识别时只看最终贴纸区域（已应用裁切、圆角、镜像），视频会取几帧拼成一张图。
@@ -126,7 +118,7 @@ macOS 版没有经过 Apple 公证，第一次打开会被拦下。到「系统�
 <details>
 <summary><b>设置和缓存保存在哪里</b></summary>
 
-默认在 Windows 的 `%LOCALAPPDATA%\TelegramStickerMaker`、macOS 的 `~/Library/Preferences/TelegramStickerMaker`（设置、自动保存的列表、预览缓存）。可以在右侧「数据目录」里改到别的盘，「清除预览缓存」可以释放空间。卸载程序时会保留这些数据，重新安装后可以继续使用。
+默认在 `%LOCALAPPDATA%\TelegramStickerMaker`（设置、自动保存的列表、预览缓存）。可以在右侧「数据目录」里改到别的盘，「清除预览缓存」可以释放空间。卸载程序时会保留这些数据，重新安装后可以继续使用。
 </details>
 
 ## 🛠️ 开发
