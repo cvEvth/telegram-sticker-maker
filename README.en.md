@@ -23,7 +23,7 @@
 <p align="center">
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ Download latest</b></a>
   ·
-  <a href="https://www.cvevth.top/sticker"><b>🌐 Create a sticker pack online</b></a>
+  <a href="https://sticker.cvevth.top/new"><b>🌐 Create a sticker pack online</b></a>
 </p>
 
 <p align="center">
@@ -79,7 +79,7 @@ One video can be cut into several clips, each with its own start and end, crop b
 
 ### 🎉 Create a sticker pack
 
-After converting, go to **[www.cvevth.top/sticker](https://www.cvevth.top/sticker)** to create your Telegram sticker pack, or send the zip straight to the Telegram bot **@cvEvthBot**.
+After converting, go to **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** to create your Telegram sticker pack, or send the zip straight to the Telegram bot **@cvEvthBot**.
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Conversion finished"></p>
 

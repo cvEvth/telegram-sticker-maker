@@ -13,7 +13,7 @@
 
 #define AppName "Telegram Sticker Maker"
 #define AppExe "TelegramStickerMaker.exe"
-#define SiteUrl "https://www.cvevth.top/sticker"
+#define SiteUrl "https://sticker.cvevth.top/new"
 
 [Setup]
 AppId={{6F3C2B9E-4D1A-4E7B-9C55-2A8F1D7E3B60}

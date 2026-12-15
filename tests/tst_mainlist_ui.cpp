@@ -199,7 +199,7 @@ private slots:
                 }
             return false;
         };
-        const QUrl site(QStringLiteral("https://www.cvevth.top/sticker"));
+        const QUrl site(QStringLiteral("https://sticker.cvevth.top/new"));
 
         const QString outDir = m_dir.filePath(QStringLiteral("promo_out"));
         {
@@ -239,10 +239,10 @@ private slots:
         emit window.findChild<SettingsPanel*>()->startRequested();
         ConversionDoneDialog* dialog = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT((dialog = window.findChild<ConversionDoneDialog*>()) && dialog->isVisible(), 120000);
-        QVERIFY(logs.join(u'\n').contains(QStringLiteral("前往 https://www.cvevth.top/sticker 创建")));
+        QVERIFY(logs.join(u'\n').contains(QStringLiteral("前往 https://sticker.cvevth.top/new 创建")));
         bool mentionsSite = false;
         for (QLabel* l : dialog->findChildren<QLabel*>())
-            mentionsSite |= l->text().contains(QStringLiteral("www.cvevth.top/sticker"));
+            mentionsSite |= l->text().contains(QStringLiteral("sticker.cvevth.top/new"));
         QVERIFY(mentionsSite);
         QTest::qWait(200);
         snapshot(dialog, QStringLiteral("promo_done_dialog.png"));
@@ -258,7 +258,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("批量转换已全部完成")), 120000);
         QTest::qWait(300);
         QVERIFY(window.findChild<ConversionDoneDialog*>() == nullptr);
-        QVERIFY(logs.join(u'\n').contains(QStringLiteral("cvevth.top/sticker")));
+        QVERIFY(logs.join(u'\n').contains(QStringLiteral("sticker.cvevth.top/new")));
 
         disconnect(conn);
         QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
