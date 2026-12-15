@@ -100,7 +100,7 @@ void EmojiDialog::append(const QString& e)
     const QString next = emoji() + e;
     if (AiEmoji::extractEmoji(next, false) != next) {
         m_preview->setProperty("warning", true);
-        m_preview->setText(tr("最多 %1 个字符，放不下了").arg(AiEmoji::kMaxEmojiChars));
+        m_preview->setText(tr("已达上限 %1 个字符").arg(AiEmoji::kMaxEmojiChars));
         m_preview->style()->polish(m_preview);
         return;
     }
@@ -117,7 +117,7 @@ void EmojiDialog::refreshPreview()
     if (text.isEmpty()) {
         message = tr("将清除选中贴纸的 Emoji");
     } else if (result.isEmpty()) {
-        message = tr("没有识别到 Emoji，保存后将清除");
+        message = tr("未识别到 Emoji，保存后将清除");
         warning = true;
     } else {
         QString compact = text;

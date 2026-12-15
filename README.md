@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  把视频、动图、图片批量做成 Telegram 贴纸的桌面工具（Windows / macOS）<br>
-  截取片段、裁切画面、配好 Emoji 和关键词，一键转换成符合官方规格的 WebM / WebP 贴纸
+  批量将视频、动图和图片转换为 Telegram 贴纸的桌面工具（Windows / macOS）<br>
+  支持截取片段、裁切画面、设置 Emoji 和关键词，输出符合官方规格的 WebM / WebP 贴纸
 </p>
 
 <p align="center">
@@ -37,57 +37,57 @@
 
 ### 🎯 转换
 
-- **一键符合 Telegram 规格**：视频和动图转成 WebM（VP9）视频贴纸，图片转成 WebP 静态贴纸；尺寸、帧率、体积自动处理，不用自己调参数
-- **画质尽量高，体积一定不超限**：按时长和运动量规划码率与帧率，两遍编码；超出 256KB 自动降码率或帧率重试，偏小时上调码率把画质"填满"
-- **超过 3 秒也能用**：保留全部帧，只把文件头里的时长改写为 2.99 秒，可以通过 @Stickers 机器人的时长检查（这是利用机器人只看文件头时长的做法，Telegram 以后改规则可能会失效）
-- **素材格式多**：MP4、MKV、WebM、MOV、AVI、FLV、GIF、APNG、动态 WebP、PNG、JPG、WebP、BMP、TIFF、HEIC；透明视频、透明 GIF / PNG 都会保留透明
-- **自定义表情**：切换到 100×100 模式，一次做好一套自定义表情（Custom Emoji）
+- **符合 Telegram 规格**：视频和动图转为 WebM（VP9）视频贴纸，图片转为 WebP 静态贴纸；尺寸、帧率和体积自动处理
+- **体积不超限，画质尽量高**：按时长和运动量规划码率与帧率，两遍编码；超过 256 KB 时降低码率或帧率重试，体积偏小时提高码率
+- **支持超过 3 秒的视频**：保留全部帧，仅将文件头中的时长改写为 2.99 秒，以通过 @Stickers 机器人的时长检查。该做法依赖机器人只读取文件头时长，Telegram 调整规则后可能失效
+- **输入格式**：MP4、MKV、WebM、MOV、AVI、FLV、GIF、APNG、动态 WebP、PNG、JPG、WebP、BMP、TIFF、HEIC；保留视频、GIF 和 PNG 的透明通道
+- **自定义表情**：100×100 模式，批量制作自定义表情（Custom Emoji）
 
 ### 🎬 剪辑
 
-- **截取与裁切**：在时间轴上打点，从一段视频里截出多个片段；裁切框支持比例锁定、圆角、圆形和镜像；点击片段自动循环预览
-- **Emoji 与关键词**：双击设置 Emoji，右键批量设置 Emoji 和关键词；也可以接入兼容 OpenAI 的视觉模型，自动识别画面情绪匹配 Emoji
+- **截取与裁切**：在时间轴上打点，从一段视频截取多个片段；裁切框支持锁定比例、圆角、圆形和镜像；选中片段时循环预览
+- **Emoji 与关键词**：双击设置 Emoji，右键批量设置 Emoji 和关键词；可接入兼容 OpenAI 的视觉模型，根据画面自动匹配 Emoji
 
 ### 💡 体验
 
-- **多语言界面**：简体中文、English、Русский，默认跟随系统语言，可以点右上角的 🌏 按钮切换
-- **浅色 / 深色主题**：默认跟随系统，也可以点右上角的主题按钮（🌓 / ☀️ / 🌙）固定为浅色或深色，切换立即生效
-- **不怕中断**：列表和所有编辑自动保存，关掉再打开会原样恢复；也能导出原片和参数清单，换台电脑继续编辑
+- **界面语言**：简体中文、English、Русский，默认跟随系统，通过右上角 🌏 按钮切换
+- **浅色 / 深色主题**：默认跟随系统，通过右上角主题按钮（🌓 / ☀️ / 🌙）切换，即时生效
+- **自动保存**：列表和全部编辑自动保存，重启后恢复；可导出原片和参数清单，在其他电脑上继续编辑
 
 ## 📦 下载安装
 
-到 [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest) 下载：
+从 [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest) 下载：
 
 | 文件 | 说明 |
 |---|---|
-| `TelegramStickerMaker-x.y.z-win64-setup.exe` | 安装程序，默认装到当前用户，不需要管理员权限 |
-| `TelegramStickerMaker-x.y.z-win64.zip` | 便携版，解压后双击 `TelegramStickerMaker.exe` 即可运行 |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后把程序拖进「应用程序」文件夹 |
+| `TelegramStickerMaker-x.y.z-win64-setup.exe` | 安装程序，默认安装到当前用户，无需管理员权限 |
+| `TelegramStickerMaker-x.y.z-win64.zip` | 便携版，解压后运行 `TelegramStickerMaker.exe` |
+| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后将程序拖入「应用程序」文件夹 |
 
-系统要求：Windows 10 / 11 64 位；macOS 12 及以上，Apple Silicon（M 系列芯片）。所有安装包都自带运行库，不需要另外安装任何东西。
+系统要求：Windows 10 / 11 64 位；macOS 12 及以上，Apple Silicon。安装包已包含所需运行库。
 
 ## 🚀 快速上手
 
-1. 把视频、动图或图片**拖进窗口**，也可以点「添加文件」「添加文件夹」
-2. 需要截取片段或裁切画面时，点每一行的 ✂️ 打开编辑窗口
-3. **双击「目标文件名」**设置 Emoji；右键菜单可以批量设置 Emoji、关键词，或让 AI 匹配 Emoji
-4. 点「🚀 开始转换」，完成后会在输出目录生成 `TG_Stickers_日期_时间.zip`（贴纸 + 记录 Emoji 和关键词的 `stickers.json`）
+1. 将视频、动图或图片**拖入窗口**，或点「添加文件」「添加文件夹」
+2. 点每行的 ✂️ 打开编辑窗口，截取片段或裁切画面
+3. **双击「目标文件名」**设置 Emoji；右键菜单可批量设置 Emoji 和关键词，或用 AI 匹配 Emoji
+4. 点「🚀 开始转换」，输出目录中生成 `TG_Stickers_日期_时间.zip`，内含贴纸和记录 Emoji、关键词的 `stickers.json`
 
 ### ✂️ 截取与裁切
 
-一段视频可以截出多个片段，每个片段都有自己的起止时间、裁切框、圆角、镜像和 Emoji。点片段卡片或时间轴上的色块会在片段内循环播放，`[` / `]` 打起点和终点，`空格`播放暂停。
+一段视频可截取多个片段，每个片段有独立的起止时间、裁切框、圆角、镜像和 Emoji。点片段卡片或时间轴上的色块，在片段内循环播放；`[` / `]` 设置起点 / 终点，`空格` 播放 / 暂停。
 
 ![截取与裁切窗口](docs/screenshots/editor.png)
 
 ### 🎉 创建贴纸包
 
-转换完成后，前往 **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** 创建你的 Telegram 贴纸包，也可以把压缩包直接发给 Telegram 机器人 **@cvEvthBot**。
+转换完成后，在 **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** 创建 Telegram 贴纸包，或将压缩包发送给 Telegram 机器人 **@cvEvthBot**。
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="转换成功"></p>
 
 ## 📐 Telegram 贴纸规格
 
-工具会自动按下面的官方要求输出：
+输出遵循以下官方规格：
 
 | 类型 | 尺寸 | 格式 | 体积上限 |
 |---|---|---|---|
@@ -95,48 +95,54 @@
 | 静态贴纸 | 长边 512px | WebP，可透明 | 512 KB |
 | 自定义表情 | 100×100 | 视频 WebM / 静态 WebP | 64 KB |
 
-超过 3 秒的视频不会被截断，处理方式见上面「功能」里的「超过 3 秒也能用」。
+超过 3 秒的视频不截断，见「功能」中的「支持超过 3 秒的视频」。
 
 ## ❓ 常见问题
 
 <details>
 <summary><b>打开时 Windows 提示"已保护你的电脑"</b></summary>
 
-程序没有购买代码签名证书，Windows SmartScreen 会提示"未知发布者"。点「更多信息」→「仍要运行」即可。每个版本都在 Release 说明里附了 SHA-256，可以核对下载的文件。
+程序未做代码签名，Windows SmartScreen 会提示"未知发布者"。点「更多信息」→「仍要运行」。每个版本的 Release 说明附有 SHA-256，可用于校验下载的文件。
 </details>
 
 <details>
 <summary><b>macOS 提示无法验证开发者 / 无法打开</b></summary>
 
-macOS 版没有经过 Apple 公证，第一次打开会被拦下。到「系统设置 → 隐私与安全性」里点「仍要打开」，或在终端执行 `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` 后再打开。只需要处理一次。
+macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 → 隐私与安全性」中点「仍要打开」，或在终端执行 `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app`。仅需操作一次。
 </details>
 
 <details>
 <summary><b>AI 匹配 Emoji 怎么用</b></summary>
 
-点工具栏的「⚙️ AI 设置」，填写 API Key、Base URL 和模型名称。支持任何兼容 OpenAI Chat Completions 格式的视觉模型（如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转）。模型名称留空时默认用 `gemini-3.5-flash-lite`，但 Base URL 留空时是 OpenAI 官方地址；用 Gemini 时 Base URL 要填 `https://generativelanguage.googleapis.com/v1beta/openai/`。Base URL 指向本机（localhost / 127.0.0.1）时可以不填 Key。识别时只看最终贴纸区域（已应用裁切、圆角、镜像），视频会取几帧拼成一张图。
+点工具栏的「⚙️ AI 设置」，填写 API Key、Base URL 和模型名称。支持兼容 OpenAI Chat Completions 格式的视觉模型，如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转。
+
+- 模型名称留空时使用 `gemini-3.5-flash-lite`
+- Base URL 留空时使用 OpenAI 官方地址；使用 Gemini 时填 `https://generativelanguage.googleapis.com/v1beta/openai/`
+- Base URL 指向本机（localhost / 127.0.0.1）时，Key 可留空
+
+识别范围为最终贴纸区域（已应用裁切、圆角和镜像）；视频取若干帧拼成一张图。
 </details>
 
 <details>
 <summary><b>转换失败或提示体积超限</b></summary>
 
-画面复杂、运动剧烈的长片段即使降到最低帧率也可能压不进 256KB。可以截短一点、裁掉多余的画面；如果「编码预设」选的是「⚡ 快速导出」，换回默认的「✨ 高画质」（两遍编码加轻度降噪，同样体积画质更好）。失败原因会写在状态栏和运行日志里。
+画面复杂、运动剧烈的长片段，即使降到最低帧率也可能超过 256 KB。可缩短片段或裁掉多余画面；若「编码预设」为「⚡ 快速导出」，改用默认的「✨ 高画质」（两遍编码加轻度降噪，同体积下画质更好）。失败原因见状态栏和运行日志。
 </details>
 
 <details>
 <summary><b>设置和缓存保存在哪里</b></summary>
 
-默认在 Windows 的 `%LOCALAPPDATA%\TelegramStickerMaker`、macOS 的 `~/Library/Preferences/TelegramStickerMaker`（设置、自动保存的列表、预览缓存）。可以在右侧「数据目录」里改到别的盘，「清除预览缓存」可以释放空间。卸载程序时会保留这些数据，重新安装后可以继续使用。
+Windows 为 `%LOCALAPPDATA%\TelegramStickerMaker`，macOS 为 `~/Library/Preferences/TelegramStickerMaker`，包括设置、自动保存的列表和预览缓存。可在右侧「数据目录」中更改位置，用「清除预览缓存」释放空间。卸载时保留这些数据。
 </details>
 
 ## 🛠️ 开发
 
-C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg。构建、测试、打包和发版流程见 [docs/development.md](docs/development.md)，版本改动见 [CHANGELOG.md](CHANGELOG.md)。
+C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg。构建、测试、打包和发版见 [docs/development.md](docs/development.md)，版本改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 🙏 致谢
 
-本程序使用了 [Qt](https://www.qt.io/)（LGPL v3）、[FFmpeg](https://ffmpeg.org/)（LGPL）、[libwebp](https://chromium.googlesource.com/webm/libwebp)、[libzip](https://libzip.org/) 等开源组件，许可证随安装包附带，见 `THIRD_PARTY_NOTICES.txt`。
+本程序使用 [Qt](https://www.qt.io/)（LGPL v3）、[FFmpeg](https://ffmpeg.org/)（LGPL）、[libwebp](https://chromium.googlesource.com/webm/libwebp)、[libzip](https://libzip.org/) 等开源组件，许可证见安装包内的 `THIRD_PARTY_NOTICES.txt`。
 
 ## 📄 许可证
 
-本项目以 [GPL-3.0](LICENSE) 许可证开源：可以自由使用、修改和分发，但分发修改版或基于它的软件时，必须同样以 GPL-3.0 公开源代码。
+本项目以 [GPL-3.0](LICENSE) 许可证发布。分发修改版或基于本项目的软件时，须同样以 GPL-3.0 公开源代码。

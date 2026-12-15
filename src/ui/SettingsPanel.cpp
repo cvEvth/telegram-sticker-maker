@@ -155,7 +155,7 @@ SettingsPanel::SettingsPanel(AppSettings& settings, QWidget* parent)
     sectionsLayout->addWidget(makeSection(3, tr("输出目录"), "OUTPUT", {m_besideSource, m_outputRow}));
     sectionsLayout->addWidget(makeSection(
         4, tr("数据目录"), "DATA",
-        {makeHint(tr("实际写入所选路径下的 telegram_sticker_maker 文件夹。留空则用配置目录。")),
+        {makeHint(tr("数据写入所选路径下的 telegram_sticker_maker 文件夹；留空则使用配置目录。")),
          makeRow({m_dataDir, m_browseData}, 0), m_dataResolved, makeRow({openData, m_clearCache, m_cacheInfo}, 2)}));
     sectionsLayout->addStretch();
 
@@ -293,10 +293,10 @@ void SettingsPanel::refreshExportMenu()
 {
     if (m_zip->isChecked()) {
         m_exportSources->setText(tr("打包原片与参数清单为压缩包"));
-        m_exportTrimmed->setText(tr("按转换结果打包已裁切源文件，不压成贴纸码率"));
+        m_exportTrimmed->setText(tr("打包已裁切的源文件，不按贴纸码率压缩"));
     } else {
         m_exportSources->setText(tr("复制原片到文件夹，并附带参数清单"));
-        m_exportTrimmed->setText(tr("按转换结果输出已裁切源文件到文件夹，不压成贴纸码率"));
+        m_exportTrimmed->setText(tr("将已裁切的源文件输出到文件夹，不按贴纸码率压缩"));
     }
 }
 

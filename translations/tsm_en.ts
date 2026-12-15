@@ -655,8 +655,8 @@
         <translation>⚙️ AI settings</translation>
     </message>
     <message>
-        <source>支持任何兼容 OpenAI 格式的接口 (如 DeepSeek, Moonshot, OneAPI 等)。</source>
-        <translation>Works with any OpenAI-compatible API (DeepSeek, Moonshot, OneAPI and so on).</translation>
+        <source>支持兼容 OpenAI 格式的接口，如 DeepSeek、Moonshot、OneAPI。</source>
+        <translation>Works with OpenAI-compatible APIs, such as DeepSeek, Moonshot and OneAPI.</translation>
     </message>
     <message>
         <source>模型名称</source>
@@ -744,8 +744,8 @@
         <translation>Make proxy</translation>
     </message>
     <message>
-        <source>在后台生成 480p 流畅预览副本，拖动更顺滑</source>
-        <translation>Create a smooth 480p preview copy in the background for snappier scrubbing</translation>
+        <source>在后台生成 480p 预览副本，使拖动更流畅</source>
+        <translation>Create a 480p preview copy in the background for smoother scrubbing</translation>
     </message>
     <message>
         <source>缓存中 %1%</source>
@@ -876,8 +876,8 @@
         <translation>📐 Apply to all</translation>
     </message>
     <message>
-        <source>把当前片段的裁切宽高和圆角应用到所有片段（各片段保留自己的位置）</source>
-        <translation>Apply this clip&apos;s crop size and corner radius to all clips (each clip keeps its own position)</translation>
+        <source>将当前片段的裁切宽高和圆角应用到所有片段，保留各片段的位置</source>
+        <translation>Apply this clip&apos;s crop size and corner radius to all clips, keeping each clip&apos;s position</translation>
     </message>
     <message>
         <source>🗑️ 清除裁切</source>
@@ -936,8 +936,8 @@
         <translation>Notice</translation>
     </message>
     <message>
-        <source>请至少保留一个片段！</source>
-        <translation>Keep at least one clip!</translation>
+        <source>至少保留一个片段</source>
+        <translation>Keep at least one clip</translation>
     </message>
     <message>
         <source>请先选择一个片段</source>
@@ -1090,12 +1090,12 @@
         <translation>Next: create a Telegram sticker pack</translation>
     </message>
     <message>
-        <source>也可以把压缩包直接发给 Telegram 机器人 %1。</source>
-        <translation>You can also send the zip straight to the Telegram bot %1.</translation>
+        <source>也可将压缩包发送给 Telegram 机器人 %1。</source>
+        <translation>You can also send the zip to the Telegram bot %1.</translation>
     </message>
     <message>
-        <source>勾选「输出为压缩包」后，也可以把压缩包直接发给 Telegram 机器人 %1。</source>
-        <translation>With “Save as ZIP” checked, you can also send the zip straight to the Telegram bot %1.</translation>
+        <source>勾选「输出为压缩包」后，可将压缩包发送给 Telegram 机器人 %1。</source>
+        <translation>With “Save as ZIP” checked, the zip can be sent to the Telegram bot %1.</translation>
     </message>
     <message>
         <source>以后不再弹出</source>
@@ -1122,17 +1122,17 @@
         <translation>Saved to: %1</translation>
     </message>
     <message>
-        <source>前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; 创建你的 Telegram 贴纸包</source>
-        <translation>Go to &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; to create your Telegram sticker pack</translation>
+        <source>在 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; 创建 Telegram 贴纸包</source>
+        <translation>Create a Telegram sticker pack at &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt;</translation>
     </message>
 </context>
 <context>
     <name>tsm::DropOverlay</name>
     <message>
         <source>📥
-松开鼠标立即导入文件</source>
+松开鼠标导入文件</source>
         <translation>📥
-Release to import the files</translation>
+Release to import files</translation>
     </message>
 </context>
 <context>
@@ -1158,8 +1158,8 @@ Release to import the files</translation>
         <translation>📥 Import</translation>
     </message>
     <message>
-        <source>做好的贴纸可前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; 创建 Telegram 贴纸包 · 也可把压缩包发给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
-        <translation>Create a Telegram sticker pack from your stickers at &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; · or send the zip to &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</translation>
+        <source>在 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; 创建 Telegram 贴纸包 · 或将压缩包发送给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
+        <translation>Create a Telegram sticker pack at &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; · or send the zip to &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</translation>
     </message>
 </context>
 <context>
@@ -1224,15 +1224,15 @@ Release to import the files</translation>
         <translation>Save</translation>
     </message>
     <message>
-        <source>最多 %1 个字符，放不下了</source>
-        <translation>At most %1 characters, no room left</translation>
+        <source>已达上限 %1 个字符</source>
+        <translation>Limit of %1 characters reached</translation>
     </message>
     <message>
         <source>将清除选中贴纸的 Emoji</source>
         <translation>The emoji of the selected stickers will be cleared</translation>
     </message>
     <message>
-        <source>没有识别到 Emoji，保存后将清除</source>
+        <source>未识别到 Emoji，保存后将清除</source>
         <translation>No emoji recognized; saving will clear them</translation>
     </message>
     <message>
@@ -1342,10 +1342,10 @@ Release to import the files</translation>
         <translation>🌐 Create a sticker pack at cvevth.top</translation>
     </message>
     <message>
-        <source>前往 %1 创建 Telegram 贴纸包
-也可以把转换好的压缩包直接发给 %2</source>
-        <translation>Go to %1 to create a Telegram sticker pack
-You can also send the converted zip straight to %2</translation>
+        <source>在 %1 创建 Telegram 贴纸包
+或将压缩包发送给 %2</source>
+        <translation>Create a Telegram sticker pack at %1
+or send the zip to %2</translation>
     </message>
     <message>
         <source>⬆️ 新版本 %1</source>
@@ -1356,24 +1356,12 @@ You can also send the converted zip straight to %2</translation>
         <translation>Open the download page</translation>
     </message>
     <message>
-        <source>设置</source>
-        <translation>Settings</translation>
-    </message>
-    <message>
         <source>界面语言</source>
         <translation>Language</translation>
     </message>
     <message>
         <source>重启程序后生效</source>
         <translation>Takes effect after restarting the app</translation>
-    </message>
-    <message>
-        <source>启动时检查新版本</source>
-        <translation>Check for new versions at startup</translation>
-    </message>
-    <message>
-        <source>每天最多联网查询一次 GitHub 上的最新版本，只提醒，不会自动下载。</source>
-        <translation>Checks GitHub for the latest version at most once a day. It only notifies you and never downloads anything.</translation>
     </message>
 </context>
 <context>
@@ -1383,8 +1371,8 @@ You can also send the converted zip straight to %2</translation>
         <translation>Edit keywords</translation>
     </message>
     <message>
-        <source>逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入压缩包内的 stickers.json。</source>
-        <translation>Add search keywords one by one: up to %1, no more than %2 characters in total. They are only written to stickers.json in the zip.</translation>
+        <source>逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入 stickers.json。</source>
+        <translation>Add search keywords one at a time: up to %1, at most %2 characters in total. Written only to stickers.json.</translation>
     </message>
     <message>
         <source>还没有关键词</source>
@@ -1433,8 +1421,8 @@ You can also send the converted zip straight to %2</translation>
         <translation>Clear log</translation>
     </message>
     <message>
-        <source>暂无输出日志...</source>
-        <translation>No log output yet...</translation>
+        <source>暂无日志</source>
+        <translation>No log yet</translation>
     </message>
 </context>
 <context>
@@ -1559,8 +1547,8 @@ You can also send the converted zip straight to %2</translation>
         <translation>❌ Failed to import %1: %2</translation>
     </message>
     <message>
-        <source>♻️ %1 之前解压过，直接复用导入缓存</source>
-        <translation>♻️ %1 was extracted before, reusing the import cache</translation>
+        <source>♻️ %1 已解压过，复用导入缓存</source>
+        <translation>♻️ %1 already extracted, reusing the import cache</translation>
     </message>
     <message>
         <source>⚠️ %1 中没有贴纸条目</source>
@@ -1611,10 +1599,10 @@ You can also send the converted zip straight to %2</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>⚠️ 有 %n 个源文件找不到，已跳过（可能被移动或删除）</source>
+        <source>⚠️ %n 个源文件不存在，已跳过</source>
         <translation>
-            <numerusform>⚠️ %n source file not found and skipped (it may have been moved or deleted)</numerusform>
-            <numerusform>⚠️ %n source files not found and skipped (they may have been moved or deleted)</numerusform>
+            <numerusform>⚠️ %n source file not found, skipped</numerusform>
+            <numerusform>⚠️ %n source files not found, skipped</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1632,7 +1620,7 @@ You can also send the converted zip straight to %2</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>⚠️ 有 %n 个源文件缺失，已跳过</source>
+        <source>⚠️ %n 个源文件缺失，已跳过</source>
         <translation>
             <numerusform>⚠️ %n source file missing, skipped</numerusform>
             <numerusform>⚠️ %n source files missing, skipped</numerusform>
@@ -1692,12 +1680,12 @@ You can also send the converted zip straight to %2</translation>
         <translation>🛑 Stopped: %1 succeeded, %2 failed, %3 cancelled</translation>
     </message>
     <message>
-        <source>🎉 批量转换已全部完成！（%1 成功，%2 失败）</source>
-        <translation>🎉 Batch conversion finished! (%1 succeeded, %2 failed)</translation>
+        <source>🎉 批量转换完成（%1 成功，%2 失败）</source>
+        <translation>🎉 Batch conversion finished (%1 succeeded, %2 failed)</translation>
     </message>
     <message>
-        <source>💡 下一步：前往 %1 创建 Telegram 贴纸包</source>
-        <translation>💡 Next: go to %1 to create a Telegram sticker pack</translation>
+        <source>💡 下一步：在 %1 创建 Telegram 贴纸包</source>
+        <translation>💡 Next: create a Telegram sticker pack at %1</translation>
     </message>
     <message>
         <source>⚠️ 列表为空，没有可导出的内容</source>
@@ -1775,16 +1763,16 @@ You can also send the converted zip straight to %2</translation>
         </translation>
     </message>
     <message>
-        <source>✨ AI Emoji 智能匹配已完成！（%1 项匹配，%2 项无匹配，%3 项失败）</source>
-        <translation>✨ AI emoji matching finished! (%1 matched, %2 no match, %3 failed)</translation>
+        <source>✨ AI 匹配 Emoji 完成（%1 项匹配，%2 项无匹配，%3 项失败）</source>
+        <translation>✨ AI emoji matching finished (%1 matched, %2 no match, %3 failed)</translation>
     </message>
     <message>
         <source>提示</source>
         <translation>Notice</translation>
     </message>
     <message>
-        <source>任务正在进行中，请先停止！</source>
-        <translation>A task is running, stop it first!</translation>
+        <source>任务进行中，请先停止</source>
+        <translation>A task is running; stop it first</translation>
     </message>
     <message>
         <source>源文件不存在：%1</source>
@@ -1806,8 +1794,8 @@ You can also send the converted zip straight to %2</translation>
         <translation>Choose a video to trim</translation>
     </message>
     <message>
-        <source>所选文件不是视频格式！</source>
-        <translation>The selected file is not a video!</translation>
+        <source>所选文件不是视频</source>
+        <translation>The selected file is not a video</translation>
     </message>
     <message>
         <source>➕ 已添加 1 项</source>
@@ -2072,8 +2060,8 @@ You can also send the converted zip straight to %2</translation>
         <translation>Data folder</translation>
     </message>
     <message>
-        <source>实际写入所选路径下的 telegram_sticker_maker 文件夹。留空则用配置目录。</source>
-        <translation>Data goes into a telegram_sticker_maker folder inside the chosen path. Leave empty to use the config folder.</translation>
+        <source>数据写入所选路径下的 telegram_sticker_maker 文件夹；留空则使用配置目录。</source>
+        <translation>Data is stored in a telegram_sticker_maker folder inside the chosen path; leave empty to use the config folder.</translation>
     </message>
     <message>
         <source>🚀 开始转换</source>
@@ -2108,7 +2096,7 @@ You can also send the converted zip straight to %2</translation>
         <translation>Pack sources and a settings manifest into a zip</translation>
     </message>
     <message>
-        <source>按转换结果打包已裁切源文件，不压成贴纸码率</source>
+        <source>打包已裁切的源文件，不按贴纸码率压缩</source>
         <translation>Pack trimmed sources into a zip, without sticker-level compression</translation>
     </message>
     <message>
@@ -2116,7 +2104,7 @@ You can also send the converted zip straight to %2</translation>
         <translation>Copy sources to a folder with a settings manifest</translation>
     </message>
     <message>
-        <source>按转换结果输出已裁切源文件到文件夹，不压成贴纸码率</source>
+        <source>将已裁切的源文件输出到文件夹，不按贴纸码率压缩</source>
         <translation>Save trimmed sources to a folder, without sticker-level compression</translation>
     </message>
     <message>
@@ -2132,7 +2120,7 @@ You can also send the converted zip straight to %2</translation>
     </message>
     <message>
         <source>
-双击可修改关联 Emoji</source>
+双击修改关联 Emoji</source>
         <translation>
 Double-click to change the emoji</translation>
     </message>

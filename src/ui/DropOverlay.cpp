@@ -34,7 +34,7 @@ void DropOverlay::paintEvent(QPaintEvent*)
     font.setBold(true);
     painter.setFont(font);
     painter.setPen(c.ink);
-    painter.drawText(box, Qt::AlignCenter, tr("📥\n松开鼠标立即导入文件"));
+    painter.drawText(box, Qt::AlignCenter, tr("📥\n松开鼠标导入文件"));
 }
 
 } // namespace tsm

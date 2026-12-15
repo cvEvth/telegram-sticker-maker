@@ -487,7 +487,7 @@ void MainWindow::onImportPrepared(const QString& path, const ImportSource::Prepa
         return;
     }
     if (prepared.reusedExtraction)
-        logInfo(tr("♻️ %1 之前解压过，直接复用导入缓存").arg(name));
+        logInfo(tr("♻️ %1 已解压过，复用导入缓存").arg(name));
     const QList<StickerList::Entry>& entries = prepared.list.entries;
     if (entries.isEmpty()) {
         logInfo(tr("⚠️ %1 中没有贴纸条目").arg(QFileInfo(prepared.manifestPath).fileName()));
@@ -589,7 +589,7 @@ void MainWindow::onLoadingFinished(bool cancelled)
         else
             logInfo(tr("📂 已恢复上次进度：%n 项%1", nullptr, m_loadAdded).arg(failed));
         if (m_loadMissing > 0)
-            logInfo(tr("⚠️ 有 %n 个源文件找不到，已跳过（可能被移动或删除）", nullptr, m_loadMissing));
+            logInfo(tr("⚠️ %n 个源文件不存在，已跳过", nullptr, m_loadMissing));
         // 恢复期间不保存，结束后保存一次
         m_session->setSuspended(false);
         m_session->saveNow();
@@ -600,7 +600,7 @@ void MainWindow::onLoadingFinished(bool cancelled)
         else
             logInfo(tr("📥 已导入 %n 项%1", nullptr, m_loadAdded).arg(failed));
         if (m_loadMissing > 0)
-            logInfo(tr("⚠️ 有 %n 个源文件缺失，已跳过", nullptr, m_loadMissing));
+            logInfo(tr("⚠️ %n 个源文件缺失，已跳过", nullptr, m_loadMissing));
         if (m_loadProxies > 0) {
             logInfo(tr("🎞️ 已装回 %n 个预览缓存", nullptr, m_loadProxies));
             refreshCacheInfo();
@@ -755,9 +755,9 @@ void MainWindow::connectConverter()
                 if (cancelled > 0)
                     logInfo(tr("🛑 已停止：%1 成功，%2 失败，%3 已取消").arg(succeeded).arg(failed).arg(cancelled));
                 else
-                    logInfo(tr("🎉 批量转换已全部完成！（%1 成功，%2 失败）").arg(succeeded).arg(failed));
+                    logInfo(tr("🎉 批量转换完成（%1 成功，%2 失败）").arg(succeeded).arg(failed));
                 if (succeeded > 0 && cancelled == 0 && result.ok) {
-                    logInfo(tr("💡 下一步：前往 %1 创建 Telegram 贴纸包").arg(BotPromo::galleryUrl()));
+                    logInfo(tr("💡 下一步：在 %1 创建 Telegram 贴纸包").arg(BotPromo::galleryUrl()));
                     if (m_settings.showDoneDialog()) {
                         const QString location = result.locations.value(0);
                         const bool zip = location.endsWith(u".zip", Qt::CaseInsensitive);
@@ -873,7 +873,7 @@ void MainWindow::connectExporter()
         else
             logInfo(tr("📤 导出完成：%n 项%1", nullptr, summary.exported).arg(failed));
         if (summary.missing > 0)
-            logInfo(tr("⚠️ 有 %n 个源文件缺失，已跳过", nullptr, summary.missing));
+            logInfo(tr("⚠️ %n 个源文件缺失，已跳过", nullptr, summary.missing));
     });
 }
 
@@ -949,7 +949,7 @@ void MainWindow::connectAiMatcher()
             logInfo(tr("🛑 已停止 AI 匹配：%n 项已匹配", nullptr, matched));
             return;
         }
-        logInfo(tr("✨ AI Emoji 智能匹配已完成！（%1 项匹配，%2 项无匹配，%3 项失败）").arg(matched).arg(empty).arg(failed));
+        logInfo(tr("✨ AI 匹配 Emoji 完成（%1 项匹配，%2 项无匹配，%3 项失败）").arg(matched).arg(empty).arg(failed));
     });
 }
 
@@ -960,7 +960,7 @@ void MainWindow::openEditor(int row)
     if (row < 0 || row >= m_model->rowCount() || m_editorOpen)
         return;
     if (m_busy != Busy::None) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     const QString path = m_model->taskAt(row).inputPath;
@@ -1051,7 +1051,7 @@ void MainWindow::openClipTool()
         return;
     }
     if (m_busy != Busy::None) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     const QString file = QFileDialog::getOpenFileName(this, tr("选择要截取的视频"), m_lastDir, MediaKinds::openFileFilter());
@@ -1060,7 +1060,7 @@ void MainWindow::openClipTool()
     m_lastDir = QFileInfo(file).absolutePath();
     const MediaKind kind = MediaKinds::classify(file);
     if (kind != MediaKind::Video && kind != MediaKind::AnimatedImage) {
-        QMessageBox::warning(this, tr("提示"), tr("所选文件不是视频格式！"));
+        QMessageBox::warning(this, tr("提示"), tr("所选文件不是视频"));
         return;
     }
 
@@ -1127,7 +1127,7 @@ void MainWindow::refreshCacheInfo()
 void MainWindow::clearPreviewCacheClicked()
 {
     if (m_busy != Busy::None || m_editorOpen) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     m_proxies->cancelAll();
@@ -1200,7 +1200,7 @@ void MainWindow::openKeywordDialog(const QList<int>& rows)
     if (rows.isEmpty())
         return;
     if (m_busy != Busy::None) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     QString subtitle;
@@ -1236,7 +1236,7 @@ void MainWindow::openEmojiDialog(const QList<int>& rows)
     if (rows.isEmpty())
         return;
     if (m_busy != Busy::None) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     QString subtitle;
@@ -1281,7 +1281,7 @@ void MainWindow::removeSelected()
 void MainWindow::clearList()
 {
     if (m_busy != Busy::None) {
-        QMessageBox::warning(this, tr("提示"), tr("任务正在进行中，请先停止！"));
+        QMessageBox::warning(this, tr("提示"), tr("任务进行中，请先停止"));
         return;
     }
     if (m_model->rowCount() == 0)

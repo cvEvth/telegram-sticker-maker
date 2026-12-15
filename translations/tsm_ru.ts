@@ -660,8 +660,8 @@
         <translation>⚙️ Настройки ИИ</translation>
     </message>
     <message>
-        <source>支持任何兼容 OpenAI 格式的接口 (如 DeepSeek, Moonshot, OneAPI 等)。</source>
-        <translation>Подходит любой API, совместимый с OpenAI (DeepSeek, Moonshot, OneAPI и т. п.).</translation>
+        <source>支持兼容 OpenAI 格式的接口，如 DeepSeek、Moonshot、OneAPI。</source>
+        <translation>Поддерживаются API, совместимые с OpenAI: DeepSeek, Moonshot, OneAPI и др.</translation>
     </message>
     <message>
         <source>模型名称</source>
@@ -749,8 +749,8 @@
         <translation>Прокси-копия</translation>
     </message>
     <message>
-        <source>在后台生成 480p 流畅预览副本，拖动更顺滑</source>
-        <translation>Создать в фоне плавную копию 480p для быстрой перемотки</translation>
+        <source>在后台生成 480p 预览副本，使拖动更流畅</source>
+        <translation>Создать в фоне копию 480p для более плавной перемотки</translation>
     </message>
     <message>
         <source>缓存中 %1%</source>
@@ -881,8 +881,8 @@
         <translation>📐 Применить ко всем</translation>
     </message>
     <message>
-        <source>把当前片段的裁切宽高和圆角应用到所有片段（各片段保留自己的位置）</source>
-        <translation>Применить размер рамки и скругление этого фрагмента ко всем фрагментам (положение у каждого остаётся своим)</translation>
+        <source>将当前片段的裁切宽高和圆角应用到所有片段，保留各片段的位置</source>
+        <translation>Применить размер рамки и скругление этого фрагмента ко всем фрагментам, сохранив их положение</translation>
     </message>
     <message>
         <source>🗑️ 清除裁切</source>
@@ -941,8 +941,8 @@
         <translation>Внимание</translation>
     </message>
     <message>
-        <source>请至少保留一个片段！</source>
-        <translation>Оставьте хотя бы один фрагмент!</translation>
+        <source>至少保留一个片段</source>
+        <translation>Оставьте хотя бы один фрагмент</translation>
     </message>
     <message>
         <source>请先选择一个片段</source>
@@ -1099,12 +1099,12 @@
         <translation>Дальше: создайте набор стикеров Telegram</translation>
     </message>
     <message>
-        <source>也可以把压缩包直接发给 Telegram 机器人 %1。</source>
-        <translation>Можно также отправить архив прямо Telegram-боту %1.</translation>
+        <source>也可将压缩包发送给 Telegram 机器人 %1。</source>
+        <translation>Архив также можно отправить Telegram-боту %1.</translation>
     </message>
     <message>
-        <source>勾选「输出为压缩包」后，也可以把压缩包直接发给 Telegram 机器人 %1。</source>
-        <translation>Если включить «Сохранять в ZIP», архив можно отправить прямо Telegram-боту %1.</translation>
+        <source>勾选「输出为压缩包」后，可将压缩包发送给 Telegram 机器人 %1。</source>
+        <translation>Если включить «Сохранять в ZIP», архив можно отправить Telegram-боту %1.</translation>
     </message>
     <message>
         <source>以后不再弹出</source>
@@ -1131,15 +1131,15 @@
         <translation>Сохранено в: %1</translation>
     </message>
     <message>
-        <source>前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; 创建你的 Telegram 贴纸包</source>
-        <translation>Откройте &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt;, чтобы создать свой набор стикеров Telegram</translation>
+        <source>在 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; 创建 Telegram 贴纸包</source>
+        <translation>Создайте набор стикеров Telegram на &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt;</translation>
     </message>
 </context>
 <context>
     <name>tsm::DropOverlay</name>
     <message>
         <source>📥
-松开鼠标立即导入文件</source>
+松开鼠标导入文件</source>
         <translation>📥
 Отпустите, чтобы импортировать файлы</translation>
     </message>
@@ -1167,7 +1167,7 @@
         <translation>📥 Импорт</translation>
     </message>
     <message>
-        <source>做好的贴纸可前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; 创建 Telegram 贴纸包 · 也可把压缩包发给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
+        <source>在 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; 创建 Telegram 贴纸包 · 或将压缩包发送给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
         <translation>Создайте набор стикеров Telegram на &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; · или отправьте архив боту &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</translation>
     </message>
 </context>
@@ -1233,15 +1233,15 @@
         <translation>Сохранить</translation>
     </message>
     <message>
-        <source>最多 %1 个字符，放不下了</source>
-        <translation>Не больше %1 символов, места не осталось</translation>
+        <source>已达上限 %1 个字符</source>
+        <translation>Достигнут предел в %1 символов</translation>
     </message>
     <message>
         <source>将清除选中贴纸的 Emoji</source>
         <translation>Эмодзи выбранных стикеров будут удалены</translation>
     </message>
     <message>
-        <source>没有识别到 Emoji，保存后将清除</source>
+        <source>未识别到 Emoji，保存后将清除</source>
         <translation>Эмодзи не распознаны, при сохранении они будут удалены</translation>
     </message>
     <message>
@@ -1351,10 +1351,10 @@
         <translation>🌐 Создать набор на cvevth.top</translation>
     </message>
     <message>
-        <source>前往 %1 创建 Telegram 贴纸包
-也可以把转换好的压缩包直接发给 %2</source>
-        <translation>Откройте %1, чтобы создать набор стикеров Telegram
-Можно также отправить готовый архив прямо %2</translation>
+        <source>在 %1 创建 Telegram 贴纸包
+或将压缩包发送给 %2</source>
+        <translation>Создайте набор стикеров Telegram на %1
+или отправьте архив %2</translation>
     </message>
     <message>
         <source>⬆️ 新版本 %1</source>
@@ -1365,24 +1365,12 @@
         <translation>Открыть страницу загрузки</translation>
     </message>
     <message>
-        <source>设置</source>
-        <translation>Настройки</translation>
-    </message>
-    <message>
         <source>界面语言</source>
         <translation>Язык</translation>
     </message>
     <message>
         <source>重启程序后生效</source>
         <translation>Вступит в силу после перезапуска программы</translation>
-    </message>
-    <message>
-        <source>启动时检查新版本</source>
-        <translation>Проверять новые версии при запуске</translation>
-    </message>
-    <message>
-        <source>每天最多联网查询一次 GitHub 上的最新版本，只提醒，不会自动下载。</source>
-        <translation>Не чаще раза в день проверяет последнюю версию на GitHub. Только уведомляет, ничего не скачивает.</translation>
     </message>
 </context>
 <context>
@@ -1392,8 +1380,8 @@
         <translation>Ключевые слова</translation>
     </message>
     <message>
-        <source>逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入压缩包内的 stickers.json。</source>
-        <translation>Добавляйте ключевые слова для поиска по одному: не больше %1, всего не больше %2 символов. Они записываются только в stickers.json в архиве.</translation>
+        <source>逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入 stickers.json。</source>
+        <translation>Добавляйте ключевые слова для поиска по одному: не больше %1, всего не больше %2 символов. Записываются только в stickers.json.</translation>
     </message>
     <message>
         <source>还没有关键词</source>
@@ -1442,8 +1430,8 @@
         <translation>Очистить журнал</translation>
     </message>
     <message>
-        <source>暂无输出日志...</source>
-        <translation>Журнал пока пуст...</translation>
+        <source>暂无日志</source>
+        <translation>Журнал пуст</translation>
     </message>
 </context>
 <context>
@@ -1569,8 +1557,8 @@
         <translation>❌ Не удалось импортировать %1: %2</translation>
     </message>
     <message>
-        <source>♻️ %1 之前解压过，直接复用导入缓存</source>
-        <translation>♻️ %1 уже распаковывался, используется кэш импорта</translation>
+        <source>♻️ %1 已解压过，复用导入缓存</source>
+        <translation>♻️ %1 уже распакован, используется кэш импорта</translation>
     </message>
     <message>
         <source>⚠️ %1 中没有贴纸条目</source>
@@ -1625,11 +1613,11 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>⚠️ 有 %n 个源文件找不到，已跳过（可能被移动或删除）</source>
+        <source>⚠️ %n 个源文件不存在，已跳过</source>
         <translation>
-            <numerusform>⚠️ Не найден %n исходный файл, пропущен (возможно, перемещён или удалён)</numerusform>
-            <numerusform>⚠️ Не найдено %n исходных файла, пропущены (возможно, перемещены или удалены)</numerusform>
-            <numerusform>⚠️ Не найдено %n исходных файлов, пропущены (возможно, перемещены или удалены)</numerusform>
+            <numerusform>⚠️ Не найден %n исходный файл, пропущен</numerusform>
+            <numerusform>⚠️ Не найдено %n исходных файла, пропущены</numerusform>
+            <numerusform>⚠️ Не найдено %n исходных файлов, пропущены</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1649,7 +1637,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>⚠️ 有 %n 个源文件缺失，已跳过</source>
+        <source>⚠️ %n 个源文件缺失，已跳过</source>
         <translation>
             <numerusform>⚠️ Отсутствует %n исходный файл, пропущен</numerusform>
             <numerusform>⚠️ Отсутствует %n исходных файла, пропущены</numerusform>
@@ -1713,12 +1701,12 @@
         <translation>🛑 Остановлено: успешно — %1, с ошибкой — %2, отменено — %3</translation>
     </message>
     <message>
-        <source>🎉 批量转换已全部完成！（%1 成功，%2 失败）</source>
-        <translation>🎉 Пакетная конвертация завершена! (успешно — %1, с ошибкой — %2)</translation>
+        <source>🎉 批量转换完成（%1 成功，%2 失败）</source>
+        <translation>🎉 Пакетная конвертация завершена (успешно — %1, с ошибкой — %2)</translation>
     </message>
     <message>
-        <source>💡 下一步：前往 %1 创建 Telegram 贴纸包</source>
-        <translation>💡 Дальше: откройте %1, чтобы создать набор стикеров Telegram</translation>
+        <source>💡 下一步：在 %1 创建 Telegram 贴纸包</source>
+        <translation>💡 Дальше: создайте набор стикеров Telegram на %1</translation>
     </message>
     <message>
         <source>⚠️ 列表为空，没有可导出的内容</source>
@@ -1801,16 +1789,16 @@
         </translation>
     </message>
     <message>
-        <source>✨ AI Emoji 智能匹配已完成！（%1 项匹配，%2 项无匹配，%3 项失败）</source>
-        <translation>✨ Подбор эмодзи ИИ завершён! (подобрано — %1, без совпадений — %2, с ошибкой — %3)</translation>
+        <source>✨ AI 匹配 Emoji 完成（%1 项匹配，%2 项无匹配，%3 项失败）</source>
+        <translation>✨ Подбор эмодзи ИИ завершён (подобрано — %1, без совпадений — %2, с ошибкой — %3)</translation>
     </message>
     <message>
         <source>提示</source>
         <translation>Внимание</translation>
     </message>
     <message>
-        <source>任务正在进行中，请先停止！</source>
-        <translation>Идёт задача, сначала остановите её!</translation>
+        <source>任务进行中，请先停止</source>
+        <translation>Выполняется задача; сначала остановите её</translation>
     </message>
     <message>
         <source>源文件不存在：%1</source>
@@ -1833,8 +1821,8 @@
         <translation>Выберите видео для нарезки</translation>
     </message>
     <message>
-        <source>所选文件不是视频格式！</source>
-        <translation>Выбранный файл — не видео!</translation>
+        <source>所选文件不是视频</source>
+        <translation>Выбранный файл — не видео</translation>
     </message>
     <message>
         <source>➕ 已添加 1 项</source>
@@ -2107,8 +2095,8 @@
         <translation>Папка данных</translation>
     </message>
     <message>
-        <source>实际写入所选路径下的 telegram_sticker_maker 文件夹。留空则用配置目录。</source>
-        <translation>Данные хранятся в папке telegram_sticker_maker внутри выбранного пути. Если пусто — в папке настроек.</translation>
+        <source>数据写入所选路径下的 telegram_sticker_maker 文件夹；留空则使用配置目录。</source>
+        <translation>Данные хранятся в папке telegram_sticker_maker внутри выбранного пути; если пусто — в папке настроек.</translation>
     </message>
     <message>
         <source>🚀 开始转换</source>
@@ -2143,7 +2131,7 @@
         <translation>Упаковать исходники и файл параметров в архив</translation>
     </message>
     <message>
-        <source>按转换结果打包已裁切源文件，不压成贴纸码率</source>
+        <source>打包已裁切的源文件，不按贴纸码率压缩</source>
         <translation>Упаковать обрезанные исходники в архив, без сжатия до размера стикера</translation>
     </message>
     <message>
@@ -2151,7 +2139,7 @@
         <translation>Скопировать исходники в папку вместе с файлом параметров</translation>
     </message>
     <message>
-        <source>按转换结果输出已裁切源文件到文件夹，不压成贴纸码率</source>
+        <source>将已裁切的源文件输出到文件夹，不按贴纸码率压缩</source>
         <translation>Сохранить обрезанные исходники в папку, без сжатия до размера стикера</translation>
     </message>
     <message>
@@ -2167,7 +2155,7 @@
     </message>
     <message>
         <source>
-双击可修改关联 Emoji</source>
+双击修改关联 Emoji</source>
         <translation>
 Дважды щёлкните, чтобы изменить эмодзи</translation>
     </message>

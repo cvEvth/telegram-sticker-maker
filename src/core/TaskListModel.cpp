@@ -122,7 +122,7 @@ QVariant TaskListModel::data(const QModelIndex& index, int role) const
             return t.emoji;
         if (role == Qt::ToolTipRole) {
             const QString path = QDir(targetDirectory(row)).filePath(targetFileName(row));
-            return QDir::toNativeSeparators(path) + tr("\n双击可修改关联 Emoji");
+            return QDir::toNativeSeparators(path) + tr("\n双击修改关联 Emoji");
         }
         break;
     case ColKeywords:
