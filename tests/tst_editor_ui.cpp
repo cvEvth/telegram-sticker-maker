@@ -172,7 +172,7 @@ private slots:
         ClipEditorDialog dialog(*m_settings, m_thumbs, m_proxies, {task}, 0);
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-        // 自动关闭校验弹窗。弹窗可能晚于固定延时才出现，用重复定时器更稳。
+        // 自动关闭校验弹窗。macOS 上弹窗可能晚于固定延时才出现，用重复定时器更稳。
         QTimer closer;
         closer.setInterval(50);
         QObject::connect(&closer, &QTimer::timeout, [&dialog] {

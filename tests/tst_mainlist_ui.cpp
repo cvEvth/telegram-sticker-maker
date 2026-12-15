@@ -163,7 +163,7 @@ private slots:
             QVERIFY(qApp->styleSheet().contains(theme().bg.name()));
             QVERIFY(!qApp->styleSheet().contains(QStringLiteral("${")));
 
-            // 弹出菜单截图：CI 的无界面环境里菜单可能不会被系统标记为已显示，等不到就跳过截图，不算失败
+            // 弹出菜单截图：macOS CI 的无界面环境里菜单不会被系统标记为已显示，等不到就跳过截图，不算失败
             themeMenu->popup(window.mapToGlobal(QPoint(window.width() - 200, 50)));
             if (QTest::qWaitForWindowExposed(themeMenu))
                 snapshot(themeMenu, QStringLiteral("theme_menu.png"));
