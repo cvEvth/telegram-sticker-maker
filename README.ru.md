@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Программа для Windows, которая пакетно превращает видео, GIF и картинки в стикеры Telegram<br>
+  Программа для Windows и macOS, которая пакетно превращает видео, GIF и картинки в стикеры Telegram<br>
   Обрежьте фрагменты и кадр, задайте эмодзи и ключевые слова — и одним нажатием получите стикеры WebM / WebP по официальным требованиям
 </p>
 
@@ -17,6 +17,7 @@
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F" alt="Последняя версия"></a>
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=%D0%B7%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8" alt="Загрузки"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
+  <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
@@ -61,8 +62,9 @@
 |---|---|
 | `TelegramStickerMaker-x.y.z-win64-setup.exe` | Установщик; по умолчанию ставит программу для текущего пользователя, права администратора не нужны |
 | `TelegramStickerMaker-x.y.z-win64.zip` | Портативная версия; распакуйте и запустите `TelegramStickerMaker.exe` |
+| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | Версия для macOS; откройте образ и перетащите программу в «Программы» |
 
-Требования: Windows 10 / 11, 64 бит. Оба пакета содержат всё необходимое, ничего дополнительно устанавливать не нужно.
+Требования: Windows 10 / 11, 64 бит; или macOS 12 и новее на Apple Silicon (чипы M-серии). Все пакеты содержат всё необходимое, ничего дополнительно устанавливать не нужно.
 
 ## 🚀 Быстрый старт
 
@@ -104,6 +106,12 @@
 </details>
 
 <details>
+<summary><b>macOS пишет, что не удаётся проверить разработчика / программу нельзя открыть</b></summary>
+
+Версия для macOS не нотариально заверена Apple, поэтому при первом запуске macOS её блокирует. Откройте «Системные настройки → Конфиденциальность и безопасность» и нажмите «Всё равно открыть», либо выполните в Терминале `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` и откройте программу снова. Это нужно сделать один раз.
+</details>
+
+<details>
 <summary><b>Как пользоваться подбором эмодзи через ИИ</b></summary>
 
 Нажмите «⚙️ Настройки ИИ» на панели инструментов и укажите API-ключ, Base URL и название модели. Подойдёт любая модель с поддержкой изображений, совместимая с форматом OpenAI Chat Completions (OpenAI, Gemini, Moonshot, прокси вроде OneAPI и т. п.). Если название модели не указано, используется `gemini-3.5-flash-lite`, но пустой Base URL означает официальный адрес OpenAI; для Gemini укажите Base URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Если Base URL указывает на ваш компьютер (localhost / 127.0.0.1), ключ можно не заполнять. Модель видит только итоговую область стикера (с кадрированием, скруглением и отражением); для видео несколько кадров склеиваются в одно изображение.
@@ -118,7 +126,7 @@
 <details>
 <summary><b>Где хранятся настройки и кэш</b></summary>
 
-По умолчанию в `%LOCALAPPDATA%\TelegramStickerMaker` (настройки, автосохранённый список, кэш предпросмотра). Папку можно перенести на другой диск через «Папка данных» справа, а «Очистить кэш» освобождает место. При удалении программы эти данные сохраняются, так что после переустановки можно продолжить работу.
+По умолчанию в `%LOCALAPPDATA%\TelegramStickerMaker` в Windows и `~/Library/Preferences/TelegramStickerMaker` в macOS (настройки, автосохранённый список, кэш предпросмотра). Папку можно перенести на другой диск через «Папка данных» справа, а «Очистить кэш» освобождает место. При удалении программы эти данные сохраняются, так что после переустановки можно продолжить работу.
 </details>
 
 ## 🛠️ Разработка

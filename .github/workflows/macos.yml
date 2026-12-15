@@ -1,0 +1,234 @@
+# macOS 版：独立于 Windows 发版（release.yml），失败不会挡住 Windows 版发布。
+#
+# - 向 master 提 PR：在 macOS 上构建、测试、打包，DMG 作为构建附件保留 7 天，可以下载试用。不拦合并。
+# - Windows 发版（推送 v 标签触发的 Release 工作流）成功后：用同一个标签的代码构建 DMG，
+#   上传到这个 Release，并把 SHA-256 补进发版说明。失败时只在 Actions 里显示失败，不开 issue。
+# - 手动运行（Actions → macOS → Run workflow）：填一个已发布的标签，用所选分支（默认 master）最新代码
+#   构建 DMG 补到那个 Release，已有同名 DMG 时会替换。用于修好 macOS 后给已发布的版本补包。
+name: macOS
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要补 DMG 的 Release 标签（如 v0.4.0），用所选分支的最新代码构建
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # 每个标签各跑各的；PR 推了新提交时取消上一次没跑完的检查
+  group: macos-${{ github.event.workflow_run.head_branch || inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  QT_VERSION: 6.8.3
+  # 与 release.yml / 本地开发机的 vcpkg 保持同一提交
+  VCPKG_COMMIT: a5f736224e85b32e25a8ffc52562333180396642
+  # macOS 版自己从源码静态编译 FFmpeg（LGPL，带 libvpx / libopus / libwebp），不依赖 Homebrew 的动态库
+  FFMPEG_MAC_TAG: n8.1.3
+
+jobs:
+  build:
+    # 只接在「推送标签触发且成功」的 Release 后面；Release 的 PR 检查 / 手动试跑不触发这里
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: macos-15 # Apple Silicon，产物是 arm64 的 .app
+    timeout-minutes: 120
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Version
+        id: version
+        shell: bash
+        env:
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_run) tag="$RUN_TAG" ;;
+            workflow_dispatch) tag="$INPUT_TAG" ;;
+            *) tag="" ;;
+          esac
+          if [ -n "$tag" ]; then
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid tag '$tag' (expected vX.Y.Z)" >&2; exit 1; }
+            # 先确认 Release 存在，免得构建半小时后才发现传不上去
+            gh release view "$tag" --json tagName >/dev/null || { echo "Release $tag not found" >&2; exit 1; }
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "TSM_VERSION=${tag#v}" >> "$GITHUB_ENV"
+            echo "Version ${tag#v} (release $tag)"
+          else
+            echo "TSM_VERSION=0.0.0" >> "$GITHUB_ENV" # PR：下面检出后改用 CMakeLists.txt 里的默认值
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          # 发版后自动构建：用打标签的那次提交；其他情况用默认的提交 / 所选分支
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Version from CMakeLists.txt
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          v=$(grep -oE 'set\(TSM_VERSION [0-9]+\.[0-9]+\.[0-9]+\)' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version '$v' (expected x.y.z)" >&2; exit 1; }
+          echo "TSM_VERSION=$v" >> "$GITHUB_ENV"
+          echo "Version $v"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: qtmultimedia qtimageformats
+          cache: true
+
+      - name: Install build tools
+        run: |
+          brew install ninja pkgconf
+          cmake --version | head -1
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-macos-${{ env.VCPKG_COMMIT }}-${{ env.MACOSX_DEPLOYMENT_TARGET }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Set up vcpkg and install libraries
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/vcpkg"
+          git init -q "$root"
+          git -C "$root" fetch -q --depth 1 https://github.com/microsoft/vcpkg "$VCPKG_COMMIT"
+          git -C "$root" checkout -q FETCH_HEAD
+          "$root/bootstrap-vcpkg.sh" -disableMetrics
+          # 覆盖 arm64-osx triplet：静态库，最低系统版本与 .app 一致
+          mkdir -p "$RUNNER_TEMP/triplets"
+          cp "$root/triplets/arm64-osx.cmake" "$RUNNER_TEMP/triplets/arm64-osx.cmake"
+          echo "set(VCPKG_OSX_DEPLOYMENT_TARGET $MACOSX_DEPLOYMENT_TARGET)" >> "$RUNNER_TEMP/triplets/arm64-osx.cmake"
+          mkdir -p "$RUNNER_TEMP/vcpkg-cache"
+          export VCPKG_DEFAULT_BINARY_CACHE="$RUNNER_TEMP/vcpkg-cache"
+          # 在仓库外运行（经典模式），一并装上编译 FFmpeg 要用的 libvpx / opus
+          cd "$RUNNER_TEMP"
+          "$root/vcpkg" install --triplet arm64-osx --overlay-triplets="$RUNNER_TEMP/triplets" \
+            libwebp "libzip[core]" libvpx opus
+          echo "TSM_DEPS_PREFIX=$root/installed/arm64-osx" >> "$GITHUB_ENV"
+
+      - name: Restore FFmpeg build
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg
+          key: ffmpeg-macos-${{ env.FFMPEG_MAC_TAG }}-${{ env.VCPKG_COMMIT }}-${{ env.MACOSX_DEPLOYMENT_TARGET }}-${{ hashFiles('.github/workflows/macos.yml') }}
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          src="$RUNNER_TEMP/ffmpeg-src"
+          git clone -q --depth 1 --branch "$FFMPEG_MAC_TAG" https://github.com/FFmpeg/FFmpeg "$src"
+          cd "$src"
+          # 只从 vcpkg 找第三方库，关掉自动探测，避免链接到 Homebrew 的动态库。
+          # 不开 iconv：只用于字幕 / TS 字符集转换，贴纸用不到，开了在 macOS 上还会漏链 -liconv
+          PKG_CONFIG_LIBDIR="$TSM_DEPS_PREFIX/lib/pkgconfig" ./configure \
+            --prefix="$RUNNER_TEMP/ffmpeg" \
+            --pkg-config-flags=--static \
+            --disable-shared --enable-static \
+            --disable-doc --disable-ffplay --disable-debug \
+            --disable-autodetect \
+            --enable-zlib --enable-bzlib \
+            --enable-audiotoolbox --enable-videotoolbox \
+            --enable-libvpx --enable-libopus --enable-libwebp
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+
+      - name: Check FFmpeg
+        shell: bash
+        run: |
+          bin="$RUNNER_TEMP/ffmpeg/bin"
+          "$bin/ffmpeg" -hide_banner -version | sed -n 1p
+          for exe in ffmpeg ffprobe; do
+            # 只允许依赖系统库，否则换一台 Mac 就运行不了
+            bad=$(otool -L "$bin/$exe" | tail -n +2 | awk '{print $1}' | grep -v -E '^(/usr/lib/|/System/Library/)' || true)
+            [ -z "$bad" ] || { echo "$exe links non-system libraries:" >&2; echo "$bad" >&2; exit 1; }
+          done
+          enc=$("$bin/ffmpeg" -hide_banner -encoders)
+          for e in libvpx-vp9 libwebp libopus; do
+            grep -q " $e " <<<"$enc" || { echo "FFmpeg is missing encoder $e" >&2; exit 1; }
+          done
+          echo "FFMPEG_ROOT=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
+          echo "QT_ROOT=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: scripts/build-macos.sh release test
+
+      - name: Package
+        run: scripts/package-macos.sh --skip-build
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: TelegramStickerMaker-${{ env.TSM_VERSION }}-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Download DMG
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload to release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dmgs=(dist/*.dmg)
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "Expected one .dmg in dist, found ${#dmgs[@]}" >&2; exit 1; }
+          dmg="${dmgs[0]}"
+          name=$(basename "$dmg")
+          sha=$(sha256sum "$dmg" | awk '{print $1}')
+          # 同名 DMG 已存在时替换（手动补包时重新构建）
+          gh release upload "$TAG" "$dmg" --clobber
+
+          # 把 DMG 的 SHA-256 补进发版说明末尾的校验和代码块；已有这一行时先去掉旧的
+          gh release view "$TAG" --json body -q .body > body.md
+          python3 - "$sha" "$name" <<'EOF'
+          import re, sys
+          sha, name = sys.argv[1], sys.argv[2]
+          body = open('body.md', encoding='utf-8').read().lstrip('\ufeff').replace('\r\n', '\n')
+          body = '\n'.join(l for l in body.split('\n') if not l.rstrip().endswith('  ' + name))
+          line = f'{sha}  {name}'
+          m = re.search(r'## 🔐 SHA-256\s*\n+```[^\n]*\n(.*?)\n```', body, re.S)
+          if m:
+              body = body[:m.end(1)] + '\n' + line + body[m.end(1):]
+          else:
+              body = body.rstrip('\n') + f'\n\n## 🔐 SHA-256\n\n```\n{line}\n```\n'
+          open('body.md', 'w', encoding='utf-8').write(body)
+          EOF
+          gh release edit "$TAG" --notes-file body.md
+          echo "Uploaded $name to $TAG (sha256 $sha)"
