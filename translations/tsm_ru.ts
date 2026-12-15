@@ -1131,8 +1131,8 @@
         <translation>Сохранено в: %1</translation>
     </message>
     <message>
-        <source>前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;www.cvevth.top/sticker&lt;/b&gt;&lt;/a&gt; 创建你的 Telegram 贴纸包</source>
-        <translation>Откройте &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;www.cvevth.top/sticker&lt;/b&gt;&lt;/a&gt;, чтобы создать свой набор стикеров Telegram</translation>
+        <source>前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt; 创建你的 Telegram 贴纸包</source>
+        <translation>Откройте &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;&lt;b&gt;sticker.cvevth.top/new&lt;/b&gt;&lt;/a&gt;, чтобы создать свой набор стикеров Telegram</translation>
     </message>
 </context>
 <context>
@@ -1167,8 +1167,8 @@
         <translation>📥 Импорт</translation>
     </message>
     <message>
-        <source>做好的贴纸可前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;www.cvevth.top/sticker&lt;/a&gt; 创建 Telegram 贴纸包 · 也可把压缩包发给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
-        <translation>Создайте набор стикеров Telegram на &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;www.cvevth.top/sticker&lt;/a&gt; · или отправьте архив боту &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</translation>
+        <source>做好的贴纸可前往 &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; 创建 Telegram 贴纸包 · 也可把压缩包发给 &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</source>
+        <translation>Создайте набор стикеров Telegram на &lt;a href=&quot;%1&quot; style=&quot;text-decoration:none;&quot;&gt;sticker.cvevth.top/new&lt;/a&gt; · или отправьте архив боту &lt;a href=&quot;%2&quot; style=&quot;text-decoration:none;&quot;&gt;%3&lt;/a&gt;</translation>
     </message>
 </context>
 <context>

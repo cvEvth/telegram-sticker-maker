@@ -24,7 +24,7 @@
 <p align="center">
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ 下载最新版</b></a>
   ·
-  <a href="https://www.cvevth.top/sticker"><b>🌐 在线创建贴纸包</b></a>
+  <a href="https://sticker.cvevth.top/new"><b>🌐 在线创建贴纸包</b></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,7 @@
 
 ### 🎉 创建贴纸包
 
-转换完成后，前往 **[www.cvevth.top/sticker](https://www.cvevth.top/sticker)** 创建你的 Telegram 贴纸包，也可以把压缩包直接发给 Telegram 机器人 **@cvEvthBot**。
+转换完成后，前往 **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** 创建你的 Telegram 贴纸包，也可以把压缩包直接发给 Telegram 机器人 **@cvEvthBot**。
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="转换成功"></p>
 

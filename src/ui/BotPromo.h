@@ -7,7 +7,7 @@ namespace tsm::BotPromo {
 
 inline QString handle() { return QStringLiteral("@cvEvthBot"); }
 inline QString botUrl() { return QStringLiteral("https://t.me/cvEvthBot"); }
-inline QString galleryUrl() { return QStringLiteral("https://www.cvevth.top/sticker"); }
+inline QString galleryUrl() { return QStringLiteral("https://sticker.cvevth.top/new"); }
 
 void openBot();
 void openGallery();

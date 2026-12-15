@@ -24,7 +24,7 @@
 <p align="center">
   <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ Скачать последнюю версию</b></a>
   ·
-  <a href="https://www.cvevth.top/sticker"><b>🌐 Создать набор стикеров онлайн</b></a>
+  <a href="https://sticker.cvevth.top/new"><b>🌐 Создать набор стикеров онлайн</b></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,7 @@
 
 ### 🎉 Создание набора стикеров
 
-После конвертации откройте **[www.cvevth.top/sticker](https://www.cvevth.top/sticker)**, чтобы создать набор стикеров Telegram, или отправьте архив прямо Telegram-боту **@cvEvthBot**.
+После конвертации откройте **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)**, чтобы создать набор стикеров Telegram, или отправьте архив прямо Telegram-боту **@cvEvthBot**.
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Конвертация завершена"></p>
 
