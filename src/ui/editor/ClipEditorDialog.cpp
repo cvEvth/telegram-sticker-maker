@@ -218,7 +218,7 @@ QWidget* ClipEditorDialog::buildTopBar()
     layout->addStretch();
 
     if (m_isVideo && m_proxies && ProxyCache::needsProxy(m_base.inputPath)) {
-        m_proxyButton = toolButton(tr("缓存代理"), tr("在后台生成 480p 流畅预览副本，拖动更顺滑"));
+        m_proxyButton = toolButton(tr("缓存代理"), tr("在后台生成 480p 预览副本，使拖动更流畅"));
         m_proxyButton->setObjectName(QStringLiteral("ProxyButton"));
         connect(m_proxyButton, &QPushButton::clicked, this, [this] {
             m_proxyError.clear();
@@ -449,7 +449,7 @@ QWidget* ClipEditorDialog::buildCropBar()
     layout->addWidget(m_aspect);
     layout->addWidget(reset);
     if (m_isVideo) {
-        m_syncButton = toolButton(tr("📐 同步形状"), tr("把当前片段的裁切宽高和圆角应用到所有片段（各片段保留自己的位置）"));
+        m_syncButton = toolButton(tr("📐 同步形状"), tr("将当前片段的裁切宽高和圆角应用到所有片段，保留各片段的位置"));
         connect(m_syncButton, &QPushButton::clicked, this, &ClipEditorDialog::syncShapeToAll);
         layout->addWidget(m_syncButton);
     }
@@ -731,7 +731,7 @@ void ClipEditorDialog::deleteClip(int index)
     if (index < 0 || index >= m_clips.size())
         return;
     if (m_clips.size() <= 1) {
-        QMessageBox::warning(this, tr("提示"), tr("请至少保留一个片段！"));
+        QMessageBox::warning(this, tr("提示"), tr("至少保留一个片段"));
         return;
     }
     if (m_playIndex == index)

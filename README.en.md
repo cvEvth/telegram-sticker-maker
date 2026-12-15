@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  A desktop tool for Windows and macOS that turns videos, GIFs and images into Telegram stickers in bulk<br>
-  Trim clips, crop the frame, set emoji and keywords, then convert everything to spec-compliant WebM / WebP stickers in one click
+  A desktop tool for Windows and macOS that converts videos, GIFs and images to Telegram stickers in bulk<br>
+  Trim clips, crop, set emoji and keywords, and export spec-compliant WebM / WebP stickers
 </p>
 
 <p align="center">
@@ -37,57 +37,57 @@
 
 ### 🎯 Conversion
 
-- **Telegram specs, handled for you**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; size, frame rate and file size are taken care of, no settings to tune
-- **Best possible quality, never over the limit**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; anything over 256 KB is retried at a lower bitrate or frame rate, and undersized results get a higher bitrate to "fill up" the quality
-- **Longer than 3 seconds still works**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check (this relies on the bot only reading the duration from the file header, so it may stop working if Telegram changes its rules)
-- **Lots of input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
-- **Custom emoji**: switch to 100×100 mode to make a whole Custom Emoji set at once
+- **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
+- **Within the size limit, at the highest quality**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate
+- **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
+- **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
+- **Custom emoji**: 100×100 mode for making Custom Emoji sets in bulk
 
 ### 🎬 Editing
 
-- **Trim and crop**: mark points on the timeline to cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; click a clip to preview it on loop
-- **Emoji and keywords**: double-click to set an emoji, or right-click to set emoji and keywords in bulk; you can also connect an OpenAI-compatible vision model to match emoji to the mood of each frame automatically
+- **Trim and crop**: mark points on the timeline to cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; the selected clip previews on loop
+- **Emoji and keywords**: double-click to set an emoji; right-click to set emoji and keywords in bulk; an OpenAI-compatible vision model can match emoji to each sticker automatically
 
 ### 💡 Everyday use
 
-- **English, Simplified Chinese and Russian interface**: follows your system language by default; switch it with the 🌏 button in the top-right corner
-- **Light and dark themes**: follows your system by default, or pick light or dark with the theme button (🌓 / ☀️ / 🌙) in the top-right corner; the change applies right away
-- **Safe from interruptions**: the list and every edit are saved automatically and restored exactly when you reopen the app; you can also export the source files with a settings manifest and continue on another computer
+- **Interface languages**: English, Simplified Chinese and Russian; follows the system language by default; switch with the 🌏 button in the top-right corner
+- **Light and dark themes**: follows the system by default; switch with the theme button (🌓 / ☀️ / 🌙) in the top-right corner; applies immediately
+- **Autosave**: the list and all edits are saved automatically and restored on restart; source files can be exported with a settings manifest to continue on another computer
 
 ## 📦 Download
 
-Get it from [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest):
+Download from [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest):
 
 | File | Description |
 |---|---|
-| `TelegramStickerMaker-x.y.z-win64-setup.exe` | Installer; installs for the current user by default, no admin rights needed |
-| `TelegramStickerMaker-x.y.z-win64.zip` | Portable version; unzip and double-click `TelegramStickerMaker.exe` |
+| `TelegramStickerMaker-x.y.z-win64-setup.exe` | Installer; installs for the current user by default, no admin rights required |
+| `TelegramStickerMaker-x.y.z-win64.zip` | Portable version; unzip and run `TelegramStickerMaker.exe` |
 | `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS version; open it and drag the app into Applications |
 
-Requirements: Windows 10 / 11, 64-bit; or macOS 12 or later on Apple Silicon (M-series chips). Every package bundles its runtimes, nothing else to install.
+Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All packages include the required runtimes.
 
 ## 🚀 Quick start
 
 1. **Drag** videos, GIFs or images **into the window**, or click "Add files" / "Add folder"
-2. To trim clips or crop the frame, click ✂️ on a row to open the editor
-3. **Double-click "Target file name"** to set an emoji; the right-click menu sets emoji and keywords in bulk, or lets AI match emoji
-4. Click "🚀 Start conversion". When it finishes, the output folder contains `TG_Stickers_<date>_<time>.zip` (the stickers plus a `stickers.json` with their emoji and keywords)
+2. Click ✂️ on a row to open the editor and trim clips or crop the frame
+3. **Double-click "Target file name"** to set an emoji; the right-click menu sets emoji and keywords in bulk or matches emoji with AI
+4. Click "🚀 Start conversion". The output folder receives `TG_Stickers_<date>_<time>.zip`, containing the stickers and a `stickers.json` with their emoji and keywords
 
 ### ✂️ Trim and crop
 
-One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. Clicking a clip card or its block on the timeline loops playback within that clip; `[` / `]` set the start and end points, and `Space` plays or pauses.
+One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. Click a clip card or its block on the timeline to loop playback within the clip; `[` / `]` set the start / end point, `Space` plays / pauses.
 
 ![Trim and crop window](docs/screenshots/editor.png)
 
 ### 🎉 Create a sticker pack
 
-After converting, go to **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** to create your Telegram sticker pack, or send the zip straight to the Telegram bot **@cvEvthBot**.
+After converting, create your Telegram sticker pack at **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)**, or send the zip to the Telegram bot **@cvEvthBot**.
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Conversion finished"></p>
 
 ## 📐 Telegram sticker specs
 
-Output automatically follows the official requirements:
+Output follows these official requirements:
 
 | Type | Size | Format | Max file size |
 |---|---|---|---|
@@ -95,48 +95,46 @@ Output automatically follows the official requirements:
 | Static sticker | 512 px on the long side | WebP, transparency allowed | 512 KB |
 | Custom emoji | 100×100 | WebM video / WebP static | 64 KB |
 
-Videos longer than 3 seconds are not cut short; see "Longer than 3 seconds still works" under Features.
+Videos longer than 3 seconds are not cut; see "Videos longer than 3 seconds" under Features.
 
 ## ❓ FAQ
 
 <details>
 <summary><b>Windows says "Windows protected your PC" when I open it</b></summary>
 
-The app isn't signed with a paid code-signing certificate, so Windows SmartScreen reports an "unknown publisher". Click "More info" → "Run anyway". Every release lists SHA-256 checksums in its notes so you can verify your download.
+The app is not code-signed, so Windows SmartScreen reports an "unknown publisher". Click "More info" → "Run anyway". Each release's notes list SHA-256 checksums for verifying the download.
 </details>
 
 <details>
 <summary><b>macOS says the developer cannot be verified / the app can't be opened</b></summary>
 
-The macOS version isn't notarized by Apple, so macOS blocks it the first time. Go to System Settings → Privacy & Security and click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` in Terminal and open it again. You only need to do this once.
+The macOS version is not notarized by Apple and is blocked on first launch. In System Settings → Privacy & Security, click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` in Terminal. This is needed only once.
 </details>
 
 <details>
 <summary><b>How do I use AI emoji matching?</b></summary>
 
-Click "⚙️ AI settings" in the toolbar and fill in the API key, base URL and model name. Any vision model that speaks the OpenAI Chat Completions format works (OpenAI, Gemini, Moonshot, OneAPI-style relays and so on). If the model name is left empty it defaults to `gemini-3.5-flash-lite`, but an empty base URL means the official OpenAI address; to use Gemini, set the base URL to `https://generativelanguage.googleapis.com/v1beta/openai/`. If the base URL points to your own machine (localhost / 127.0.0.1), the key can be left empty. Recognition only looks at the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.
+Click "⚙️ AI settings" in the toolbar and enter the API key, base URL and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays.
+
+- An empty model name uses `gemini-3.5-flash-lite`
+- An empty base URL uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
+- If the base URL points to the local machine (localhost / 127.0.0.1), the key may be empty
+
+Recognition uses the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.
 </details>
 
 <details>
 <summary><b>Conversion fails or says the file is too large</b></summary>
 
-Long clips with complex, fast-moving content may not fit in 256 KB even at the lowest frame rate. Try trimming the clip or cropping away extra area. If "Encoding preset" is set to "⚡ Fast export", switch back to the default "✨ High quality", which uses two-pass encoding with light denoising for better quality at the same size. The reason for a failure is shown in the status bar and the log.
+Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If "Encoding preset" is "⚡ Fast export", switch to the default "✨ High quality" (two-pass encoding with light denoising, better quality at the same size). The cause of a failure is shown in the status bar and the log.
 </details>
 
 <details>
 <summary><b>Where are settings and caches stored?</b></summary>
 
-By default in `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS (settings, the auto-saved list and preview caches). You can move it to another drive with "Data folder" on the right, and "Clear preview cache" frees up space. Uninstalling keeps this data, so you can pick up where you left off after reinstalling.
+In `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS: settings, the autosaved list and preview caches. Change the location with "Data folder" on the right; "Clear preview cache" frees space. Uninstalling keeps this data.
 </details>
 
 ## 🛠️ Development
 
-C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg. See [docs/development.md](docs/development.md) (Chinese) for building, testing, packaging and releasing, and [CHANGELOG.md](CHANGELOG.md) for version history.
-
-## 🙏 Acknowledgements
-
-This app uses open-source components including [Qt](https://www.qt.io/) (LGPL v3), [FFmpeg](https://ffmpeg.org/) (LGPL), [libwebp](https://chromium.googlesource.com/webm/libwebp) and [libzip](https://libzip.org/). Their licenses ship with the installer; see `THIRD_PARTY_NOTICES.txt`.
-
-## 📄 License
-
-This project is licensed under [GPL-3.0](LICENSE): you are free to use, modify and distribute it, but if you distribute a modified version or software based on it, you must release its source code under GPL-3.0 as well.
+C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg. Building, testing, packaging and releasing: [docs/development.md](docs/development.md) (Chinese). Version history: [CHANGELOG.md](CHANGELOG.md).

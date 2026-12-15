@@ -52,9 +52,9 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
-english.VisitSite=Visit cvevth.top to learn how to create a Telegram sticker pack
-chinesesimp.VisitSite=访问 cvevth.top，了解如何创建 Telegram 贴纸包
-russian.VisitSite=Открыть cvevth.top и узнать, как создать набор стикеров Telegram
+english.VisitSite=Create a Telegram sticker pack at sticker.cvevth.top
+chinesesimp.VisitSite=在 sticker.cvevth.top 创建 Telegram 贴纸包
+russian.VisitSite=Создать набор стикеров Telegram на sticker.cvevth.top
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

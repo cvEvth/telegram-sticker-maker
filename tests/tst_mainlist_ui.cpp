@@ -239,7 +239,7 @@ private slots:
         emit window.findChild<SettingsPanel*>()->startRequested();
         ConversionDoneDialog* dialog = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT((dialog = window.findChild<ConversionDoneDialog*>()) && dialog->isVisible(), 120000);
-        QVERIFY(logs.join(u'\n').contains(QStringLiteral("前往 https://sticker.cvevth.top/new 创建")));
+        QVERIFY(logs.join(u'\n').contains(QStringLiteral("在 https://sticker.cvevth.top/new 创建")));
         bool mentionsSite = false;
         for (QLabel* l : dialog->findChildren<QLabel*>())
             mentionsSite |= l->text().contains(QStringLiteral("sticker.cvevth.top/new"));
@@ -255,7 +255,7 @@ private slots:
         // 勾选后再次转换：不再弹窗，只在日志里提示
         logs.clear();
         emit window.findChild<SettingsPanel*>()->startRequested();
-        QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("批量转换已全部完成")), 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("批量转换完成")), 120000);
         QTest::qWait(300);
         QVERIFY(window.findChild<ConversionDoneDialog*>() == nullptr);
         QVERIFY(logs.join(u'\n').contains(QStringLiteral("sticker.cvevth.top/new")));
@@ -597,7 +597,7 @@ private slots:
             auto* model = qobject_cast<TaskListModel*>(table->model());
             QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 2, 15000);
             QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("已恢复上次进度：2 项")), 5000);
-            QVERIFY(logs.join(u'\n').contains(QStringLiteral("有 1 个源文件找不到，已跳过")));
+            QVERIFY(logs.join(u'\n').contains(QStringLiteral("1 个源文件不存在，已跳过")));
 
             const StickerTask& t = model->taskAt(1);
             QCOMPARE(t.emoji, QStringLiteral("😂"));
@@ -684,7 +684,7 @@ private slots:
 
         window.openPaths({zip});
         QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 2, 15000);
-        QVERIFY(logs.join(u'\n').contains(QStringLiteral("直接复用导入缓存")));
+        QVERIFY(logs.join(u'\n').contains(QStringLiteral("复用导入缓存")));
 
         emit window.findChild<SettingsPanel*>()->exportRequested(SettingsPanel::ExportTrimmed);
         QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("导出完成：2 项")), 60000);
@@ -762,7 +762,7 @@ private slots:
         for (QPushButton* b : window.findChildren<QPushButton*>())
             if (b->text().startsWith(QStringLiteral("✨ AI 匹配")))
                 b->click();
-        QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("AI Emoji 智能匹配已完成")), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(logs.join(u'\n').contains(QStringLiteral("AI 匹配 Emoji 完成")), 30000);
         QVERIFY2(logs.join(u'\n').contains(QStringLiteral("[AI Emoji] ai_src.mp4 -> 😂🤣")), qPrintable(logs.join(u'\n')));
         QCOMPARE(requests, 1);
         QCOMPARE(model->taskAt(0).emoji, QStringLiteral("😂🤣"));

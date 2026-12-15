@@ -35,7 +35,7 @@ KeywordDialog::KeywordDialog(const QString& subtitle, const QStringList& initial
     title->setObjectName(QStringLiteral("DialogTitle"));
     auto* sub = new QLabel(subtitle);
     sub->setObjectName(QStringLiteral("Hint"));
-    auto* desc = new QLabel(tr("逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入压缩包内的 stickers.json。")
+    auto* desc = new QLabel(tr("逐个添加搜索关键词，最多 %1 个，合计不超过 %2 字符。仅写入 stickers.json。")
                                 .arg(spec::kMaxKeywords)
                                 .arg(spec::kMaxKeywordChars));
     desc->setObjectName(QStringLiteral("Hint"));

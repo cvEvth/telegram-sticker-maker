@@ -34,16 +34,16 @@ ConversionDoneDialog::ConversionDoneDialog(int succeeded, int failed, const QStr
     auto* promoTitle = new QLabel(tr("下一步：创建 Telegram 贴纸包"));
     promoTitle->setObjectName(QStringLiteral("SectionTitle"));
     auto* promoText = new QLabel(
-        tr("前往 <a href=\"%1\" style=\"text-decoration:none;\"><b>sticker.cvevth.top/new</b></a>"
-           " 创建你的 Telegram 贴纸包")
+        tr("在 <a href=\"%1\" style=\"text-decoration:none;\"><b>sticker.cvevth.top/new</b></a>"
+           " 创建 Telegram 贴纸包")
             .arg(BotPromo::galleryUrl()));
     promoText->setObjectName(QStringLiteral("SitePromoText"));
     promoText->setWordWrap(true);
     promoText->setTextFormat(Qt::RichText);
     promoText->setTextInteractionFlags(Qt::TextBrowserInteraction);
     promoText->setOpenExternalLinks(true);
-    auto* botHint = new QLabel(zipOutput ? tr("也可以把压缩包直接发给 Telegram 机器人 %1。").arg(BotPromo::handle())
-                                         : tr("勾选「输出为压缩包」后，也可以把压缩包直接发给 Telegram 机器人 %1。")
+    auto* botHint = new QLabel(zipOutput ? tr("也可将压缩包发送给 Telegram 机器人 %1。").arg(BotPromo::handle())
+                                         : tr("勾选「输出为压缩包」后，可将压缩包发送给 Telegram 机器人 %1。")
                                                .arg(BotPromo::handle()));
     botHint->setObjectName(QStringLiteral("Hint"));
     botHint->setWordWrap(true);

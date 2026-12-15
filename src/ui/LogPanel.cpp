@@ -41,7 +41,7 @@ LogPanel::LogPanel(QWidget* parent)
     m_view = new QPlainTextEdit;
     m_view->setObjectName(QStringLiteral("LogView"));
     m_view->setReadOnly(true);
-    m_view->setPlaceholderText(tr("暂无输出日志..."));
+    m_view->setPlaceholderText(tr("暂无日志"));
     m_view->setMaximumBlockCount(5000);
     m_view->setFixedHeight(180);
     QFont mono(QStringLiteral("Consolas"));

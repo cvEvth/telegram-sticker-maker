@@ -45,7 +45,7 @@ HeaderBar::HeaderBar(AppSettings& settings, QWidget* parent)
     auto* site = new QPushButton(tr("🌐 cvevth.top 在线创建贴纸包"));
     site->setObjectName(QStringLiteral("SiteLink"));
     site->setCursor(Qt::PointingHandCursor);
-    site->setToolTip(tr("前往 %1 创建 Telegram 贴纸包\n也可以把转换好的压缩包直接发给 %2")
+    site->setToolTip(tr("在 %1 创建 Telegram 贴纸包\n或将压缩包发送给 %2")
                          .arg(BotPromo::galleryUrl(), BotPromo::handle()));
     connect(site, &QPushButton::clicked, this, &BotPromo::openGallery);
 

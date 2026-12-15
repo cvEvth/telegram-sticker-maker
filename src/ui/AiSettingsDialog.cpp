@@ -24,7 +24,7 @@ AiSettingsDialog::AiSettingsDialog(AppSettings& settings, QWidget* parent)
 
     auto* title = new QLabel(tr("⚙️ AI 设置"));
     title->setObjectName(QStringLiteral("DialogTitle"));
-    auto* desc = new QLabel(tr("支持任何兼容 OpenAI 格式的接口 (如 DeepSeek, Moonshot, OneAPI 等)。"));
+    auto* desc = new QLabel(tr("支持兼容 OpenAI 格式的接口，如 DeepSeek、Moonshot、OneAPI。"));
     desc->setObjectName(QStringLiteral("Hint"));
     desc->setWordWrap(true);
 
