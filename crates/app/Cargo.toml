@@ -3,5 +3,15 @@ name = "tsm-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Telegram Sticker Maker 桌面程序"
+
+[[bin]]
+name = "TelegramStickerMaker"
+path = "src/main.rs"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "accessibility", "unstable-winit-030"] }
+
+[build-dependencies]
+slint-build = "1.19"

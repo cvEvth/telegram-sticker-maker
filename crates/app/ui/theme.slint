@@ -1,0 +1,113 @@
+// 主题：颜色与 cvevth.top 一致（暖色底、粉色强调）；间距、圆角、动画时长统一从这里取。
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <color> bg: dark ? #121014 : #f4efe6;
+    out property <color> bg-2: dark ? #1b181d : #ebe3d4;
+    out property <color> elevated: dark ? #19171b : #fbf8f2;
+    out property <color> raised: dark ? #221f25 : #ffffff;
+    out property <color> soft: dark ? #242027 : #efe8dc;
+    out property <color> line: dark ? #2a262c : #ddd5c8;
+    out property <color> line-strong: dark ? #3a353d : #c9c0b3;
+    out property <color> ink: dark ? #ece5d9 : #1c1a20;
+    out property <color> ink-2: dark ? #c9c2b8 : #3b373f;
+    out property <color> muted: dark ? #a59ea8 : #6a656d;
+    out property <color> accent: dark ? #ff6b95 : #ff5c8a;
+    out property <color> accent-hover: dark ? #ff85a8 : #ff7aa0;
+    out property <color> accent-bg: dark ? #3a1d28 : #ffdbe5;
+    out property <color> accent-fg: dark ? #ffe1ea : #4a1022;
+    out property <color> accent-text: dark ? #ff85a8 : #c42a5a;
+    out property <color> on-accent: #2a0b16;
+    out property <color> ok: dark ? #46c486 : #1d9a5b;
+    out property <color> bad: dark ? #ff6b7f : #d7374f;
+    out property <color> bad-bg: dark ? #3a1a22 : #fbdfe3;
+    out property <color> warn: dark ? #f5b82e : #b07600;
+    out property <color> canvas: dark ? #0c0b0d : #e4ddd1;
+    out property <color> hover: dark ? #ffffff0d : #0000000a;
+    out property <color> press: dark ? #ffffff18 : #00000014;
+    out property <color> scrim: dark ? #08070ab8 : #1c1a2066;
+    out property <color> shadow: dark ? #00000088 : #5a4a3a30;
+
+    out property <length> r-sm: 6px;
+    out property <length> r-md: 10px;
+    out property <length> r-lg: 14px;
+
+    out property <length> f-sm: 12px;
+    out property <length> f-md: 13px;
+    out property <length> f-lg: 15px;
+    out property <length> f-xl: 19px;
+
+    // 用户在系统里关闭动画时由程序置为 false
+    in-out property <bool> motion: true;
+    out property <duration> quick: motion ? 120ms : 0ms;
+    out property <duration> move: motion ? 220ms : 0ms;
+    out property <duration> enter: motion ? 320ms : 0ms;
+}
+
+// 界面文字。rev 随语言切换自增，所有用到 t() 的绑定会自动重算。
+export global T {
+    in property <int> rev;
+    pure callback lookup(string, int) -> string;
+    lookup(s, _) => { s }
+    public pure function t(s: string) -> string {
+        return lookup(s, rev);
+    }
+}
+
+export global Icons {
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> folder: @image-url("icons/folder-open.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> undo: @image-url("icons/undo-2.svg");
+    out property <image> redo: @image-url("icons/redo-2.svg");
+    out property <image> grid: @image-url("icons/layout-grid.svg");
+    out property <image> list: @image-url("icons/list.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> smile: @image-url("icons/smile.svg");
+    out property <image> tag: @image-url("icons/tag.svg");
+    out property <image> crop: @image-url("icons/crop.svg");
+    out property <image> flip: @image-url("icons/flip-horizontal-2.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> trash: @image-url("icons/trash-2.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> close: @image-url("icons/x.svg");
+    out property <image> alert: @image-url("icons/circle-alert.svg");
+    out property <image> loader: @image-url("icons/loader-circle.svg");
+    out property <image> refresh: @image-url("icons/refresh-cw.svg");
+    out property <image> sun: @image-url("icons/sun.svg");
+    out property <image> moon: @image-url("icons/moon.svg");
+    out property <image> auto-theme: @image-url("icons/sun-moon.svg");
+    out property <image> languages: @image-url("icons/languages.svg");
+    out property <image> sparkles: @image-url("icons/sparkles.svg");
+    out property <image> import: @image-url("icons/import.svg");
+    out property <image> export: @image-url("icons/upload.svg");
+    out property <image> chevron-down: @image-url("icons/chevron-down.svg");
+    out property <image> chevron-right: @image-url("icons/chevron-right.svg");
+    out property <image> more: @image-url("icons/ellipsis.svg");
+    out property <image> film: @image-url("icons/film.svg");
+    out property <image> image: @image-url("icons/image.svg");
+    out property <image> package: @image-url("icons/package.svg");
+    out property <image> external: @image-url("icons/external-link.svg");
+    out property <image> volume: @image-url("icons/volume-2.svg");
+    out property <image> mute: @image-url("icons/volume-x.svg");
+    out property <image> scissors: @image-url("icons/scissors.svg");
+    out property <image> back: @image-url("icons/arrow-left.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> done: @image-url("icons/circle-check.svg");
+    out property <image> reset: @image-url("icons/rotate-ccw.svg");
+    out property <image> zoom: @image-url("icons/zoom-in.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> pencil: @image-url("icons/pencil.svg");
+    out property <image> eye: @image-url("icons/eye.svg");
+    out property <image> warning: @image-url("icons/triangle-alert.svg");
+    out property <image> download: @image-url("icons/download.svg");
+    out property <image> stop: @image-url("icons/circle-stop.svg");
+    out property <image> info: @image-url("icons/info.svg");
+    out property <image> skip-back: @image-url("icons/skip-back.svg");
+    out property <image> skip-forward: @image-url("icons/skip-forward.svg");
+    out property <image> repeat: @image-url("icons/repeat.svg");
+    out property <image> key: @image-url("icons/key-round.svg");
+    out property <image> drive: @image-url("icons/hard-drive.svg");
+}

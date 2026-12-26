@@ -1,0 +1,251 @@
+// 基础控件。全部自绘，跟随 Theme。
+import { Theme, Icons, T } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <color> color: Theme.ink-2;
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    colorize: color;
+    image-fit: contain;
+}
+
+export component Label inherits Text {
+    color: Theme.ink;
+    font-size: Theme.f-md;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Hint inherits Text {
+    color: Theme.muted;
+    font-size: Theme.f-sm;
+    vertical-alignment: center;
+}
+
+export enum ButtonKind { normal, primary, ghost, danger }
+
+export component Button {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <ButtonKind> kind: ButtonKind.normal;
+    in property <bool> enabled: true;
+    in property <bool> checked: false;
+    in property <string> tip;
+    in property <length> pad: text == "" ? 8px : 13px;
+    callback clicked;
+
+    private property <bool> primary: kind == ButtonKind.primary;
+    private property <color> fg: primary ? Theme.on-accent
+        : kind == ButtonKind.danger ? Theme.bad
+        : checked ? Theme.accent-text
+        : Theme.ink;
+
+    height: 34px;
+    min-width: 34px;
+    horizontal-stretch: 0;
+    opacity: enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: text != "" ? text : tip;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (enabled) { root.clicked(); } }
+
+    face := Rectangle {
+        border-radius: Theme.r-md;
+        border-width: (primary || kind == ButtonKind.ghost) ? 0px : 1px;
+        border-color: checked ? Theme.accent : Theme.line-strong;
+        background: primary ? (ta.has-hover && enabled ? Theme.accent-hover : Theme.accent)
+            : checked ? Theme.accent-bg
+            : kind == ButtonKind.ghost ? transparent : Theme.raised;
+        animate background, border-color { duration: Theme.quick; }
+
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: !enabled || primary ? transparent : ta.pressed ? Theme.press : ta.has-hover ? Theme.hover : transparent;
+            animate background { duration: Theme.quick; }
+        }
+
+        HorizontalLayout {
+            padding-left: root.pad;
+            padding-right: root.pad;
+            spacing: 7px;
+            alignment: center;
+            if has-icon: VerticalLayout {
+                alignment: center;
+                Icon { source: root.icon; color: root.fg; }
+            }
+            if root.text != "": Text {
+                text: root.text;
+                color: root.fg;
+                font-size: Theme.f-md;
+                font-weight: primary ? 600 : 400;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    focus-ring := Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.r-md + 3px;
+        border-width: fs.has-focus && fs.by-key ? 2px : 0px;
+        border-color: Theme.accent;
+    }
+
+    fs := FocusScope {
+        in-out property <bool> by-key: false;
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => { self.by-key = reason == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if tip != "" && ta.has-hover: Tooltip { Text { text: root.tip; } }
+}
+
+// 筛选标签 / 分段选项
+export component Chip {
+    in property <string> text;
+    in property <string> count;
+    in property <bool> active;
+    in property <color> dot: transparent;
+    callback clicked;
+
+    height: 28px;
+    horizontal-stretch: 0;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        border-radius: self.height / 2;
+        background: active ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
+            if dot != transparent: VerticalLayout {
+                alignment: center;
+                Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.dot; }
+            }
+            Text {
+                text: root.text;
+                color: active ? Theme.accent-fg : Theme.ink-2;
+                font-size: Theme.f-md;
+                vertical-alignment: center;
+            }
+            if count != "": Text {
+                text: root.count;
+                color: active ? Theme.accent-text : Theme.muted;
+                font-size: Theme.f-sm;
+                vertical-alignment: center;
+            }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 两三个互斥选项
+export component Segmented {
+    in property <[string]> options;
+    in-out property <int> current;
+    in property <bool> enabled: true;
+    callback selected(int);
+
+    height: 34px;
+    private property <length> cell: (self.width - 6px) / max(1, options.length);
+
+    Rectangle {
+        border-radius: Theme.r-md;
+        background: Theme.soft;
+        opacity: enabled ? 1 : 0.5;
+        Rectangle {
+            x: 3px + root.cell * root.current;
+            y: 3px;
+            width: root.cell;
+            height: parent.height - 6px;
+            border-radius: Theme.r-md - 3px;
+            background: Theme.raised;
+            drop-shadow-blur: 4px;
+            drop-shadow-offset-y: 1px;
+            drop-shadow-color: Theme.shadow;
+            animate x { duration: Theme.move; easing: ease-out-quart; }
+        }
+        for option[i] in root.options: Rectangle {
+            x: 3px + root.cell * i;
+            y: 3px;
+            width: root.cell;
+            height: parent.height - 6px;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: option;
+                color: i == root.current ? Theme.ink : Theme.muted;
+                font-size: Theme.f-md;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+                animate color { duration: Theme.quick; }
+            }
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.current != i) {
+                        root.current = i;
+                        root.selected(i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Bar {
+    in property <float> value;
+    in property <color> color: Theme.accent;
+    height: 4px;
+    Rectangle {
+        border-radius: 2px;
+        background: Theme.line;
+        clip: true;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.value, 0, 1);
+            border-radius: 2px;
+            background: root.color;
+            animate width { duration: Theme.move; easing: ease-out; }
+        }
+    }
+}
+
+export component Spinner {
+    in property <length> size: 16px;
+    in property <color> color: Theme.accent;
+    width: size;
+    height: size;
+    Image {
+        source: Icons.loader;
+        colorize: root.color;
+        width: root.size;
+        height: root.size;
+        transform-rotation: Theme.motion ? mod(animation-tick(), 1s) / 1s * 360deg : 0deg;
+    }
+}
