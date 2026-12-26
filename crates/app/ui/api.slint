@@ -68,6 +68,7 @@ export global Inspector {
     in property <bool> making;           // 正在生成成品
     in property <float> making-progress;
     in property <string> problem;        // 失败原因
+    in property <bool> missing;          // 找不到原文件
     in-out property <int> side;          // 0 原片 1 成品
     in property <string> emoji;
     in property <string> emoji-hint;     // 多选且不一致时的提示
@@ -86,6 +87,7 @@ export global Inspector {
     callback add-keywords(string) -> bool;
     callback remove-keyword(int);
     callback retry();
+    callback locate();                   // 重新指定原文件
     callback reveal();
     callback remove();
     callback ai();
@@ -96,6 +98,7 @@ export global Inspector {
     in-out property <int> group;
     in-out property <bool> advance;      // 选一个就跳到下一张
     callback search(string);
+    callback pick-first(string);         // 回车选中第一个搜索结果
     callback jump(int) -> int;           // 分类 → 行号
     callback pick(string);
     callback unpick(int);

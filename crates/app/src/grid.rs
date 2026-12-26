@@ -226,7 +226,7 @@ impl App {
             .iter()
             .map(|t| {
                 let key = self.key_of(t);
-                let missing = matches!(self.stamps.get(&t.input_path), Some(None));
+                let missing = self.is_missing(t);
                 let mut s = Status { state: CardState::Pending, note: String::new(), size: 0, progress: 0.0, key };
                 if let Some(p) = self.converter.progress_of(&t.id, &s.key) {
                     (s.state, s.progress) = (CardState::Running, p);

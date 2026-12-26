@@ -192,6 +192,14 @@ impl App {
 pub fn connect(ui: &AppWindow) {
     let i = ui.global::<Inspector>();
     i.on_search(|text| with(move |a| a.show_emoji(&text)));
+    i.on_pick_first(|text| {
+        with(move |a| {
+            if let Some(first) = search(&text).first() {
+                a.pick_emoji(first);
+            }
+            a.show_emoji("");
+        })
+    });
     i.on_jump(|tab| crate::app::ask(|a| a.emoji_row(tab as usize)));
     i.on_pick(|e| with(move |a| a.pick_emoji(&e)));
     i.on_unpick(|n| with(move |a| a.unpick_emoji(n as usize)));

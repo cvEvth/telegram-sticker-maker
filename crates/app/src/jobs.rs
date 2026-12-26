@@ -593,6 +593,7 @@ fn load(entries: Vec<Entry>, base: Option<PathBuf>, purpose: Purpose, skipped: u
                 match result {
                     Ok(item) => {
                         count += 1;
+                        tally.missing += usize::from(item.1.is_none());
                         batch.push(item);
                     }
                     Err(LoadError::Missing(_)) => tally.missing += 1,
@@ -626,9 +627,36 @@ fn load_one(entry: &Entry, base: Option<&Path>, purpose: Purpose) -> Result<Load
             task.id = StickerTask::new_id();
             let path = Path::new(&task.input_path);
             task.info.file_name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            task.info.file_size = entry.media_file_size;
             task.info.is_video = matches!(classify(path), MediaKind::Video | MediaKind::AnimatedImage) || task.info.duration > 0.0;
             Ok((task, None))
         }
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tsm_services::session::SessionStore;
+
+    #[test]
+    fn missing_originals_survive_every_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("clip.mp4");
+        let mut task = StickerTask { input_path: file.to_string_lossy().into_owned(), emoji: "😀".into(), ..Default::default() };
+        task.info.file_name = "clip.mp4".into();
+        (task.info.width, task.info.height, task.info.duration) = (640, 480, 5.0);
+        (task.info.is_video, task.info.file_size) = (true, 1000);
+        let mut store = SessionStore::new(dir.path().join("session.json"));
+        for _ in 0..3 {
+            store.save(std::slice::from_ref(&task)).unwrap();
+            let entries = store.load().unwrap();
+            assert_eq!(entries.len(), 1);
+            let (loaded, stamp) = load_one(&entries[0], None, Purpose::Restore).ok().expect("应该留在列表里");
+            assert!(stamp.is_none() && loaded.info.is_video);
+            assert_eq!((loaded.emoji.as_str(), loaded.info.duration), ("😀", 5.0));
+            task = loaded;
+        }
     }
 }

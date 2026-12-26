@@ -392,7 +392,7 @@ impl App {
             match batch {
                 Some(b) => b.text,
                 None if self.converter.packaging => tr!("正在打包…"),
-                None if failed > 0 => tr!("{n} 张没转换成功，右侧可以看原因", n = failed),
+                None if failed > 0 => tr!("{n} 张有问题，右侧可以看原因", n = failed),
                 None if todo > 0 && ready > 0 => tr!("{ready} 张已就绪，没改动的不会重新转换", ready = ready),
                 None if todo > 0 => String::new(),
                 None => tr!("全部就绪，共 {size}", size = tsm_core::format::format_bytes(self.ready_bytes())),

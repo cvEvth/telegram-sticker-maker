@@ -77,7 +77,7 @@ impl App {
         let n = self.select.ids.len();
         let Some(t) = self.current_task() else { return };
         let icons = self.ui.global::<Icons>();
-        let missing = matches!(self.stamps.get(&t.input_path), Some(None));
+        let missing = self.is_missing(&t);
         let mut items = Vec::new();
         if missing {
             items.push(item(Action::Relink, icons.get_search(), tr!("重新指定原文件…"), ""));

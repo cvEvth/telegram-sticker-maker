@@ -33,10 +33,6 @@
     "many": "Matched crop size and corners across {n} clips"
   },
   "{n} 张做好了，{failed} 张失败": "{n} done, {failed} failed",
-  "{n} 张没转换成功，右侧可以看原因": {
-    "one": "{n} sticker didn’t convert. See why on the right.",
-    "many": "{n} stickers didn’t convert. See why on the right."
-  },
   "{n} 张的表情都配好了": {
     "one": "Picked an emoji for {n} sticker",
     "many": "Picked emoji for all {n} stickers"
@@ -505,5 +501,10 @@
   "高运动": "high motion",
   "默认圆角": "Default corners",
   "默认裁切": "Default crop",
-  "，": ", "
+  "，": ", ",
+  "原文件不在原来的位置了": "The original file has moved",
+  "{n} 张有问题，右侧可以看原因": {
+    "one": "{n} sticker has a problem. See why on the right.",
+    "many": "{n} stickers have problems. See why on the right."
+  }
 }

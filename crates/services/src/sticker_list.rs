@@ -173,7 +173,8 @@ fn read_media(media: &Value, e: &mut Entry) {
     m.video_codec = text(media, "video_codec");
     e.media_file_size = float(&media["file_size"]) as u64;
     e.media_mtime = float(&media["mtime"]) as i64;
-    e.has_media = e.task.info.width > 0 && e.task.info.height > 0 && e.media_file_size > 0;
+    // 原文件不在时大小记为 0，尺寸时长仍然有效
+    e.has_media = e.task.info.width > 0 && e.task.info.height > 0;
 }
 
 /// 解析 sticker_list.json 或 stickers.json

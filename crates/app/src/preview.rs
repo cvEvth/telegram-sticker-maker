@@ -241,6 +241,11 @@ impl App {
         self.doc.tasks().iter().filter(|t| self.select.ids.contains(&t.id)).cloned().collect()
     }
 
+    /// 原文件被移走或删掉了
+    pub fn is_missing(&self, task: &StickerTask) -> bool {
+        matches!(self.stamps.get(&task.input_path), Some(None))
+    }
+
     pub fn sync_inspector(&mut self) {
         let tasks = self.selected_tasks();
         let ui = self.ui.global::<Inspector>();
@@ -284,6 +289,7 @@ impl App {
             ui.set_making(s.state == CardState::Running || (s.is_todo() && ui.get_side() == 1));
             ui.set_making_progress(s.progress);
             ui.set_problem(s.note.as_str().into());
+            ui.set_missing(self.is_missing(&t));
             if let Some(e) = result {
                 let limit = size_limit(&t, self.settings.output_mode);
                 let mut spec = format!("{}×{}", e.width, e.height);
@@ -378,6 +384,13 @@ pub fn connect(ui: &AppWindow) {
         with(|a| {
             if let Some(id) = a.select.current.clone() {
                 a.retry(&id);
+            }
+        })
+    });
+    i.on_locate(|| {
+        with(|a| {
+            if let Some(id) = a.select.current.clone() {
+                a.relink(&id);
             }
         })
     });

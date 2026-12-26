@@ -133,7 +133,18 @@ component Preview {
             source: Inspector.preview;
             image-fit: contain;
         }
-        if Inspector.side == 1 && !Inspector.has-result: Rectangle {
+        if Inspector.missing && Inspector.count == 1: Rectangle {
+            background: Theme.canvas;
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                padding: 16px;
+                HorizontalLayout { alignment: center; Icon { source: Icons.alert; size: 26px; color: Theme.bad; } }
+                Text { text: T.t("原文件不在原来的位置了"); color: Theme.ink-2; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout { alignment: center; Button { text: T.t("重新指定原文件…"); clicked => { Inspector.locate(); } } }
+            }
+        }
+        if Inspector.side == 1 && !Inspector.has-result && !Inspector.missing: Rectangle {
             background: Theme.canvas;
             VerticalLayout {
                 alignment: center;
@@ -179,6 +190,11 @@ component Details {
                 spacing: 3px;
                 Label { text: Inspector.title; font-weight: 600; }
                 Hint { text: Inspector.spec; overflow: elide; }
+            }
+            if Inspector.side == 0 && Inspector.count == 1 && Inspector.problem != "" && !Inspector.missing: HorizontalLayout {
+                spacing: 8px;
+                Text { text: Inspector.problem; color: Theme.bad; font-size: Theme.f-sm; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Button { text: T.t("重试"); clicked => { Inspector.retry(); } } }
             }
             if Inspector.has-result && Inspector.count == 1: VerticalLayout {
                 spacing: 7px;
@@ -254,6 +270,12 @@ export component EmojiPage {
             has-icon: true;
             placeholder: T.t("搜表情，例如：开心、猫");
             edited(text) => { Inspector.search(text); list.content-y = 0; }
+            accepted(text) => {
+                if (text != "") {
+                    self.text = "";
+                    Inspector.pick-first(text);
+                }
+            }
             init => { self.focus(); }
         }
         HorizontalLayout {

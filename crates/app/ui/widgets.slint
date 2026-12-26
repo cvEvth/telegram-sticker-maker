@@ -129,13 +129,13 @@ export component Button {
         HorizontalLayout {
             padding-left: root.pad;
             padding-right: root.pad;
-            spacing: 7px;
+            spacing: has-icon && text != "" ? 7px : 0px;
             alignment: center;
             if has-icon: VerticalLayout {
                 alignment: center;
                 Icon { source: root.icon; color: root.fg; }
             }
-            if root.text != "": Text {
+            Text {
                 text: root.text;
                 color: root.fg;
                 font-size: Theme.f-md;
@@ -197,10 +197,11 @@ export component Chip {
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
-            spacing: 6px;
-            if dot != transparent: VerticalLayout {
+            // 宽度会变的部分不用 if：条件元素变宽时外面不会重新排
+            VerticalLayout {
                 alignment: center;
-                Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.dot; }
+                width: root.dot != transparent ? 12px : 0px;
+                Rectangle { x: 0; width: min(6px, parent.width); height: 6px; border-radius: 3px; background: root.dot; }
             }
             Text {
                 text: root.text;
@@ -208,11 +209,14 @@ export component Chip {
                 font-size: Theme.f-md;
                 vertical-alignment: center;
             }
-            if count != "": Text {
-                text: root.count;
-                color: active ? Theme.accent-text : Theme.muted;
-                font-size: Theme.f-sm;
-                vertical-alignment: center;
+            HorizontalLayout {
+                padding-left: root.count != "" ? 6px : 0px;
+                Text {
+                    text: root.count;
+                    color: active ? Theme.accent-text : Theme.muted;
+                    font-size: Theme.f-sm;
+                    vertical-alignment: center;
+                }
             }
         }
     }
