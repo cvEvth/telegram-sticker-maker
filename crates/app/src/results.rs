@@ -42,10 +42,7 @@ pub fn stamp_of(path: &str) -> Option<(i64, u64)> {
 pub fn result_key(t: &StickerTask, stamp: (i64, u64), mode: OutputMode, preset: EncodePreset) -> String {
     let crop = t.crop.map(|c| (c.x, c.y, c.w, c.h));
     let span = t.info.is_video.then(|| ((t.start() * 1000.0).round() as i64, (t.effective_duration() * 1000.0).round() as i64));
-    let text = format!(
-        "{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}",
-        t.input_path, t.crop_radius, t.mirror
-    );
+    let text = format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}", t.input_path, t.crop_radius, t.mirror);
     Sha1::digest(text.as_bytes())[..10].iter().map(|b| format!("{b:02x}")).collect()
 }
 

@@ -268,7 +268,16 @@ impl Frame {
         let r = self.raw();
         // SAFETY: out 的长度正是 FFmpeg 要求的大小
         unsafe {
-            av_image_copy_to_buffer(out.as_mut_ptr(), size as c_int, r.data.as_ptr().cast(), r.linesize.as_ptr(), r.format, r.width, r.height, 1);
+            av_image_copy_to_buffer(
+                out.as_mut_ptr(),
+                size as c_int,
+                r.data.as_ptr().cast(),
+                r.linesize.as_ptr(),
+                r.format,
+                r.width,
+                r.height,
+                1,
+            );
         }
     }
 
@@ -803,7 +812,9 @@ impl Graph {
     /// 送入一帧（增加引用，不拷贝）；None 表示这一路结束
     pub fn push(&mut self, input: usize, frame: Option<&Frame>) -> Result<()> {
         // SAFETY: KEEP_REF 让 FFmpeg 自己增加引用，传入的帧保持不变
-        let code = unsafe { av_buffersrc_add_frame_flags(self.sources[input], frame.map_or(ptr::null_mut(), |f| f.0), AV_BUFFERSRC_FLAG_KEEP_REF as c_int) };
+        let code = unsafe {
+            av_buffersrc_add_frame_flags(self.sources[input], frame.map_or(ptr::null_mut(), |f| f.0), AV_BUFFERSRC_FLAG_KEEP_REF as c_int)
+        };
         if code == AVERROR_EOF { Ok(()) } else { check(code, tr_key!("滤镜处理失败")).map(|_| ()) }
     }
 
@@ -969,7 +980,10 @@ impl Output {
         // SAFETY: 按约定初始化
         unsafe {
             let mut ctx = ptr::null_mut();
-            check(avformat_alloc_output_context2(&mut ctx, ptr::null(), format.map_or(ptr::null(), |f| f.as_ptr()), url.as_ptr()), tr_key!("无法创建输出文件"))?;
+            check(
+                avformat_alloc_output_context2(&mut ctx, ptr::null(), format.map_or(ptr::null(), |f| f.as_ptr()), url.as_ptr()),
+                tr_key!("无法创建输出文件"),
+            )?;
             let o = Self { ctx, started: false };
             check(avio_open(&mut (*ctx).pb, url.as_ptr(), AVIO_FLAG_WRITE as c_int), tr_key!("无法写入输出文件"))?;
             Ok(o)

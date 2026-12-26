@@ -189,8 +189,7 @@ impl Settings {
             s.encode_preset = EncodePreset::Fast;
         }
         if let Some(i) = int("editor/default_crop_aspect") {
-            s.default_crop_aspect =
-                usize::try_from(i).ok().and_then(|i| CropAspect::ALL.get(i).copied()).unwrap_or_default();
+            s.default_crop_aspect = usize::try_from(i).ok().and_then(|i| CropAspect::ALL.get(i).copied()).unwrap_or_default();
         }
         for (key, field) in [
             ("output/beside_source", &mut s.save_beside_source),
@@ -202,11 +201,9 @@ impl Settings {
                 *field = v;
             }
         }
-        for (key, field) in [
-            ("editor/small_step", &mut s.small_step),
-            ("editor/big_step", &mut s.big_step),
-            ("editor/playback_rate", &mut s.playback_rate),
-        ] {
+        for (key, field) in
+            [("editor/small_step", &mut s.small_step), ("editor/big_step", &mut s.big_step), ("editor/playback_rate", &mut s.playback_rate)]
+        {
             if let Some(v) = float(key) {
                 *field = v;
             }

@@ -17,8 +17,7 @@ const DONE_MARKER: &str = ".extracted";
 pub fn find_manifest_in(dir: &Path) -> Option<PathBuf> {
     let in_dir = |d: &Path| [LIST_FILE_NAME, STICKERS_FILE_NAME].iter().map(|n| d.join(n)).find(|p| p.exists());
     in_dir(dir).or_else(|| {
-        let mut subs: Vec<PathBuf> =
-            std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let mut subs: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
         subs.sort();
         subs.iter().find_map(|sub| in_dir(sub))
     })
@@ -52,12 +51,7 @@ pub struct Prepared {
 }
 
 /// 定位并解析清单；zip 解压到导入缓存。可能耗时，只在工作线程调用
-pub fn prepare(
-    path: &Path,
-    import_cache_dir: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(f64),
-) -> Result<Prepared, String> {
+pub fn prepare(path: &Path, import_cache_dir: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<Prepared, String> {
     let mut reused_extraction = false;
     let is_zip = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     let manifest = if path.is_dir() {
@@ -128,8 +122,7 @@ mod tests {
         assert_eq!(run(&bad, &cache).unwrap_err(), "列表文件格式无效");
 
         let empty = tmp.path().join("empty.zip");
-        zip_io::write_stored(&empty, &[zip_io::Entry::data("readme.txt", "x")], &AtomicBool::new(false), &mut |_| {})
-            .unwrap();
+        zip_io::write_stored(&empty, &[zip_io::Entry::data("readme.txt", "x")], &AtomicBool::new(false), &mut |_| {}).unwrap();
         assert_eq!(run(&empty, &cache).unwrap_err(), "未找到 sticker_list.json 或 stickers.json");
         assert!(run(&tmp.path().join("none.zip"), &cache).unwrap_err().starts_with("找不到"));
 
@@ -144,13 +137,7 @@ mod tests {
         let zip = tmp.path().join("包.zip");
         let cache = tmp.path().join("cache");
         let manifest = r#"{"kind":"sticker_maker_list","stickers":[{"input_path":"sources/a.png"}]}"#;
-        zip_io::write_stored(
-            &zip,
-            &[zip_io::Entry::data(LIST_FILE_NAME, manifest)],
-            &AtomicBool::new(false),
-            &mut |_| {},
-        )
-        .unwrap();
+        zip_io::write_stored(&zip, &[zip_io::Entry::data(LIST_FILE_NAME, manifest)], &AtomicBool::new(false), &mut |_| {}).unwrap();
         let first = run(&zip, &cache).unwrap();
         assert!(!first.reused_extraction);
         assert!(first.base_dir.file_name().unwrap().to_string_lossy().starts_with("包_"));

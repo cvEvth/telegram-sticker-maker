@@ -148,9 +148,7 @@ fn file_name_of(path: &str) -> String {
 
 fn read_keywords(v: &Value) -> Vec<String> {
     match v {
-        Value::Array(items) => {
-            items.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
-        }
+        Value::Array(items) => items.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
         other => keywords::split(other.as_str().unwrap_or_default()),
     }
 }
@@ -203,8 +201,7 @@ pub fn parse(json: &[u8]) -> Result<ParsedList, String> {
                 t.info.file_name = file_name_of(&t.input_path);
                 return Some(e);
             }
-            t.info.file_name =
-                o["file_name"].as_str().map(str::to_owned).unwrap_or_else(|| file_name_of(&t.input_path));
+            t.info.file_name = o["file_name"].as_str().map(str::to_owned).unwrap_or_else(|| file_name_of(&t.input_path));
             t.info.is_video = flag(&o["is_video"]);
             t.start_time = o.get("start_time").map(float);
             t.end_time = o.get("end_time").map(float);

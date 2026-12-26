@@ -321,7 +321,13 @@ fn open_encoder(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, pass
 /// 编码后的一个包
 type Coded = Packet;
 
-fn run_encoder(mut encoder: VideoEncoder, clip: &mut Clip, mut stats: Option<&mut String>, cancel: &Cancel, progress: &mut dyn FnMut(f32)) -> Result<Vec<Coded>> {
+fn run_encoder(
+    mut encoder: VideoEncoder,
+    clip: &mut Clip,
+    mut stats: Option<&mut String>,
+    cancel: &Cancel,
+    progress: &mut dyn FnMut(f32),
+) -> Result<Vec<Coded>> {
     let mut packets = Vec::new();
     let mut drain = |encoder: &mut VideoEncoder| -> Result<()> {
         loop {
@@ -490,7 +496,12 @@ mod tests {
             Ok(vec![
                 0;
                 match mode {
-                    webp::Mode::Lossless { effort } => if effort >= 6 { 850 } else { 900 },
+                    webp::Mode::Lossless { effort } =>
+                        if effort >= 6 {
+                            850
+                        } else {
+                            900
+                        },
                     webp::Mode::NearLossless { .. } => 700,
                     webp::Mode::Lossy { quality } => quality as usize * 5,
                 }

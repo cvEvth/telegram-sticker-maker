@@ -94,8 +94,20 @@ pub fn bitrate_kbps(target: u64, duration: f64) -> i32 {
 pub fn constant_quality_for(preset: EncodePreset, mode: OutputMode) -> i32 {
     let emoji = mode == OutputMode::Emoji;
     match preset {
-        EncodePreset::Quality => if emoji { 24 } else { 18 },
-        EncodePreset::Fast => if emoji { 26 } else { 20 },
+        EncodePreset::Quality => {
+            if emoji {
+                24
+            } else {
+                18
+            }
+        }
+        EncodePreset::Fast => {
+            if emoji {
+                26
+            } else {
+                20
+            }
+        }
     }
 }
 
@@ -154,8 +166,7 @@ impl Plan {
         } else {
             format!("{}fps", format_fps(self.fps))
         };
-        let mut parts =
-            vec![format!("{}s {}x{} {fps_part}", fixed(self.duration, 1), self.canvas.w, self.canvas.h)];
+        let mut parts = vec![format!("{}s {}x{} {fps_part}", fixed(self.duration, 1), self.canvas.w, self.canvas.h)];
         if !self.motion_label.is_empty() {
             parts.push(self.motion_label.clone());
         }
@@ -179,9 +190,7 @@ pub fn choose_fps(input: &Input, canvas: Size, target: u64) -> f64 {
     let mut fps = if candidates.peek().is_none() {
         cap // 原生低帧率保持原样，不升帧
     } else {
-        candidates
-            .find(|&c| bpp_at(c) >= BPP_TARGET)
-            .unwrap_or_else(|| if bpp_at(15.0) < BPP_EMERGENCY { 12.0 } else { 15.0 })
+        candidates.find(|&c| bpp_at(c) >= BPP_TARGET).unwrap_or_else(|| if bpp_at(15.0) < BPP_EMERGENCY { 12.0 } else { 15.0 })
     };
 
     if let Some(m) = input.motion
@@ -291,13 +300,7 @@ pub fn evaluate(plan: &Plan, state: &mut RetryState, actual: u64) -> Decision {
     }
 
     let underfilled = (actual as f64) < plan.target_bytes as f64 * 0.9;
-    if underfilled
-        && !plan.constant_quality
-        && !state.raised
-        && state.overshoots == 0
-        && state.retries < MAX_RETRIES
-        && actual > 0
-    {
+    if underfilled && !plan.constant_quality && !state.raised && state.overshoots == 0 && state.retries < MAX_RETRIES && actual > 0 {
         let wanted = f64::from(old_rate) * plan.target_bytes as f64 / actual as f64;
         let ceiling = (f64::from(plan.theoretical_kbps) * 1.08).floor() as i32;
         let new_rate = (wanted.floor() as i32).min(ceiling).min(MAX_BITRATE_KBPS);

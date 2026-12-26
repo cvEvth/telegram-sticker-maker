@@ -126,9 +126,7 @@ pub fn resized(start: RectF, handle: Handle, delta: (f64, f64), aspect: Option<f
         (Handle::None, _) => start,
         (Handle::Move, _) => moved(start, delta, frame),
         (_, Some(a)) if a > 0.0 => match handle {
-            Handle::TopLeft | Handle::TopRight | Handle::BottomLeft | Handle::BottomRight => {
-                resized_corner(start, handle, delta, a, frame)
-            }
+            Handle::TopLeft | Handle::TopRight | Handle::BottomLeft | Handle::BottomRight => resized_corner(start, handle, delta, a, frame),
             _ => resized_edge(start, handle, delta, a, frame),
         },
         _ => resized_free(start, handle, delta, frame),

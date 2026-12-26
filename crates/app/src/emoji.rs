@@ -124,7 +124,8 @@ impl App {
             list
         } else {
             let found = search(query);
-            let mut list = vec![header(if found.is_empty() { tr!("没找到，换个词试试") } else { tr!("找到 {n} 个", n = found.len()) })];
+            let mut list =
+                vec![header(if found.is_empty() { tr!("没找到，换个词试试") } else { tr!("找到 {n} 个", n = found.len()) })];
             list.extend(rows(found.into_iter()));
             list
         };

@@ -1,6 +1,14 @@
 //! FFmpeg 8 的原始绑定。
 
-#![allow(non_camel_case_types, non_upper_case_globals, non_snake_case, dead_code, clippy::all, unsafe_op_in_unsafe_fn, unnecessary_transmutes)]
+#![allow(
+    non_camel_case_types,
+    non_upper_case_globals,
+    non_snake_case,
+    dead_code,
+    clippy::all,
+    unsafe_op_in_unsafe_fn,
+    unnecessary_transmutes
+)]
 
 #[cfg(windows)]
 include!("../ffi/bindings_windows.rs");

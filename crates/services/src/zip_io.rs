@@ -54,12 +54,7 @@ enum CopyError {
     Write(std::io::Error),
 }
 
-fn copy(
-    from: &mut dyn Read,
-    to: &mut dyn Write,
-    cancel: &AtomicBool,
-    progress: &mut Progress,
-) -> Result<(), CopyError> {
+fn copy(from: &mut dyn Read, to: &mut dyn Write, cancel: &AtomicBool, progress: &mut Progress) -> Result<(), CopyError> {
     let mut buffer = vec![0; 1 << 16];
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -79,24 +74,12 @@ fn copy(
 fn zip_time(path: Option<&Path>) -> zip::DateTime {
     let time = path.and_then(|p| std::fs::metadata(p).ok()?.modified().ok()).unwrap_or_else(std::time::SystemTime::now);
     let t = chrono::DateTime::<chrono::Local>::from(time);
-    zip::DateTime::from_date_and_time(
-        t.year() as u16,
-        t.month() as u8,
-        t.day() as u8,
-        t.hour() as u8,
-        t.minute() as u8,
-        t.second() as u8,
-    )
-    .unwrap_or_default()
+    zip::DateTime::from_date_and_time(t.year() as u16, t.month() as u8, t.day() as u8, t.hour() as u8, t.minute() as u8, t.second() as u8)
+        .unwrap_or_default()
 }
 
 /// 写一个仅存储的 ZIP；失败或取消时不留半成品
-pub fn write_stored(
-    zip_path: &Path,
-    entries: &[Entry],
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(f64),
-) -> Result<(), String> {
+pub fn write_stored(zip_path: &Path, entries: &[Entry], cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), String> {
     let mut total = 0;
     for entry in entries {
         total += match &entry.source {
@@ -178,12 +161,7 @@ fn entry_name(raw: &[u8], decoded: ZipResult<std::borrow::Cow<'_, str>>) -> Stri
 }
 
 /// 把整个 ZIP 解压到 dest_dir。拒绝绝对路径和越界的 ".." 条目
-pub fn extract_all(
-    zip_path: &Path,
-    dest_dir: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(f64),
-) -> Result<(), String> {
+pub fn extract_all(zip_path: &Path, dest_dir: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), String> {
     let file = File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
@@ -240,15 +218,10 @@ mod tests {
         std::fs::create_dir_all(path("rt")).unwrap();
         let zip = path("rt/包.zip");
         let mut last = 0.0;
-        write_stored(
-            &zip,
-            &[Entry::data("中文/说明.txt", "你好"), Entry::file("icon.png", &icon)],
-            &no_cancel(),
-            &mut |p| {
-                assert!(p >= last);
-                last = p;
-            },
-        )
+        write_stored(&zip, &[Entry::data("中文/说明.txt", "你好"), Entry::file("icon.png", &icon)], &no_cancel(), &mut |p| {
+            assert!(p >= last);
+            last = p;
+        })
         .unwrap();
         assert_eq!(last, 1.0);
         let mut archive = ZipArchive::new(File::open(&zip).unwrap()).unwrap();
@@ -260,9 +233,7 @@ mod tests {
         assert_eq!(std::fs::read(out.join("icon.png")).unwrap(), std::fs::read(&icon).unwrap());
 
         for (i, name) in
-            ["../escape.txt", "a/../../escape.txt", "/abs.txt", "C:/x.txt", ".. /escape.txt", "..\\escape.txt"]
-                .iter()
-                .enumerate()
+            ["../escape.txt", "a/../../escape.txt", "/abs.txt", "C:/x.txt", ".. /escape.txt", "..\\escape.txt"].iter().enumerate()
         {
             let evil = path(&format!("rt/evil{i}.zip"));
             write_stored(&evil, &[Entry::data(*name, "x")], &no_cancel(), &mut |_| {}).unwrap();
@@ -277,8 +248,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let zip_path = tmp.path().join("d.zip");
         let mut zip = ZipWriter::new(File::create(&zip_path).unwrap());
-        zip.start_file("a/b.txt", SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
-            .unwrap();
+        zip.start_file("a/b.txt", SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).unwrap();
         zip.write_all(&[b'a'; 10_000]).unwrap();
         zip.finish().unwrap();
         extract_all(&zip_path, &tmp.path().join("o"), &no_cancel(), &mut |_| {}).unwrap();

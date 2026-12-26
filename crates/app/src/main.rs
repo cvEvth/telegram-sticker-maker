@@ -183,7 +183,9 @@ fn start_log(dir: &Path) {
     struct FileLog(parking_lot::Mutex<std::fs::File>);
     impl log::Log for FileLog {
         fn enabled(&self, m: &log::Metadata) -> bool {
-            m.level() <= log::Level::Info && (m.target().starts_with("tsm") || m.target().starts_with("Telegram") || m.level() <= log::Level::Warn)
+            // 图形库等第三方的提醒对用户没用，只记它们的错误
+            let ours = m.target().starts_with("tsm") || m.target().starts_with("Telegram");
+            m.level() <= if ours { log::Level::Info } else { log::Level::Error }
         }
         fn log(&self, r: &log::Record) {
             if self.enabled(r.metadata()) {

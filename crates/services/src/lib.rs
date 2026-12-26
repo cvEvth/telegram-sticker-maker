@@ -67,10 +67,6 @@ pub(crate) fn native(path: &Path) -> String {
 /// 修改时间（毫秒）与大小；文件不存在时都是 0
 pub(crate) fn mtime_and_size(path: &Path) -> (i64, u64) {
     let Ok(meta) = std::fs::metadata(path) else { return (0, 0) };
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_millis() as i64);
+    let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
     (mtime, meta.len())
 }

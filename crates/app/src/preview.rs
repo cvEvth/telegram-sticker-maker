@@ -355,7 +355,11 @@ fn spec_text(t: &StickerTask) -> String {
     let i = &t.info;
     let mut parts = vec![format!("{}×{}", i.width, i.height)];
     if i.is_video {
-        parts.push(if t.is_trimmed() { tr!("截取 {length}", length = length_text(t.effective_duration())) } else { length_text(i.duration) });
+        parts.push(if t.is_trimmed() {
+            tr!("截取 {length}", length = length_text(t.effective_duration()))
+        } else {
+            length_text(i.duration)
+        });
         if i.fps > 0.0 {
             parts.push(format!("{} fps", format_fps(i.fps)));
         }

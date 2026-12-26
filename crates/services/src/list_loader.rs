@@ -41,14 +41,9 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 }
 
 /// 还原一条记录：找文件 → 文件未变且有缓存的解析结果就直接用，否则调用 `probe` 解析。只在工作线程调用
-pub fn load(
-    entry: &Entry,
-    base_dir: Option<&Path>,
-    probe: &dyn Fn(&Path) -> Result<MediaInfo, String>,
-) -> Result<StickerTask, LoadError> {
+pub fn load(entry: &Entry, base_dir: Option<&Path>, probe: &dyn Fn(&Path) -> Result<MediaInfo, String>) -> Result<StickerTask, LoadError> {
     let saved = &entry.task;
-    let path = resolve_path(&saved.input_path, base_dir, &saved.info.file_name)
-        .ok_or_else(|| LoadError::Missing(tr!("找不到源文件")))?;
+    let path = resolve_path(&saved.input_path, base_dir, &saved.info.file_name).ok_or_else(|| LoadError::Missing(tr!("找不到源文件")))?;
 
     let (mtime, size) = crate::mtime_and_size(&path);
     let info = if entry.has_media && size == entry.media_file_size && mtime == entry.media_mtime {

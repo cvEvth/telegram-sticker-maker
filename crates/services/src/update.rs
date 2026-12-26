@@ -26,10 +26,7 @@ fn strip_v(tag: &str) -> &str {
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
     let parts = |v: &str| -> Vec<i32> { strip_v(v).split('.').map(|p| p.trim().parse().unwrap_or(0)).collect() };
     let (a, b) = (parts(a), parts(b));
-    (0..a.len().max(b.len()))
-        .map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0)))
-        .find(|o| o.is_ne())
-        .unwrap_or(Ordering::Equal)
+    (0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
 }
 
 /// 解析 releases/latest 接口的 JSON；草稿 / 预发布或字段缺失时返回 None
@@ -47,11 +44,8 @@ pub fn parse_release(json: &[u8]) -> Option<Release> {
 }
 
 fn check_at(url: &str, current: &str) -> Result<Option<Release>, String> {
-    let mut response = crate::net::agent(url, TIMEOUT)
-        .get(url)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| e.to_string())?;
+    let mut response =
+        crate::net::agent(url, TIMEOUT).get(url).header("Accept", "application/vnd.github+json").call().map_err(|e| e.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));

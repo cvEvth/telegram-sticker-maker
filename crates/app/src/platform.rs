@@ -87,10 +87,7 @@ mod imp {
         let _ = Command::new("open").arg("-R").arg(file).spawn();
     }
     fn default_is(domain: &str, key: &str, value: &str) -> bool {
-        Command::new("defaults")
-            .args(["read", domain, key])
-            .output()
-            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == value)
+        Command::new("defaults").args(["read", domain, key]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == value)
     }
     pub fn system_is_dark() -> bool {
         default_is("-g", "AppleInterfaceStyle", "Dark")

@@ -55,10 +55,7 @@ pub fn add(keywords: &mut Vec<String>, input: &str) -> AddResult {
         let remaining = MAX_KEYWORD_CHARS - used;
         let need = char_count(&word);
         if need > remaining {
-            fail(
-                &mut result.error,
-                tr!("「{word}」需要 {need} 字符，还剩 {left}", word = word, need = need, left = remaining),
-            );
+            fail(&mut result.error, tr!("「{word}」需要 {need} 字符，还剩 {left}", word = word, need = need, left = remaining));
             continue; // 后面更短的词也许还放得下
         }
         keywords.push(word.clone());
@@ -82,10 +79,7 @@ mod tests {
 
     #[test]
     fn keyword_split() {
-        assert_eq!(
-            split("哈哈, 笑死，绝了、好耶;ok；  yes\tno"),
-            list(&["哈哈", "笑死", "绝了", "好耶", "ok", "yes", "no"])
-        );
+        assert_eq!(split("哈哈, 笑死，绝了、好耶;ok；  yes\tno"), list(&["哈哈", "笑死", "绝了", "好耶", "ok", "yes", "no"]));
         assert!(split(" ,， ").is_empty());
         assert_eq!(char_count("😂a"), 2);
     }

@@ -128,7 +128,9 @@ pub fn trim(task: &StickerTask, work_dir: &Path, output_base: &Path, cancel: &Ca
     let whole = |note: String| Trimmed { file: source.into(), extension: extension.clone(), is_source_copy: true, note };
     let made = |note: String| Trimmed { file: output.clone(), extension: extension.clone(), is_source_copy: false, note };
     match method {
-        Method::CopyWhole => Ok(whole(if task.info.is_video { tr!("已导出（整段复制）") } else { tr!("已导出（原图复制）") })),
+        Method::CopyWhole => {
+            Ok(whole(if task.info.is_video { tr!("已导出（整段复制）") } else { tr!("已导出（原图复制）") }))
+        }
         Method::StreamCut => {
             if stream_cut(task, &output, cancel, progress)? {
                 return Ok(made(tr!("已导出（直接剪切）")));
@@ -257,7 +259,8 @@ fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Can
     let failed = |_| Error::new(tr!("无法写入输出文件"), 0);
     progress(60, &tr!("处理画面..."));
     match extension {
-        "webp" => std::fs::write(output, webp::encode(&rgba, w as i32, h as i32, webp::Mode::Lossless { effort: 4 })?).map_err(|_| Error::new(tr!("无法写入输出文件"), 0)),
+        "webp" => std::fs::write(output, webp::encode(&rgba, w as i32, h as i32, webp::Mode::Lossless { effort: 4 })?)
+            .map_err(|_| Error::new(tr!("无法写入输出文件"), 0)),
         "jpg" | "jpeg" => {
             let rgb = crate::stills::flatten(&rgba);
             let file = std::fs::File::create(output).map_err(|_| Error::new(tr!("无法写入输出文件"), 0))?;

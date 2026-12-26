@@ -150,14 +150,8 @@ mod tests {
         };
         let g = build(&s);
         let at = |needle: &str| g.find(needle).unwrap_or_else(|| panic!("缺少 {needle}：{g}"));
-        let order = [
-            at("hflip"),
-            at("crop=512:512:100:0"),
-            at("scale=512:512:flags=lanczos"),
-            at("atadenoise"),
-            at("fps=24"),
-            at("alphamerge"),
-        ];
+        let order =
+            [at("hflip"), at("crop=512:512:100:0"), at("scale=512:512:flags=lanczos"), at("atadenoise"), at("fps=24"), at("alphamerge")];
         assert!(order.is_sorted(), "{g}");
         assert!(g.contains("out_color_matrix=bt709:out_range=tv"));
         assert!(g.contains("format=yuva420p"));

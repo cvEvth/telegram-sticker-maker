@@ -102,11 +102,8 @@ impl App {
     pub fn pick_files(&mut self) {
         let mut all = open_file_filter();
         all.extend(["zip", "json"]);
-        let dialog = self
-            .dialog()
-            .set_title(tr!("添加视频、动图或图片"))
-            .add_filter(tr!("支持的文件"), &all)
-            .add_filter(tr!("所有文件"), &["*"]);
+        let dialog =
+            self.dialog().set_title(tr!("添加视频、动图或图片")).add_filter(tr!("支持的文件"), &all).add_filter(tr!("所有文件"), &["*"]);
         slint::spawn_local(async move {
             if let Some(files) = dialog.pick_files().await {
                 let paths: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect();
@@ -208,7 +205,10 @@ impl App {
             }
             let entries = files
                 .iter()
-                .map(|f| Entry { task: StickerTask { input_path: f.to_string_lossy().into_owned(), ..Default::default() }, ..Default::default() })
+                .map(|f| Entry {
+                    task: StickerTask { input_path: f.to_string_lossy().into_owned(), ..Default::default() },
+                    ..Default::default()
+                })
                 .collect();
             load(entries, None, Purpose::Add, skipped, &cancel);
         });
@@ -360,7 +360,11 @@ impl App {
             .tasks()
             .iter()
             .enumerate()
-            .map(|(i, t)| ExportJob { task: (**t).clone(), file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension()), target_dir: self.target_dir(t) })
+            .map(|(i, t)| ExportJob {
+                task: (**t).clone(),
+                file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension()),
+                target_dir: self.target_dir(t),
+            })
             .collect();
         spawn("导出", move || {
             let (total, done) = (jobs.len(), AtomicUsize::new(0));
@@ -397,7 +401,11 @@ impl App {
         match s.locations.first().cloned() {
             Some(place) => {
                 self.last_output = Some(place.clone());
-                let text = if bad > 0 { tr!("已导出 {n} 项，{bad} 项失败，详情见日志", n = s.exported, bad = bad) } else { tr!("已导出 {n} 项", n = s.exported) };
+                let text = if bad > 0 {
+                    tr!("已导出 {n} 项，{bad} 项失败，详情见日志", n = s.exported, bad = bad)
+                } else {
+                    tr!("已导出 {n} 项", n = s.exported)
+                };
                 self.offer(text, tr!("打开位置"), ToastAction::Reveal(place));
             }
             None if s.cancelled > 0 => self.toast(tr!("已停止导出")),
@@ -468,7 +476,11 @@ impl App {
                     a.show_ai_problem(problem);
                 } else if summary.matched > 0 {
                     let rest = summary.failed + summary.empty;
-                    a.undoable(if rest > 0 { tr!("配好了 {n} 张，{rest} 张没有结果", n = summary.matched, rest = rest) } else { tr!("{n} 张的表情都配好了", n = summary.matched) });
+                    a.undoable(if rest > 0 {
+                        tr!("配好了 {n} 张，{rest} 张没有结果", n = summary.matched, rest = rest)
+                    } else {
+                        tr!("{n} 张的表情都配好了", n = summary.matched)
+                    });
                 } else {
                     a.toast(if summary.cancelled { tr!("已停止") } else { tr!("AI 没给出合适的表情") });
                 }
@@ -653,7 +665,7 @@ mod tests {
             store.save(std::slice::from_ref(&task)).unwrap();
             let entries = store.load().unwrap();
             assert_eq!(entries.len(), 1);
-            let (loaded, stamp) = load_one(&entries[0], None, Purpose::Restore).ok().expect("应该留在列表里");
+            let (loaded, stamp) = load_one(&entries[0], None, Purpose::Restore).expect("应该留在列表里");
             assert!(stamp.is_none() && loaded.info.is_video);
             assert_eq!((loaded.emoji.as_str(), loaded.info.duration), ("😀", 5.0));
             task = loaded;

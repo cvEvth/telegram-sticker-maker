@@ -302,7 +302,12 @@ impl App {
                 }
                 self.results.insert(key, extension, &done);
                 self.converter.done_before.insert(task.id.clone());
-                self.note(tr!("{name} 转换成功（{size}，{detail}）", name = task.info.file_name, size = format_bytes(done.size), detail = done.summary));
+                self.note(tr!(
+                    "{name} 转换成功（{size}，{detail}）",
+                    name = task.info.file_name,
+                    size = format_bytes(done.size),
+                    detail = done.summary
+                ));
             }
             Err(Some(error)) => {
                 if let Some(b) = &mut in_batch {
@@ -393,7 +398,11 @@ impl App {
         };
         self.last_output = Some(place.clone());
         self.call_attention();
-        let title = if failed > 0 { tr!("{n} 张做好了，{failed} 张失败", n = count, failed = failed) } else { tr!("{n} 张贴纸都做好了", n = count) };
+        let title = if failed > 0 {
+            tr!("{n} 张做好了，{failed} 张失败", n = count, failed = failed)
+        } else {
+            tr!("{n} 张贴纸都做好了", n = count)
+        };
         if !self.settings.show_done_dialog || self.main().get_layer() != Layer::None || self.main().get_page() != 0 {
             self.offer(title, tr!("打开位置"), ToastAction::Reveal(place));
             return;
@@ -405,7 +414,11 @@ impl App {
             OutputMode::Sticker => tr!("标准贴纸，512 像素"),
             OutputMode::Emoji => tr!("自定义表情，100 像素"),
         };
-        let text = if failed > 0 { tr!("{kind}。失败的已标红，点它可以看原因、单独重试。", kind = kind) } else { tr!("{kind}，都在 Telegram 的体积限制以内。", kind = kind) };
+        let text = if failed > 0 {
+            tr!("{kind}。失败的已标红，点它可以看原因、单独重试。", kind = kind)
+        } else {
+            tr!("{kind}，都在 Telegram 的体积限制以内。", kind = kind)
+        };
         m.set_done_text(text.into());
         m.set_done_place(place.to_string_lossy().as_ref().into());
         m.set_done_zip(zip);

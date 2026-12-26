@@ -63,8 +63,7 @@ pub type GrabFn<'a> = dyn Fn(&StickerTask) -> Result<Vec<u8>, String> + Sync + '
 /// 检查配置；不可用时返回原因
 pub fn validate(config: &AiConfig) -> Result<(), String> {
     let url = config.base_url.trim();
-    let http =
-        url.split_once("://").is_some_and(|(s, _)| s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https"));
+    let http = url.split_once("://").is_some_and(|(s, _)| s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https"));
     if !http || core::url_host(url).is_empty() || url.contains(char::is_whitespace) {
         return Err(tr!("Base URL 无效，请在 AI 设置中检查"));
     }
@@ -100,11 +99,9 @@ fn send_once(agent: &ureq::Agent, endpoint: &str, key: &str, body: &[u8]) -> Rep
     let outcome = request.send(body).and_then(|mut r| Ok((r.status().as_u16(), r.body_mut().read_to_vec()?)));
     match outcome {
         Ok((status, body)) => Reply { status, body, error: None },
-        Err(ureq::Error::Timeout(_)) => Reply {
-            status: 0,
-            body: Vec::new(),
-            error: Some(tr!("请求超时（{seconds} 秒）", seconds = core::TIMEOUT_MS / 1000)),
-        },
+        Err(ureq::Error::Timeout(_)) => {
+            Reply { status: 0, body: Vec::new(), error: Some(tr!("请求超时（{seconds} 秒）", seconds = core::TIMEOUT_MS / 1000)) }
+        }
         Err(e) => Reply { status: 0, body: Vec::new(), error: Some(e.to_string()) },
     }
 }
@@ -213,13 +210,7 @@ pub fn match_batch(
     on_event: &mut dyn FnMut(AiEvent),
 ) -> AiSummary {
     let prompt = if config.prompt.trim().is_empty() { core::default_prompt() } else { &config.prompt };
-    let shared = Shared {
-        config,
-        prompt,
-        endpoint: core::endpoint_for(&config.base_url),
-        cancel,
-        pause_until: Mutex::new(Instant::now()),
-    };
+    let shared = Shared { config, prompt, endpoint: core::endpoint_for(&config.base_url), cancel, pause_until: Mutex::new(Instant::now()) };
     let next = AtomicUsize::new(0);
     let mut summary = AiSummary::default();
     let (tx, rx) = mpsc::channel();
@@ -355,11 +346,7 @@ mod tests {
 
     #[test]
     fn config_validation() {
-        let mut c = AiConfig {
-            base_url: "https://api.openai.com/v1".into(),
-            model: "gpt-4o-mini".into(),
-            ..Default::default()
-        };
+        let mut c = AiConfig { base_url: "https://api.openai.com/v1".into(), model: "gpt-4o-mini".into(), ..Default::default() };
         assert!(validate(&c).unwrap_err().contains("API Key"));
         c.base_url = "http://localhost:1234/v1".into();
         assert!(validate(&c).is_ok());
@@ -436,9 +423,7 @@ mod tests {
         let mut events = Vec::new();
         let summary = std::thread::scope(|scope| {
             scope.spawn(|| {
-                while api.requests.lock().unwrap().len() < DEFAULT_CONCURRENCY
-                    && started.elapsed() < Duration::from_secs(5)
-                {
+                while api.requests.lock().unwrap().len() < DEFAULT_CONCURRENCY && started.elapsed() < Duration::from_secs(5) {
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 cancel.store(true, Ordering::Relaxed);

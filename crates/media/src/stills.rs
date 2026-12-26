@@ -51,7 +51,14 @@ pub fn thumbnail(task: &StickerTask, max_side: i32, cancel: &Cancel) -> Result<P
 }
 
 /// 依次取多个时刻的整幅画面，每取到一张就回调；返回 false 停止
-pub fn filmstrip(path: &Path, times: &[f64], max: Size, source: Size, cancel: &Cancel, mut each: impl FnMut(usize, Picture) -> bool) -> Result<()> {
+pub fn filmstrip(
+    path: &Path,
+    times: &[f64],
+    max: Size,
+    source: Size,
+    cancel: &Cancel,
+    mut each: impl FnMut(usize, Picture) -> bool,
+) -> Result<()> {
     let scale = fit_within(source, max);
     let mut reader = Reader::open(path, Options { threads: 4, audio: false }, cancel)?;
     let mut last: Option<(Timed, Picture)> = None;

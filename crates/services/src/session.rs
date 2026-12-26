@@ -67,9 +67,7 @@ impl SessionStore {
         }
         let mut result = Ok(());
         if !new_path.exists() && self.path.exists() {
-            result = std::fs::read(&self.path)
-                .and_then(|data| crate::atomic_write(&new_path, &data))
-                .map_err(|e| e.to_string());
+            result = std::fs::read(&self.path).and_then(|data| crate::atomic_write(&new_path, &data)).map_err(|e| e.to_string());
         }
         self.set_path(new_path);
         result

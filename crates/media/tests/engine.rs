@@ -94,7 +94,19 @@ fn probe_reads_every_kind() {
 fn seek_lands_on_the_exact_frame() {
     for name in ["main.mp4", "silent.mkv"] {
         let mut reader = Reader::open(&file(name), Options::default(), &cancel_flag()).unwrap();
-        for (frame, inside) in [(0, 0.01), (1, 0.0), (29, 0.03), (59, 0.0), (60, 0.01), (61, 0.0), (62, 0.016), (100, 0.01), (7, 0.0), (179, 0.02), (45, 0.016)] {
+        for (frame, inside) in [
+            (0, 0.01),
+            (1, 0.0),
+            (29, 0.03),
+            (59, 0.0),
+            (60, 0.01),
+            (61, 0.0),
+            (62, 0.016),
+            (100, 0.01),
+            (7, 0.0),
+            (179, 0.02),
+            (45, 0.016),
+        ] {
             let t = f64::from(frame) / 30.0 + inside;
             assert!(reader.seek(t).unwrap());
             for next in frame..(frame + 3).min(180) {

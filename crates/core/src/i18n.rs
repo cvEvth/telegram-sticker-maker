@@ -80,7 +80,13 @@ fn plural_category(lang: Lang, n: i64) -> &'static str {
     let n = n.abs();
     match lang {
         Lang::Zh => "many",
-        Lang::En => if n == 1 { "one" } else { "many" },
+        Lang::En => {
+            if n == 1 {
+                "one"
+            } else {
+                "many"
+            }
+        }
         Lang::Ru => match (n % 10, n % 100) {
             (1, r) if r != 11 => "one",
             (2..=4, r) if !(12..=14).contains(&r) => "few",

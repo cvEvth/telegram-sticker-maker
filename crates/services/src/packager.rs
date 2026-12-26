@@ -117,21 +117,13 @@ fn write_loose(items: &[Item], result: &mut Packaged) {
     result.ok = !result.final_paths.is_empty();
 }
 
-fn package_zip(
-    items: &[Item],
-    zip_dir: &Path,
-    stamp: &str,
-    options: &Options,
-    progress: &mut dyn FnMut(f64),
-    result: &mut Packaged,
-) {
+fn package_zip(items: &[Item], zip_dir: &Path, stamp: &str, options: &Options, progress: &mut dyn FnMut(f64), result: &mut Packaged) {
     let _ = std::fs::create_dir_all(zip_dir);
     let zip_name = unique_file_name(zip_dir, &(timestamped_name(&options.prefix, stamp) + ".zip"));
     let zip_path = zip_dir.join(zip_name);
     let names = unique_names(&items.iter().collect::<Vec<_>>());
 
-    let mut entries: Vec<_> =
-        items.iter().zip(&names).map(|(item, name)| zip_io::Entry::file(name.as_str(), &item.staged_file)).collect();
+    let mut entries: Vec<_> = items.iter().zip(&names).map(|(item, name)| zip_io::Entry::file(name.as_str(), &item.staged_file)).collect();
     entries.push(zip_io::Entry::data(JSON_NAME, stickers_json(items, &names)));
 
     match zip_io::write_stored(&zip_path, &entries, &AtomicBool::new(false), progress) {
@@ -155,13 +147,7 @@ fn package_zip(
     }
 }
 
-fn package_folders(
-    items: &[Item],
-    stamp: &str,
-    options: &Options,
-    progress: &mut dyn FnMut(f64),
-    result: &mut Packaged,
-) {
+fn package_folders(items: &[Item], stamp: &str, options: &Options, progress: &mut dyn FnMut(f64), result: &mut Packaged) {
     // 按目标目录分组，保持列表顺序
     let mut groups: Vec<(PathBuf, Vec<&Item>)> = Vec::new();
     for item in items {
@@ -216,14 +202,7 @@ fn package_folders(
 }
 
 /// 打包或写入文件夹；`stamp` 用 [`crate::now_stamp`]
-pub fn package(
-    items: &[Item],
-    as_zip: bool,
-    zip_dir: &Path,
-    stamp: &str,
-    options: &Options,
-    progress: &mut dyn FnMut(f64),
-) -> Packaged {
+pub fn package(items: &[Item], as_zip: bool, zip_dir: &Path, stamp: &str, options: &Options, progress: &mut dyn FnMut(f64)) -> Packaged {
     let mut result = Packaged::default();
     if items.is_empty() {
         result.error = if options.stickers { tr!("没有可输出的贴纸") } else { tr!("没有可输出的文件") };

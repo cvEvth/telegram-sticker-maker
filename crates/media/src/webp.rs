@@ -91,9 +91,15 @@ impl Animation {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
     /// `effort` 0 最快，6 最小
-    Lossless { effort: i32 },
-    NearLossless { level: i32 },
-    Lossy { quality: f32 },
+    Lossless {
+        effort: i32,
+    },
+    NearLossless {
+        level: i32,
+    },
+    Lossy {
+        quality: f32,
+    },
 }
 
 extern "C" fn memory_write(data: *const u8, size: usize, picture: *const w::WebPPicture) -> std::ffi::c_int {

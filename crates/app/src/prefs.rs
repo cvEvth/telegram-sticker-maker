@@ -145,7 +145,9 @@ pub fn connect(ui: &AppWindow) {
     p.on_pick_output(|| {
         with(|a| {
             let dir = a.settings.effective_output_dir();
-            a.choose_folder(tr!("贴纸保存到哪里？"), Some(dir), |a, dir| a.set(|s| s.output_dir = dir.to_string_lossy().into_owned()));
+            a.choose_folder(tr!("贴纸保存到哪里？"), Some(dir), |a, dir| {
+                a.set(|s| s.output_dir = dir.to_string_lossy().into_owned())
+            });
         })
     });
     p.on_reset_output(|| with(|a| a.set(|s| s.output_dir.clear())));

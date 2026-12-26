@@ -84,12 +84,7 @@ fn copy_replacing(from: &Path, to: &Path) -> bool {
 }
 
 /// 导出原片 + 参数清单
-pub fn export_sources(
-    jobs: &[ExportJob],
-    settings: &ExportSettings,
-    cancel: &AtomicBool,
-    on_event: &dyn Fn(ExportEvent),
-) -> ExportSummary {
+pub fn export_sources(jobs: &[ExportJob], settings: &ExportSettings, cancel: &AtomicBool, on_event: &dyn Fn(ExportEvent)) -> ExportSummary {
     let mut summary = ExportSummary::default();
     let now = chrono::Local::now();
     let base_name = timestamped_name(BUNDLE_PREFIX, &now.format("%Y%m%d_%H%M%S").to_string());
@@ -155,8 +150,7 @@ pub fn export_sources(
         return summary;
     }
 
-    let path_for =
-        |t: &StickerTask| source_rel.get(&absolute_slashed(Path::new(&t.input_path))).cloned().unwrap_or_default();
+    let path_for = |t: &StickerTask| source_rel.get(&absolute_slashed(Path::new(&t.input_path))).cloned().unwrap_or_default();
     let options = WriteOptions {
         export_mode: "sources",
         exported_at: Some(now.format("%Y-%m-%dT%H:%M:%S").to_string()),
@@ -181,11 +175,8 @@ pub fn export_sources(
             summary.log_lines.push(tr!("打包失败: {error}", error = error));
             let stopped = cancel.load(Ordering::Relaxed);
             for t in &listed {
-                let (status, text) = if stopped {
-                    (ExportStatus::Cancelled, tr!("已取消"))
-                } else {
-                    (ExportStatus::Failed, tr!("打包失败"))
-                };
+                let (status, text) =
+                    if stopped { (ExportStatus::Cancelled, tr!("已取消")) } else { (ExportStatus::Failed, tr!("打包失败")) };
                 on_event(finished(&t.id, status, text, 0));
             }
             if stopped {
@@ -285,8 +276,7 @@ pub fn export_trimmed(
     if !items.is_empty() {
         on_event(ExportEvent::Packaging { text: tr!("正在写出文件...") });
         let options = packager::Options { prefix: TRIMMED_PREFIX.into(), stickers: false };
-        let result =
-            packager::package(&items, settings.as_zip, &settings.dest_dir, &crate::now_stamp(), &options, &mut |_| {});
+        let result = packager::package(&items, settings.as_zip, &settings.dest_dir, &crate::now_stamp(), &options, &mut |_| {});
         summary.locations = result.locations;
         summary.log_lines.extend(result.log_lines);
         if !result.ok {
@@ -442,9 +432,7 @@ mod tests {
         if !t.is_trimmed() && !t.mirror {
             let source = PathBuf::from(&t.input_path);
             let extension = source.extension().unwrap().to_string_lossy().into_owned();
-            return Ok(TrimOutput {
-                file: source, extension, is_source_copy: true, note: "已导出（整段复制）".into()
-            });
+            return Ok(TrimOutput { file: source, extension, is_source_copy: true, note: "已导出（整段复制）".into() });
         }
         let file = base.with_extension("webm");
         std::fs::write(&file, "encoded").unwrap();

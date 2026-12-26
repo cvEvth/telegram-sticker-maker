@@ -458,12 +458,23 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
                 if session.as_ref().is_none_or(|x| x.path != path) {
                     session = None;
                     let reader = Reader::open(&path, Options { threads: 0, audio }, &cancel)?;
-                    let tone = if reader.has_audio() { open_speaker(shared, clock, volume).map(|rate| Tone::new(rate, speed)) } else { None };
+                    let tone =
+                        if reader.has_audio() { open_speaker(shared, clock, volume).map(|rate| Tone::new(rate, speed)) } else { None };
                     if tone.is_none() {
                         *shared.speaker.lock() = None;
                     }
                     let renderer = Renderer::preview(scale, reader.rotation, 4);
-                    session = Some(Session { path, reader, renderer, scale, tone, lap: 0.0, lap_frames: 0, video_past: false, audio_past: false });
+                    session = Some(Session {
+                        path,
+                        reader,
+                        renderer,
+                        scale,
+                        tone,
+                        lap: 0.0,
+                        lap_frames: 0,
+                        video_past: false,
+                        audio_past: false,
+                    });
                 }
                 let x = session.as_mut().unwrap();
                 if x.scale != scale {
@@ -683,4 +694,3 @@ impl Tone {
         self.drain(lap)
     }
 }
-
