@@ -6,6 +6,8 @@ use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use tsm_core::{tr, tr_key};
+
 use crate::ffi::*;
 
 /// 共享的取消标志
@@ -34,13 +36,26 @@ impl std::fmt::Display for Error {
         if self.code == 0 {
             return f.write_str(&self.what);
         }
+        // 常见原因用大白话说；负数是各系统通用的错误号
+        let plain = match self.code {
+            AVERROR_INVALIDDATA => tr!("文件可能损坏了，或者格式不支持"),
+            AVERROR_ENOMEM => tr!("内存不足"),
+            -2 => tr!("文件不存在"),
+            -13 => tr!("没有权限读写"),
+            -28 => tr!("磁盘空间不足"),
+            _ => String::new(),
+        };
+        let what = tsm_core::i18n::translate(&self.what, &[]);
+        if !plain.is_empty() {
+            return write!(f, "{what}: {plain}");
+        }
         let mut buf = [0i8 as std::ffi::c_char; 128];
         // SAFETY: 缓冲区长度如实传入，av_strerror 保证写入结尾的 0
         let text = unsafe {
             av_strerror(self.code, buf.as_mut_ptr(), buf.len() as _);
             CStr::from_ptr(buf.as_ptr()).to_string_lossy()
         };
-        write!(f, "{}: {}", self.what, text)
+        write!(f, "{what}: {text}")
     }
 }
 
@@ -114,7 +129,7 @@ impl Clone for Frame {
     fn clone(&self) -> Self {
         // SAFETY: self.0 有效；返回的新帧由新的 Frame 负责释放
         let p = unsafe { av_frame_clone(self.0) };
-        assert!(!p.is_null(), "内存不足");
+        assert!(!p.is_null(), tr_key!("内存不足"));
         Self(p)
     }
 }
@@ -130,7 +145,7 @@ impl Frame {
     pub fn new() -> Self {
         // SAFETY: 无前置条件
         let p = unsafe { av_frame_alloc() };
-        assert!(!p.is_null(), "内存不足");
+        assert!(!p.is_null(), tr_key!("内存不足"));
         Self(p)
     }
 
@@ -144,7 +159,7 @@ impl Frame {
             (*f.0).height = h;
             av_frame_get_buffer(f.0, 0)
         };
-        assert!(code >= 0, "内存不足");
+        assert!(code >= 0, tr_key!("内存不足"));
         f
     }
 
@@ -215,7 +230,7 @@ impl Frame {
             r.sample_rate = rate;
             r.nb_samples = (samples.len() / 2) as c_int;
             av_channel_layout_default(&mut r.ch_layout, 2);
-            assert!(av_frame_get_buffer(f.0, 0) >= 0, "内存不足");
+            assert!(av_frame_get_buffer(f.0, 0) >= 0, tr_key!("内存不足"));
             ptr::copy_nonoverlapping(samples.as_ptr(), r.data[0].cast(), samples.len() / 2 * 2);
         }
         f
@@ -296,7 +311,7 @@ impl Default for Packet {
     fn default() -> Self {
         // SAFETY: 无前置条件
         let p = unsafe { av_packet_alloc() };
-        assert!(!p.is_null(), "内存不足");
+        assert!(!p.is_null(), tr_key!("内存不足"));
         Self(p)
     }
 }
@@ -313,7 +328,7 @@ impl Clone for Packet {
     fn clone(&self) -> Self {
         // SAFETY: self.0 有效；返回的新包由新的 Packet 负责释放
         let p = unsafe { av_packet_clone(self.0) };
-        assert!(!p.is_null(), "内存不足");
+        assert!(!p.is_null(), tr_key!("内存不足"));
         Self(p)
     }
 }
@@ -416,9 +431,9 @@ impl Input {
                 return Err(Error::new("open", AVERROR_ENOMEM));
             }
             (*ctx).interrupt_callback = AVIOInterruptCB { callback: Some(interrupted), opaque: Arc::as_ptr(cancel) as *mut c_void };
-            check(avformat_open_input(&mut ctx, url.as_ptr(), ptr::null(), ptr::null_mut()), "无法打开文件")?;
+            check(avformat_open_input(&mut ctx, url.as_ptr(), ptr::null(), ptr::null_mut()), tr_key!("无法打开文件"))?;
             let input = Self { ctx, _cancel: cancel.clone() };
-            check(avformat_find_stream_info(ctx, ptr::null_mut()), "无法读取文件信息")?;
+            check(avformat_find_stream_info(ctx, ptr::null_mut()), tr_key!("无法读取文件信息"))?;
             Ok(input)
         }
     }
@@ -514,7 +529,7 @@ impl Input {
         // SAFETY: 两个指针都有效
         match unsafe { av_read_frame(self.ctx, packet.0) } {
             AVERROR_EOF => Ok(false),
-            code => check(code, "读取文件失败").map(|_| true),
+            code => check(code, tr_key!("读取文件失败")).map(|_| true),
         }
     }
 
@@ -522,7 +537,7 @@ impl Input {
     pub fn seek_us(&mut self, us: i64) -> Result<()> {
         let ts = us + self.start_us();
         // SAFETY: 指针有效
-        check(unsafe { avformat_seek_file(self.ctx, -1, i64::MIN, ts, ts, 0) }, "定位失败").map(|_| ())
+        check(unsafe { avformat_seek_file(self.ctx, -1, i64::MIN, ts, ts, 0) }, tr_key!("定位失败")).map(|_| ())
     }
 }
 
@@ -639,16 +654,16 @@ impl Decoder {
                 codec = avcodec_find_decoder(s.codec_id());
             }
             if codec.is_null() {
-                return Err(Error::new(format!("不支持的编码 {}", s.codec_name()), 0));
+                return Err(Error::new(tr!("不支持的编码 {codec}", codec = s.codec_name()), 0));
             }
             let d = Self(avcodec_alloc_context3(codec));
             if d.0.is_null() {
                 return Err(Error::new("decoder", AVERROR_ENOMEM));
             }
-            check(avcodec_parameters_to_context(d.0, s.0.codecpar), "无法初始化解码器")?;
+            check(avcodec_parameters_to_context(d.0, s.0.codecpar), tr_key!("无法初始化解码器"))?;
             (*d.0).pkt_timebase = s.time_base();
             (*d.0).thread_count = threads;
-            check(avcodec_open2(d.0, codec, ptr::null_mut()), "无法打开解码器")?;
+            check(avcodec_open2(d.0, codec, ptr::null_mut()), tr_key!("无法打开解码器"))?;
             Ok(d)
         }
     }
@@ -659,7 +674,7 @@ impl Decoder {
         match unsafe { avcodec_send_packet(self.0, packet.map_or(ptr::null(), |p| p.0)) } {
             // 个别坏包不影响后面的画面
             code if code >= 0 || code == AVERROR_EOF || code == AVERROR_INVALIDDATA => Ok(()),
-            code => Err(Error::new("解码失败", code)),
+            code => Err(Error::new(tr_key!("解码失败"), code)),
         }
     }
 
@@ -669,7 +684,7 @@ impl Decoder {
             AVERROR_EAGAIN => Ok(Pull::Again),
             AVERROR_EOF => Ok(Pull::Eof),
             AVERROR_INVALIDDATA => Ok(Pull::Again),
-            code => check(code, "解码失败").map(|_| Pull::Got),
+            code => check(code, tr_key!("解码失败")).map(|_| Pull::Got),
         }
     }
 
@@ -755,8 +770,8 @@ impl Graph {
                 let code = av_buffersrc_parameters_set(ctx, par);
                 av_channel_layout_uninit(&mut (*par).ch_layout);
                 av_free(par.cast());
-                check(code, "滤镜输入参数无效")?;
-                check(avfilter_init_str(ctx, ptr::null()), "无法初始化滤镜输入")?;
+                check(code, tr_key!("滤镜输入参数无效"))?;
+                check(avfilter_init_str(ctx, ptr::null()), tr_key!("无法初始化滤镜输入"))?;
                 g.sources.insert(0, ctx);
 
                 let io = avfilter_inout_alloc();
@@ -779,8 +794,8 @@ impl Graph {
             }
             avfilter_inout_free(&mut ends);
             avfilter_inout_free(&mut outputs);
-            check(code, "滤镜描述无效")?;
-            check(avfilter_graph_config(g.graph, ptr::null_mut()), "滤镜图配置失败")?;
+            check(code, tr_key!("滤镜描述无效"))?;
+            check(avfilter_graph_config(g.graph, ptr::null_mut()), tr_key!("滤镜图配置失败"))?;
             Ok(g)
         }
     }
@@ -789,7 +804,7 @@ impl Graph {
     pub fn push(&mut self, input: usize, frame: Option<&Frame>) -> Result<()> {
         // SAFETY: KEEP_REF 让 FFmpeg 自己增加引用，传入的帧保持不变
         let code = unsafe { av_buffersrc_add_frame_flags(self.sources[input], frame.map_or(ptr::null_mut(), |f| f.0), AV_BUFFERSRC_FLAG_KEEP_REF as c_int) };
-        if code == AVERROR_EOF { Ok(()) } else { check(code, "滤镜处理失败").map(|_| ()) }
+        if code == AVERROR_EOF { Ok(()) } else { check(code, tr_key!("滤镜处理失败")).map(|_| ()) }
     }
 
     pub fn pull(&mut self, frame: &mut Frame) -> Result<Pull> {
@@ -800,7 +815,7 @@ impl Graph {
         } {
             AVERROR_EAGAIN => Ok(Pull::Again),
             AVERROR_EOF => Ok(Pull::Eof),
-            code => check(code, "滤镜处理失败").map(|_| Pull::Got),
+            code => check(code, tr_key!("滤镜处理失败")).map(|_| Pull::Got),
         }
     }
 
@@ -856,7 +871,7 @@ impl VideoEncoder {
         unsafe {
             let codec = avcodec_find_encoder_by_name(spec.codec.as_ptr());
             if codec.is_null() {
-                return Err(Error::new(format!("缺少编码器 {}", spec.codec.to_string_lossy()), 0));
+                return Err(Error::new(tr!("缺少编码器 {codec}", codec = spec.codec.to_string_lossy()), 0));
             }
             let mut flags = AV_CODEC_FLAG_GLOBAL_HEADER;
             let stats = match spec.pass {
@@ -894,14 +909,14 @@ impl VideoEncoder {
                 c.stats_in = s.as_ptr() as *mut _;
             }
             let mut options = Dict::new(&spec.options);
-            check(avcodec_open2(ctx, codec, &mut options.0), "无法打开编码器")?;
+            check(avcodec_open2(ctx, codec, &mut options.0), tr_key!("无法打开编码器"))?;
             Ok(e)
         }
     }
 
     pub fn send(&mut self, frame: Option<&Frame>) -> Result<()> {
         // SAFETY: 指针有效；空指针表示冲刷
-        check(unsafe { avcodec_send_frame(self.ctx, frame.map_or(ptr::null(), |f| f.0)) }, "编码失败").map(|_| ())
+        check(unsafe { avcodec_send_frame(self.ctx, frame.map_or(ptr::null(), |f| f.0)) }, tr_key!("编码失败")).map(|_| ())
     }
 
     pub fn receive(&mut self, packet: &mut Packet) -> Result<Pull> {
@@ -909,7 +924,7 @@ impl VideoEncoder {
         match unsafe { avcodec_receive_packet(self.ctx, packet.0) } {
             AVERROR_EAGAIN => Ok(Pull::Again),
             AVERROR_EOF => Ok(Pull::Eof),
-            code => check(code, "编码失败").map(|_| Pull::Got),
+            code => check(code, tr_key!("编码失败")).map(|_| Pull::Got),
         }
     }
 
@@ -954,9 +969,9 @@ impl Output {
         // SAFETY: 按约定初始化
         unsafe {
             let mut ctx = ptr::null_mut();
-            check(avformat_alloc_output_context2(&mut ctx, ptr::null(), format.map_or(ptr::null(), |f| f.as_ptr()), url.as_ptr()), "无法创建输出文件")?;
+            check(avformat_alloc_output_context2(&mut ctx, ptr::null(), format.map_or(ptr::null(), |f| f.as_ptr()), url.as_ptr()), tr_key!("无法创建输出文件"))?;
             let o = Self { ctx, started: false };
-            check(avio_open(&mut (*ctx).pb, url.as_ptr(), AVIO_FLAG_WRITE as c_int), "无法写入输出文件")?;
+            check(avio_open(&mut (*ctx).pb, url.as_ptr(), AVIO_FLAG_WRITE as c_int), tr_key!("无法写入输出文件"))?;
             Ok(o)
         }
     }
@@ -968,7 +983,7 @@ impl Output {
             if s.is_null() {
                 return Err(Error::new("stream", AVERROR_ENOMEM));
             }
-            check(avcodec_parameters_from_context((*s).codecpar, encoder.ctx), "输出参数无效")?;
+            check(avcodec_parameters_from_context((*s).codecpar, encoder.ctx), tr_key!("输出参数无效"))?;
             (*s).time_base = (*encoder.ctx).time_base;
             (*s).avg_frame_rate = (*encoder.ctx).framerate;
             Ok((*s).index as usize)
@@ -984,7 +999,7 @@ impl Output {
             if s.is_null() {
                 return Err(Error::new("stream", AVERROR_ENOMEM));
             }
-            check(avcodec_parameters_copy((*s).codecpar, src.0.codecpar), "输出参数无效")?;
+            check(avcodec_parameters_copy((*s).codecpar, src.0.codecpar), tr_key!("输出参数无效"))?;
             (*(*s).codecpar).codec_tag = 0;
             (*s).time_base = src.0.time_base;
             (*s).disposition = src.0.disposition;
@@ -1002,7 +1017,7 @@ impl Output {
 
     pub fn start(&mut self) -> Result<()> {
         // SAFETY: 流已添加完
-        check(unsafe { avformat_write_header(self.ctx, ptr::null_mut()) }, "无法写入文件头")?;
+        check(unsafe { avformat_write_header(self.ctx, ptr::null_mut()) }, tr_key!("无法写入文件头"))?;
         self.started = true;
         Ok(())
     }
@@ -1024,17 +1039,17 @@ impl Output {
             av_packet_rescale_ts(p, time_base, out.time_base);
             p.stream_index = stream as c_int;
             p.pos = -1;
-            check(av_interleaved_write_frame(self.ctx, p), "写入文件失败").map(|_| ())
+            check(av_interleaved_write_frame(self.ctx, p), tr_key!("写入文件失败")).map(|_| ())
         }
     }
 
     pub fn finish(self) -> Result<()> {
         if self.started {
             // SAFETY: 已写过文件头
-            check(unsafe { av_write_trailer(self.ctx) }, "写入文件失败")?;
+            check(unsafe { av_write_trailer(self.ctx) }, tr_key!("写入文件失败"))?;
         }
         // SAFETY: 关闭时会刷新缓冲，磁盘写满在这里才会报错
-        check(unsafe { avio_closep(&mut (*self.ctx).pb) }, "写入文件失败").map(|_| ())
+        check(unsafe { avio_closep(&mut (*self.ctx).pb) }, tr_key!("写入文件失败")).map(|_| ())
     }
 }
 

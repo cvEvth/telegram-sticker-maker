@@ -500,8 +500,7 @@ impl App {
     // ------------------------------------------------------------ 语言与主题
 
     pub fn apply_language(&mut self) {
-        let lang = Lang::from_code(&self.settings.language).unwrap_or_else(platform::system_language);
-        i18n::set_lang(lang);
+        let lang = set_language(&self.settings);
         let t = self.ui.global::<T>();
         t.set_rev(t.get_rev() + 1);
         let font = match lang {
@@ -572,6 +571,12 @@ impl App {
         self.save_settings();
         self.toast(tr!("数据目录已更改"));
     }
+}
+
+pub fn set_language(settings: &Settings) -> Lang {
+    let lang = Lang::from_code(&settings.language).unwrap_or_else(platform::system_language);
+    i18n::set_lang(lang);
+    lang
 }
 
 /// 内容有变化才换模型，避免界面无谓重建

@@ -114,6 +114,14 @@ macro_rules! tr {
     };
 }
 
+/// 只登记一条要翻译的文字，本身不翻译；显示时再用 [`translate`] 查
+#[macro_export]
+macro_rules! tr_key {
+    ($source:literal) => {
+        $source
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

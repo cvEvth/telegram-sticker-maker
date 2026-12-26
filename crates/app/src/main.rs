@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{CloseRequestResponse, ComponentHandle, LogicalSize, Timer};
+use tsm_core::tr;
 use tsm_services::paths;
 use tsm_services::secrets::{KeyringStore, MemoryStore, SecretStore};
 use tsm_services::settings::Settings;
@@ -42,6 +43,7 @@ fn main() {
     let secrets: Arc<dyn SecretStore> = if testing { Arc::new(MemoryStore::default()) } else { Arc::new(KeyringStore) };
     let loaded = Settings::load(&config_dir, &*secrets);
 
+    app::set_language(&loaded.settings);
     let ui = match open_window() {
         Ok(ui) => ui,
         Err(e) => {
@@ -49,7 +51,7 @@ fn main() {
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
                 .set_title("Telegram Sticker Maker")
-                .set_description(format!("界面启动失败，请更新显卡驱动后再试。\n{e}"))
+                .set_description(tr!("界面启动失败，请更新显卡驱动后再试。\n{error}", error = e))
                 .show();
             return;
         }
