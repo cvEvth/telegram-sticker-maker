@@ -5258,7 +5258,6 @@ version = "0.4.0"
 dependencies = [
  "bindgen",
  "cpal",
- "crossbeam-channel",
  "image",
  "libwebp-sys2 0.2.0",
  "log",
