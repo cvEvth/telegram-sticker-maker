@@ -28,10 +28,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  QT_VERSION: 6.8.3
-  # 与 release.yml / 本地开发机的 vcpkg 保持同一提交
+  RUST_VERSION: 1.101.0
+  CARGO_TERM_COLOR: always
+  # 静态的 libvpx / opus / libwebp，编进 FFmpeg
   VCPKG_COMMIT: a5f736224e85b32e25a8ffc52562333180396642
-  # macOS 版自己从源码静态编译 FFmpeg（LGPL，带 libvpx / libopus / libwebp），不依赖 Homebrew 的动态库
+  # macOS 版自己从源码编译 FFmpeg 共享库（LGPL），随 .app 附带，不依赖 Homebrew
   FFMPEG_MAC_TAG: n8.1.3
 
 jobs:
@@ -69,7 +70,7 @@ jobs:
             echo "TSM_VERSION=${tag#v}" >> "$GITHUB_ENV"
             echo "Version ${tag#v} (release $tag)"
           else
-            echo "TSM_VERSION=0.0.0" >> "$GITHUB_ENV" # PR：下面检出后改用 CMakeLists.txt 里的默认值
+            echo "TSM_VERSION=0.0.0" >> "$GITHUB_ENV" # PR：下面检出后改用 Cargo.toml 里的
           fi
 
       - uses: actions/checkout@v4
@@ -77,35 +78,32 @@ jobs:
           # 发版后自动构建：用打标签的那次提交；其他情况用默认的提交 / 所选分支
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Version from CMakeLists.txt
+      - name: Version from Cargo.toml
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          v=$(grep -oE 'set\(TSM_VERSION [0-9]+\.[0-9]+\.[0-9]+\)' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version '$v' (expected x.y.z)" >&2; exit 1; }
           echo "TSM_VERSION=$v" >> "$GITHUB_ENV"
           echo "Version $v"
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: mac
-          target: desktop
-          arch: clang_64
-          modules: qtmultimedia qtimageformats
-          cache: true
+      - name: Set up Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
 
       - name: Install build tools
-        run: |
-          brew install ninja pkgconf
-          cmake --version | head -1
+        run: brew install pkgconf
 
       - name: Restore vcpkg binary cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-macos-${{ env.VCPKG_COMMIT }}-${{ env.MACOSX_DEPLOYMENT_TARGET }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-macos-${{ env.VCPKG_COMMIT }}-${{ env.MACOSX_DEPLOYMENT_TARGET }}-codecs
 
       - name: Set up vcpkg and install libraries
         shell: bash
@@ -121,10 +119,10 @@ jobs:
           echo "set(VCPKG_OSX_DEPLOYMENT_TARGET $MACOSX_DEPLOYMENT_TARGET)" >> "$RUNNER_TEMP/triplets/arm64-osx.cmake"
           mkdir -p "$RUNNER_TEMP/vcpkg-cache"
           export VCPKG_DEFAULT_BINARY_CACHE="$RUNNER_TEMP/vcpkg-cache"
-          # 在仓库外运行（经典模式），一并装上编译 FFmpeg 要用的 libvpx / opus
+          # 在仓库外运行（经典模式）
           cd "$RUNNER_TEMP"
           "$root/vcpkg" install --triplet arm64-osx --overlay-triplets="$RUNNER_TEMP/triplets" \
-            libwebp "libzip[core]" libvpx opus
+            libwebp libvpx opus
           echo "TSM_DEPS_PREFIX=$root/installed/arm64-osx" >> "$GITHUB_ENV"
 
       - name: Restore FFmpeg build
@@ -146,7 +144,9 @@ jobs:
           PKG_CONFIG_LIBDIR="$TSM_DEPS_PREFIX/lib/pkgconfig" ./configure \
             --prefix="$RUNNER_TEMP/ffmpeg" \
             --pkg-config-flags=--static \
-            --disable-shared --enable-static \
+            --enable-shared --disable-static \
+            --install-name-dir=@rpath \
+            --extra-ldexeflags=-Wl,-rpath,@executable_path/../lib,-rpath,@executable_path/../Frameworks \
             --disable-doc --disable-ffplay --disable-debug \
             --disable-autodetect \
             --enable-zlib --enable-bzlib \
@@ -154,29 +154,30 @@ jobs:
             --enable-libvpx --enable-libopus --enable-libwebp
           make -j"$(sysctl -n hw.ncpu)"
           make install
+          cp COPYING.LGPLv2.1 "$RUNNER_TEMP/ffmpeg/LICENSE.txt"
 
       - name: Check FFmpeg
         shell: bash
         run: |
-          bin="$RUNNER_TEMP/ffmpeg/bin"
-          "$bin/ffmpeg" -hide_banner -version | sed -n 1p
-          for exe in ffmpeg ffprobe; do
-            # 只允许依赖系统库，否则换一台 Mac 就运行不了
-            bad=$(otool -L "$bin/$exe" | tail -n +2 | awk '{print $1}' | grep -v -E '^(/usr/lib/|/System/Library/)' || true)
-            [ -z "$bad" ] || { echo "$exe links non-system libraries:" >&2; echo "$bad" >&2; exit 1; }
+          root="$RUNNER_TEMP/ffmpeg"
+          "$root/bin/ffmpeg" -hide_banner -version | sed -n 1p
+          for file in "$root/bin/ffmpeg" "$root"/lib/*.dylib; do
+            # 只允许依赖系统库和随程序附带的 FFmpeg 库，否则换一台 Mac 就运行不了
+            bad=$(otool -L "$file" | tail -n +2 | awk '{print $1}' | grep -v -E '^(/usr/lib/|/System/Library/|@rpath/)' || true)
+            [ -z "$bad" ] || { echo "$file links unexpected libraries:" >&2; echo "$bad" >&2; exit 1; }
           done
-          enc=$("$bin/ffmpeg" -hide_banner -encoders)
+          enc=$("$root/bin/ffmpeg" -hide_banner -encoders)
           for e in libvpx-vp9 libwebp libopus; do
             grep -q " $e " <<<"$enc" || { echo "FFmpeg is missing encoder $e" >&2; exit 1; }
           done
-          echo "FFMPEG_ROOT=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
-          echo "QT_ROOT=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+          echo "FFMPEG_ROOT=$root" >> "$GITHUB_ENV"
 
-      - name: Build and test
-        run: scripts/build-macos.sh release test
+      - name: Test
+        # 测试程序直接用编译好的 FFmpeg 目录
+        run: RUSTFLAGS="-C link-arg=-Wl,-rpath,$FFMPEG_ROOT/lib" cargo test --locked --workspace
 
       - name: Package
-        run: scripts/package-macos.sh --skip-build
+        run: scripts/package-macos.sh
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4

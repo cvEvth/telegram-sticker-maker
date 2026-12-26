@@ -60,9 +60,10 @@ russian.VisitSite=Создать набор стикеров Telegram на stick
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
-; 覆盖安装前先清掉上一版的运行库和插件目录，避免新版不再附带的旧 DLL 残留或被误加载
+; 覆盖安装前先清掉上一版的运行库和插件目录（0.3 及以前是 Qt 版），避免旧 DLL 残留或被误加载
 ; 只列出本程序会放的文件和目录，不用 {app}\*，以免误删安装目录里的其他文件
 Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\ffprobe.exe"
 Type: filesandordirs; Name: "{app}\generic"
 Type: filesandordirs; Name: "{app}\iconengines"
 Type: filesandordirs; Name: "{app}\imageformats"

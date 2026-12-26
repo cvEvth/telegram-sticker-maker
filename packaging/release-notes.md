@@ -16,4 +16,4 @@ Telegram 贴纸批量制作工具：将视频、动图和图片转换为符合 T
 ## 📌 说明
 
 - 程序未做代码签名，首次运行时 Windows SmartScreen 可能提示"未知发布者"，点"更多信息" → "仍要运行"。
-- 本程序使用 Qt、FFmpeg（LGPL）、libwebp、libzip 等开源组件，许可证见安装目录下的 `THIRD_PARTY_NOTICES.txt` 和 `licenses` 文件夹。
+- 本程序使用 Slint、FFmpeg（LGPL）、Skia、libwebp 等开源组件，许可证见安装目录下的 `THIRD_PARTY_NOTICES.txt` 和 `licenses` 文件夹。

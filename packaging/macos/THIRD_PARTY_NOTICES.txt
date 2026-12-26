@@ -2,35 +2,42 @@ Telegram Sticker Maker - Third-party components (macOS build)
 =============================================================
 
 This program is distributed together with the following libraries and tools.
-Each one keeps its own license.
+Each one keeps its own license; full texts are in the "licenses" folder.
 
-Qt 6.8.3 (Core, Gui, Widgets, Multimedia, Network, Svg, plugins)
-  License: GNU Lesser General Public License v3
-  Source:  https://download.qt.io/archive/qt/6.8/6.8.3/submodules/
-  Qt is bundled as unmodified frameworks under Contents/Frameworks/Qt*.framework;
-  you may replace them with your own compatible build of the same version.
-
-FFmpeg 8.1.3 (ffmpeg, ffprobe) - LGPL build with libvpx, libwebp and libopus
-  License: GNU Lesser General Public License v2.1 or later
+FFmpeg 8.1.3 (Contents/MacOS/ffmpeg, Contents/Frameworks/libav*.dylib, libsw*.dylib)
+  License: GNU Lesser General Public License v2.1 or later (licenses/LGPL-2.1.txt)
   Source:  https://ffmpeg.org/download.html
-  FFmpeg runs as separate unmodified executables (Contents/MacOS/ffmpeg, ffprobe).
+  Built from the unmodified n8.1.3 release with libvpx, libwebp and libopus.
+  FFmpeg is used as shared libraries and a separate executable; you may replace
+  them with your own compatible build.
 
-libwebp 1.6.0 (linked statically into the application)
-  License: BSD 3-Clause
-  Source:  https://chromium.googlesource.com/webm/libwebp
-
-libzip 1.11.4 (linked statically into the application)
-  License: BSD 3-Clause
-  Source:  https://libzip.org/
-
-libvpx 1.16.0 (linked statically into ffmpeg)
+libvpx 1.16.0 (linked statically into FFmpeg)
   License: BSD 3-Clause
   Source:  https://chromium.googlesource.com/webm/libvpx
 
-libopus 1.6.1 (linked statically into ffmpeg)
+libopus 1.6.1 (linked statically into FFmpeg)
   License: BSD 3-Clause
   Source:  https://opus-codec.org/
 
-zlib (linked statically into the application, used by libzip)
-  License: zlib License
-  Source:  https://zlib.net/
+libwebp (linked statically into the program and FFmpeg)
+  License: BSD 3-Clause (licenses/libwebp.txt)
+  Source:  https://chromium.googlesource.com/webm/libwebp
+
+Slint 1.19 (user interface toolkit, linked into the program)
+  License: GNU General Public License v3 (LICENSE)
+  Source:  https://github.com/slint-ui/slint
+
+Skia (2D graphics, linked into the program)
+  License: BSD 3-Clause (licenses/skia.txt)
+  Source:  https://skia.org/
+
+Lucide icons
+  License: ISC (licenses/lucide.txt)
+  Source:  https://lucide.dev/
+
+Unicode CLDR data (emoji names and keywords)
+  License: Unicode License v3 (see the ICU4X entries in licenses/rust-crates.txt)
+  Source:  https://cldr.unicode.org/
+
+Other Rust crates
+  A complete list with license texts is in licenses/rust-crates.txt.
