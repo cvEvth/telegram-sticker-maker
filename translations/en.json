@@ -459,7 +459,7 @@
   "转换完成后弹出提示": "Pop up a notice when conversion finishes",
   "转换时出现意外错误": "Something unexpected went wrong while converting",
   "转换结果会留着，没改过的贴纸不用重新转换。清掉不影响你的列表和原文件。": "Converted results are kept so unchanged stickers don’t need converting again. Clearing them won’t affect your list or original files.",
-  "输入后回车，逗号可分隔多个": "Type and press Enter, separate with commas",
+  "输入后回车，逗号可分隔多个": "Separate with commas, then Enter",
   "输出": "Output",
   "输出 {n} 张": {
     "one": "Export {n} sticker",

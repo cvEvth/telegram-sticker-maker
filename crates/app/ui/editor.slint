@@ -1,6 +1,6 @@
 // 剪辑与裁切。改动直接作用在贴纸上，随时可以撤销，没有“确定 / 取消”。
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, Tip } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot } from "widgets.slint";
 import { Main, Inspector } from "api.slint";
 import { EmojiPage, EmojiField, KeywordField } from "inspector.slint";
 
@@ -546,7 +546,7 @@ component ClipStrip {
                     Text { text: T.t("再截一段"); color: na.has-hover ? Theme.accent-text : Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
                 }
                 na := TouchArea { mouse-cursor: pointer; clicked => { Editor.add-clip(); } }
-                if na.has-hover: Tooltip { Tip { text: T.t("从播放位置开始新加一个片段 (N)"); } }
+                TipSpot { text: T.t("从播放位置开始新加一个片段 (N)"); hover: na.has-hover; pressed: na.pressed; }
             }
         }
     }

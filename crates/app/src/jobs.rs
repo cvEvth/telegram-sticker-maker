@@ -121,6 +121,9 @@ impl App {
 
     /// 选一个文件夹，然后在界面线程上继续
     pub fn choose_folder(&mut self, title: String, start: Option<PathBuf>, then: impl FnOnce(&mut App, PathBuf) + 'static) {
+        if let Some(dir) = scripted_choice() {
+            return then(self, dir);
+        }
         let mut dialog = self.dialog().set_title(title);
         if let Some(dir) = start.filter(|d| d.is_dir()) {
             dialog = dialog.set_directory(dir);
@@ -153,8 +156,11 @@ impl App {
             self.toast(tr!("剪贴板里没有文件或图片"));
             return;
         };
+        self.paste_picture(stills::Picture { width: image.width as u32, height: image.height as u32, rgba: image.bytes.into_owned() });
+    }
+
+    pub fn paste_picture(&mut self, picture: stills::Picture) {
         let dir = self.data_dir.join("pasted");
-        let picture = stills::Picture { width: image.width as u32, height: image.height as u32, rgba: image.bytes.into_owned() };
         spawn("粘贴图片", move || {
             let file = dir.join(format!("{}.png", tr!("粘贴的图片 {time}", time = tsm_services::now_stamp())));
             let saved = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|()| picture.save_png(&file));
@@ -319,25 +325,14 @@ impl App {
     /// 给找不到原文件的贴纸重新指定文件，同一个文件的其他片段一起改
     pub fn relink(&mut self, id: &str) {
         let Some(old) = self.doc.get(id).map(|t| t.input_path.clone()) else { return };
+        if let Some(path) = scripted_choice() {
+            return relink_to(old, path);
+        }
         let dialog = self.dialog().set_title(tr!("原文件现在在哪里？")).add_filter(tr!("支持的文件"), &open_file_filter());
         slint::spawn_local(async move {
-            let Some(file) = dialog.pick_file().await else { return };
-            let path = file.path().to_path_buf();
-            spawn("重新指定原文件", move || {
-                let (info, stamp) = (probe::probe(&path), stamp_of(&path.to_string_lossy()));
-                post(move |a| match info {
-                    Ok(info) => {
-                        let ids: Vec<String> = a.doc.tasks().iter().filter(|t| t.input_path == old).map(|t| t.id.clone()).collect();
-                        let new = path.to_string_lossy().into_owned();
-                        a.stamps.insert(new.clone(), stamp);
-                        if a.doc.update(tr!("重新指定原文件"), None, &ids, |t| (t.input_path, t.info) = (new.clone(), info.clone())) {
-                            a.undoable(tr!("找回来了，{n} 张贴纸已更新", n = ids.len()));
-                            a.changed();
-                        }
-                    }
-                    Err(e) => a.warn(tr!("这个文件打不开: {error}", error = e)),
-                });
-            });
+            if let Some(file) = dialog.pick_file().await {
+                relink_to(old, file.path().to_path_buf());
+            }
         })
         .expect("事件循环未运行");
     }
@@ -495,7 +490,7 @@ impl App {
             prefs.set_update_note(tr!("正在检查…").into());
         }
         spawn("检查更新", move || {
-            let result = update::check(env!("CARGO_PKG_VERSION"));
+            let result = update::check(env!("TSM_VERSION"));
             post(move |a| {
                 let text = match &result {
                     Ok(Some(r)) => {
@@ -516,6 +511,32 @@ impl App {
 }
 
 /// 按名称顺序找出文件夹里所有支持的文件
+fn relink_to(old: String, path: PathBuf) {
+    spawn("重新指定原文件", move || {
+        let (info, stamp) = (probe::probe(&path), stamp_of(&path.to_string_lossy()));
+        post(move |a| match info {
+            Ok(info) => {
+                let ids: Vec<String> = a.doc.tasks().iter().filter(|t| t.input_path == old).map(|t| t.id.clone()).collect();
+                let new = path.to_string_lossy().into_owned();
+                a.stamps.insert(new.clone(), stamp);
+                if a.doc.update(tr!("重新指定原文件"), None, &ids, |t| (t.input_path, t.info) = (new.clone(), info.clone())) {
+                    a.undoable(tr!("找回来了，{n} 张贴纸已更新", n = ids.len()));
+                    a.changed();
+                }
+            }
+            Err(e) => a.warn(tr!("这个文件打不开: {error}", error = e)),
+        });
+    });
+}
+
+/// 调试脚本预先给出的选择，代替系统的文件对话框
+fn scripted_choice() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    return crate::script::take_answer();
+    #[cfg(not(debug_assertions))]
+    None
+}
+
 fn scan(dir: &Path, out: &mut Vec<PathBuf>, cancel: &Cancel) {
     if cancel.load(Ordering::Relaxed) {
         return;

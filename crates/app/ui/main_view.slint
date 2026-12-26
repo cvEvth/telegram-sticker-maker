@@ -105,8 +105,8 @@ component BottomBar {
             padding: 14px;
             padding-left: 16px;
             spacing: 10px;
-            Segmented { height: 36px; width: 176px; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
-            Segmented { height: 36px; width: 132px; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
+            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
+            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
             Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出成什么、放在哪里"); clicked => { Main.layer = Layer.output; } }
             Hint { text: Main.status; horizontal-stretch: 1; overflow: elide; horizontal-alignment: right; }
             Button {

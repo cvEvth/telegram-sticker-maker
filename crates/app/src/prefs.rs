@@ -50,7 +50,7 @@ impl App {
         p.set_ai_url(s.ai_base_url.as_str().into());
         p.set_ai_model(s.ai_model.as_str().into());
         p.set_data_dir(self.data_dir.to_string_lossy().as_ref().into());
-        p.set_version(env!("CARGO_PKG_VERSION").into());
+        p.set_version(env!("TSM_VERSION").into());
     }
 
     /// 改一项设置：保存并刷新界面

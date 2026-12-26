@@ -25,14 +25,64 @@ export component Hint inherits Text {
 
 export enum ButtonKind { normal, primary, ghost, danger }
 
-// 悬停提示的样子，放在 Tooltip 里用
-export component Tip inherits Rectangle {
+// 悬停提示：同一时间只有一个，由窗口统一画在最上层，不会超出窗口
+export global Tips {
+    in-out property <string> text;
+    in-out property <Point> at;
+    in-out property <length> owner-width;
+    in-out property <length> owner-height;
+}
+
+// 放在按钮里，悬停一会儿就显示提示；按下后不再显示，直到鼠标离开再回来
+export component TipSpot {
     in property <string> text;
-    width: words.preferred-width + 18px;
-    height: 28px;
-    border-radius: 7px;
-    background: Theme.dark ? #f3ece0 : #26222a;
-    words := Text { text: root.text; color: Theme.dark ? #1c1a20 : #f4efe6; font-size: Theme.f-sm; }
+    in property <bool> hover;
+    in property <bool> pressed;
+    private property <bool> waiting;
+    private property <bool> shown;
+    function hide() {
+        root.waiting = false;
+        if (root.shown) {
+            root.shown = false;
+            Tips.text = "";
+        }
+    }
+    width: 100%;
+    height: 100%;
+    changed hover => { if (root.hover) { root.waiting = root.text != ""; } else { root.hide(); } }
+    changed pressed => { if (root.pressed) { root.hide(); } }
+    Timer {
+        interval: 450ms;
+        running: root.waiting;
+        triggered => {
+            root.waiting = false;
+            root.shown = true;
+            Tips.at = root.absolute-position;
+            Tips.owner-width = root.width;
+            Tips.owner-height = root.height;
+            Tips.text = root.text;
+        }
+    }
+}
+
+export component TipLayer {
+    if Tips.text != "": Rectangle {
+        private property <length> below: Tips.at.y + Tips.owner-height + 7px;
+        x: clamp(Tips.at.x + (Tips.owner-width - self.width) / 2, 8px, max(8px, parent.width - self.width - 8px));
+        y: self.below + self.height + 4px > parent.height ? Tips.at.y - self.height - 7px : self.below;
+        width: words.preferred-width + 20px;
+        height: 28px;
+        border-radius: 7px;
+        background: Theme.dark ? #f3ece0 : #26222a;
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.shadow;
+        private property <float> show: 0;
+        opacity: self.show;
+        animate show { duration: Theme.quick; }
+        init => { self.show = 1; }
+        words := Text { text: Tips.text; color: Theme.dark ? #1c1a20 : #f4efe6; font-size: Theme.f-sm; }
+    }
 }
 
 export component Button {
@@ -123,7 +173,7 @@ export component Button {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    if tip != "": Tooltip { Tip { text: root.tip; } }
+    if tip != "": TipSpot { text: root.tip; hover: ta.has-hover; pressed: ta.pressed; }
 }
 
 // 筛选标签 / 分段选项
@@ -180,7 +230,14 @@ export component Segmented {
     callback selected(int);
 
     height: 34px;
+    min-width: 6px + options.length * (sizes.preferred-width + 20px);
     private property <length> cell: (self.width - 6px) / max(1, options.length);
+
+    // 每格一样宽，以最长的文字为准
+    sizes := VerticalLayout {
+        visible: false;
+        for option in root.options: Text { text: option; font-size: Theme.f-md; }
+    }
 
     Rectangle {
         border-radius: Theme.r-md;

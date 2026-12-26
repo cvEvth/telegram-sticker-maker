@@ -95,8 +95,7 @@ component EditPage {
             Group {
                 title: T.t("默认裁切");
                 hint: T.t("在剪辑页开启裁切（快捷键 C）时，先用这里的比例和圆角");
-                HorizontalLayout {
-                    alignment: start;
+                FlexboxLayout {
                     spacing: 4px;
                     for name[i] in Prefs.aspects: Chip { text: name; active: i == Prefs.aspect; clicked => { Prefs.set-aspect(i); } }
                 }

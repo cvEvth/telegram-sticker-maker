@@ -5,6 +5,7 @@ import { MainView } from "main_view.slint";
 import { EditorView, Editor, Clip, Tile, Tick } from "editor.slint";
 import { Layers } from "layers.slint";
 import { SettingsLayer } from "settings.slint";
+import { Tips, TipLayer } from "widgets.slint";
 export { Theme, T, Icons, Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, Editor, Clip, Tile, Tick }
 
 export component AppWindow inherits Window {
@@ -22,6 +23,10 @@ export component AppWindow inherits Window {
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
 
+    // 换页或开关弹层时，提示所在的按钮可能已经不在了
+    private property <int> place: Main.page * 100 + (Main.layer == Layer.none ? 0 : 10) + (Menu.open ? 1 : 0);
+    changed place => { Tips.text = ""; }
+
     private property <int> tick: Main.focus-tick;
     changed tick => { keys.focus(); }
 
@@ -37,5 +42,6 @@ export component AppWindow inherits Window {
         if Main.page == 1: EditorView { width: 100%; height: 100%; }
         if Main.layer == Layer.settings: SettingsLayer { width: 100%; height: 100%; }
         Layers { width: 100%; height: 100%; }
+        TipLayer { width: 100%; height: 100%; }
     }
 }

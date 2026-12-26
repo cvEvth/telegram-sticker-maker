@@ -1,6 +1,6 @@
 // 贴纸网格 / 列表。只渲染可见卡片，几百张也不卡。
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Bar, Spinner, Scrollbar, Tip } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Bar, Spinner, Scrollbar, TipSpot } from "widgets.slint";
 import { Card, CardState, Grid } from "api.slint";
 
 component CardTouch inherits TouchArea {
@@ -66,7 +66,7 @@ component HoverButton {
         Icon { source: root.icon; size: 15px; color: ta.has-hover ? Theme.on-accent : white; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    if ta.has-hover: Tooltip { Tip { text: root.tip; } }
+    TipSpot { text: root.tip; hover: ta.has-hover; pressed: ta.pressed; }
 }
 
 component Thumb inherits Rectangle {
