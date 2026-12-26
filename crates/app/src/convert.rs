@@ -1,0 +1,425 @@
+//! 转换队列。只转没有现成结果的；转换时可以继续编辑，改过的会用新参数补转。
+
+use std::collections::{HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, Timer, TimerMode};
+use tsm_core::format::format_bytes;
+use tsm_core::model::StickerTask;
+use tsm_core::output_naming::sticker_file_name;
+use tsm_core::spec::OutputMode;
+use tsm_core::tr;
+use tsm_media::encoder::{self, Encoded, Request};
+use tsm_media::{Cancel, cancel_flag};
+use tsm_services::packager::{self, Item, Packaged};
+
+use crate::app::{App, ToastAction, post, spawn, with};
+use crate::pool::Pool;
+use crate::results::stamp_of;
+use crate::*;
+
+/// 改完停手这么久才去转，拖动裁切框时不会反复重来
+const SETTLE: Duration = Duration::from_millis(1200);
+
+struct Job {
+    key: String,
+    cancel: Cancel,
+    progress: f32,
+}
+
+struct Batch {
+    /// None 表示整个列表
+    only: Option<Vec<String>>,
+    started: Instant,
+    done: usize,
+    failed: usize,
+    stopping: bool,
+}
+
+pub struct BatchProgress {
+    pub fraction: f32,
+    pub text: String,
+}
+
+pub struct Converter {
+    pool: Pool,
+    parallel: usize,
+    threads: i32,
+    jobs: HashMap<String, Job>,
+    /// 参数 → 失败原因；改了参数自然就不算失败了
+    failures: HashMap<String, String>,
+    /// 本次运行中转换成功过的贴纸
+    done_before: HashSet<String>,
+    batch: Option<Batch>,
+    /// 用户想看成品的那一张
+    wanted: Option<String>,
+    /// 贴纸最近一次参数变化的时刻
+    edits: HashMap<String, (String, Option<Instant>)>,
+    pub packaging: bool,
+    retry: Timer,
+}
+
+impl Converter {
+    pub fn new() -> Self {
+        // 实测并行 4 个已接近最快，再多只会多占内存
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let parallel = (cores / 4).clamp(1, 4);
+        Self {
+            pool: Pool::new("转换", parallel),
+            parallel,
+            threads: (cores / parallel).clamp(1, 8) as i32,
+            jobs: HashMap::new(),
+            failures: HashMap::new(),
+            done_before: HashSet::new(),
+            batch: None,
+            wanted: None,
+            edits: HashMap::new(),
+            packaging: false,
+            retry: Timer::default(),
+        }
+    }
+
+    pub fn progress_of(&self, id: &str, key: &str) -> Option<f32> {
+        self.jobs.get(id).filter(|j| j.key == key).map(|j| j.progress)
+    }
+    pub fn failure(&self, key: &str) -> Option<&str> {
+        self.failures.get(key).map(String::as_str)
+    }
+    pub fn was_done(&self, id: &str) -> bool {
+        self.done_before.contains(id)
+    }
+    pub fn is_queued(&self, id: &str) -> bool {
+        self.batch.as_ref().is_some_and(|b| !b.stopping && b.covers(id))
+    }
+    pub fn is_busy(&self) -> bool {
+        self.batch.is_some()
+    }
+
+    pub fn stop(&mut self) {
+        self.batch = None;
+        self.wanted = None;
+        self.jobs.values().for_each(|j| j.cancel.store(true, Ordering::Relaxed));
+    }
+
+    /// 记下参数变化的时刻；刚改过的先不转
+    fn settled(&mut self, id: &str, key: &str) -> bool {
+        match self.edits.get_mut(id) {
+            Some((known, at)) => {
+                if known != key {
+                    (*known, *at) = (key.to_owned(), Some(Instant::now()));
+                }
+                at.is_none_or(|t| t.elapsed() >= SETTLE)
+            }
+            None => {
+                self.edits.insert(id.to_owned(), (key.to_owned(), None));
+                true
+            }
+        }
+    }
+}
+
+impl Batch {
+    fn covers(&self, id: &str) -> bool {
+        self.only.as_ref().is_none_or(|ids| ids.iter().any(|i| i == id))
+    }
+}
+
+impl App {
+    /// 主按钮：开始或停止
+    pub fn start_or_stop(&mut self) {
+        if self.converter.batch.is_some() { self.stop_batch() } else { self.start_batch(None) }
+    }
+
+    /// 转换并输出。`only` 为 None 时处理整个列表
+    pub fn start_batch(&mut self, only: Option<Vec<String>>) {
+        if self.converter.batch.is_some() || self.converter.packaging || self.doc.tasks().is_empty() {
+            return;
+        }
+        let batch = Batch { only, started: Instant::now(), done: 0, failed: 0, stopping: false };
+        // 重新开始时，之前失败的再试一次；素材文件也重新核对
+        let paths: HashSet<String> = self.doc.tasks().iter().filter(|t| batch.covers(&t.id)).map(|t| t.input_path.clone()).collect();
+        let keys: Vec<String> = self.doc.tasks().iter().filter(|t| batch.covers(&t.id)).map(|t| self.key_of(t)).collect();
+        keys.iter().for_each(|k| drop(self.converter.failures.remove(k)));
+        self.converter.batch = Some(batch);
+        self.converter.edits.clear();
+        platform::keep_awake(true);
+        self.note(tr!("开始转换"));
+        self.touch();
+        spawn("核对素材", move || {
+            let stamps: Vec<_> = paths.into_iter().map(|p| (stamp_of(&p), p)).map(|(s, p)| (p, s)).collect();
+            post(move |a| {
+                a.stamps.extend(stamps);
+                a.touch();
+            });
+        });
+    }
+
+    pub fn stop_batch(&mut self) {
+        self.converter.stop();
+        platform::keep_awake(false);
+        self.toast(tr!("已停止，转好的都留着，下次接着转"));
+        self.touch();
+    }
+
+    /// 单独生成一张的成品，用来在右侧预览
+    pub fn want_result(&mut self, id: &str) {
+        let Some(s) = self.status_of(id) else { return };
+        if s.is_todo() && s.state != CardState::Running && self.converter.wanted.as_deref() != Some(id) {
+            self.converter.wanted = Some(id.to_owned());
+            self.touch();
+        }
+    }
+
+    pub fn retry(&mut self, id: &str) {
+        if let Some(s) = self.status_of(id) {
+            let key = s.key.clone();
+            self.converter.failures.remove(&key);
+            self.refresh_status();
+            self.want_result(id);
+        }
+    }
+
+    /// 给空闲的线程派活；全部做完就输出
+    pub fn pump(&mut self) {
+        // 参数已经变了或被移除的，不用再转下去
+        for (id, job) in &self.converter.jobs {
+            if self.doc.index_of(id).is_none_or(|i| self.status[i].key != job.key) {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        let mut unsettled = false;
+        let mut waiting: Vec<usize> = Vec::new();
+        for i in 0..self.status.len() {
+            let (id, s) = (self.doc.tasks()[i].id.clone(), &self.status[i]);
+            let asked = self.converter.wanted.as_deref() == Some(&id);
+            let ready = self.converter.settled(&id, &s.key.clone());
+            if !s.is_todo() || self.converter.jobs.contains_key(&id) || !(asked || self.converter.is_queued(&id)) {
+                continue;
+            }
+            if !ready {
+                unsettled = true;
+            } else if asked {
+                waiting.insert(0, i);
+            } else {
+                waiting.push(i);
+            }
+        }
+        let free = self.converter.parallel.saturating_sub(self.converter.jobs.len());
+        let started: Vec<usize> = waiting.iter().copied().take(free).collect();
+        for &i in &started {
+            self.launch(i);
+        }
+        if unsettled {
+            self.converter.retry.start(TimerMode::SingleShot, SETTLE / 2, || with(App::touch));
+        }
+        if !started.is_empty() {
+            self.touch();
+        } else if waiting.is_empty() && !unsettled && self.converter.batch.is_some() {
+            let busy = self.converter.jobs.keys().any(|id| self.converter.is_queued(id));
+            if !busy {
+                self.finish_batch();
+            }
+        }
+    }
+
+    fn launch(&mut self, index: usize) {
+        let task = self.doc.tasks()[index].clone();
+        let key = self.status[index].key.clone();
+        if self.converter.wanted.as_deref() == Some(&task.id) {
+            self.converter.wanted = None;
+        }
+        let cancel = cancel_flag();
+        let extension = task.output_extension();
+        let output = self.results.path_for(&key, extension);
+        let (mode, preset, threads) = (self.settings.output_mode, self.settings.encode_preset, self.converter.threads);
+        let stamp = self.stamps.get(&task.input_path).copied().flatten();
+        self.converter.jobs.insert(task.id.clone(), Job { key: key.clone(), cancel: cancel.clone(), progress: 0.0 });
+        self.converter.pool.run(move || {
+            let now = stamp_of(&task.input_path);
+            if now != stamp {
+                // 素材被改过或删掉了：更新记录，按新的状态重新安排
+                post(move |a| {
+                    a.converter.jobs.remove(&task.id);
+                    a.stamps.insert(task.input_path.clone(), now);
+                    a.touch();
+                });
+                return;
+            }
+            let _ = std::fs::create_dir_all(output.parent().unwrap());
+            let mut last = Instant::now();
+            let id = task.id.clone();
+            let mut report = |progress: f32, _: &str| {
+                if last.elapsed() >= Duration::from_millis(90) {
+                    last = Instant::now();
+                    let id = id.clone();
+                    post(move |a| a.job_progress(&id, progress));
+                }
+            };
+            let request = Request { task: &task, mode, preset, output: &output, threads };
+            let result = std::panic::catch_unwind(AssertUnwindSafe(|| encoder::encode(&request, &cancel, &mut report)));
+            let result = match result {
+                Ok(Ok(done)) => Ok(done),
+                Ok(Err(e)) if e.is_cancelled() => Err(None),
+                Ok(Err(e)) => Err(Some(e.to_string())),
+                Err(_) => Err(Some(tr!("转换时出现意外错误"))),
+            };
+            post(move |a| a.job_done(&task, &key, extension, result));
+        });
+    }
+
+    fn job_progress(&mut self, id: &str, progress: f32) {
+        let Some(job) = self.converter.jobs.get_mut(id) else { return };
+        job.progress = progress;
+        if let Some(i) = self.doc.index_of(id)
+            && self.status[i].state == CardState::Running
+        {
+            self.status[i].progress = progress;
+        }
+        // 只刷新进度，不重算整个列表
+        self.sync_grid();
+        self.sync_inspector();
+        self.sync_progress();
+    }
+
+    fn sync_progress(&self) {
+        if let Some(b) = self.batch_progress() {
+            self.main().set_progress(b.fraction);
+            self.main().set_status(b.text.into());
+        }
+    }
+
+    /// `Err(None)` 表示被取消
+    fn job_done(&mut self, task: &Arc<StickerTask>, key: &str, extension: &str, result: Result<Encoded, Option<String>>) {
+        self.converter.jobs.remove(&task.id);
+        let mut in_batch = self.converter.batch.as_mut().filter(|b| b.covers(&task.id));
+        match result {
+            Ok(done) => {
+                if let Some(b) = &mut in_batch {
+                    b.done += 1;
+                }
+                self.results.insert(key, extension, &done);
+                self.converter.done_before.insert(task.id.clone());
+                self.note(tr!("{name} 转换成功（{size}，{detail}）", name = task.info.file_name, size = format_bytes(done.size), detail = done.summary));
+            }
+            Err(Some(error)) => {
+                if let Some(b) = &mut in_batch {
+                    b.failed += 1;
+                }
+                self.note(tr!("{name} 转换失败: {error}", name = task.info.file_name, error = error));
+                self.converter.failures.insert(key.to_owned(), error);
+            }
+            Err(None) => {}
+        }
+        self.touch();
+    }
+
+    pub fn batch_progress(&self) -> Option<BatchProgress> {
+        let b = self.converter.batch.as_ref()?;
+        let running: f32 = self.converter.jobs.iter().filter(|(id, _)| b.covers(id)).map(|(_, j)| j.progress).sum();
+        let left = self.doc.tasks().iter().zip(&self.status).filter(|(t, s)| b.covers(&t.id) && s.is_todo()).count();
+        let finished = b.done + b.failed;
+        let total = (finished + left).max(1);
+        let fraction = ((finished as f32 + running) / total as f32).min(1.0);
+        let elapsed = b.started.elapsed().as_secs_f32();
+        let mut text = tr!("已完成 {done} / {total}", done = finished, total = total);
+        // 刚开始时估不准，先不说
+        if fraction > 0.12 && elapsed > 2.0 {
+            let seconds = (elapsed / fraction * (1.0 - fraction)).ceil() as i64;
+            let rest = if seconds >= 90 { tr!("约 {n} 分钟", n = (seconds + 30) / 60) } else { tr!("约 {n} 秒", n = seconds.max(1)) };
+            text = format!("{text} · {rest}");
+        }
+        Some(BatchProgress { fraction, text })
+    }
+
+    // ------------------------------------------------------------ 输出
+
+    fn finish_batch(&mut self) {
+        let batch = self.converter.batch.take().expect("没有正在进行的转换");
+        platform::keep_awake(false);
+        self.results.save();
+        let (mut items, mut lost, mut failed) = (Vec::new(), false, 0);
+        for (i, t) in self.doc.tasks().clone().iter().enumerate().filter(|(_, t)| batch.covers(&t.id)) {
+            match self.results.verify(&self.status[i].key.clone()) {
+                Some((staged_file, _)) => items.push(Item {
+                    task_id: t.id.clone(),
+                    staged_file,
+                    file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension()),
+                    target_dir: self.target_dir(t),
+                    emoji: t.emoji.clone(),
+                    keywords: t.keywords.clone(),
+                    crop_radius: t.crop_radius,
+                    keep_source: true,
+                }),
+                None if self.status[i].is_failed() => failed += 1,
+                None => lost = true,
+            }
+        }
+        if lost {
+            // 结果文件被外部删掉了，补转
+            self.converter.batch = Some(batch);
+            self.touch();
+            return;
+        }
+        if items.is_empty() {
+            self.offer(tr!("{n} 张都没转换成功，右侧可以看原因", n = failed), tr!("重试"), ToastAction::RetryFailed);
+            self.touch();
+            return;
+        }
+        self.converter.packaging = true;
+        self.touch();
+        let (zip, dir) = (self.settings.output_as_zip, self.settings.effective_output_dir());
+        spawn("打包", move || {
+            let packed = packager::package(&items, zip, &dir, &tsm_services::now_stamp(), &Default::default(), &mut |_| {});
+            let count = items.len();
+            post(move |a| a.packed(packed, count, failed, zip));
+        });
+    }
+
+    pub fn target_dir(&self, t: &StickerTask) -> std::path::PathBuf {
+        let beside = self.settings.save_beside_source.then(|| std::path::Path::new(&t.input_path).parent()).flatten();
+        beside.map_or_else(|| self.settings.effective_output_dir(), Into::into)
+    }
+
+    fn packed(&mut self, packed: Packaged, count: usize, failed: usize, zip: bool) {
+        self.converter.packaging = false;
+        self.touch();
+        packed.log_lines.iter().for_each(|l| self.note(l));
+        let Some(place) = packed.locations.first().cloned() else {
+            self.warn(tr!("输出失败: {error}", error = packed.error));
+            return;
+        };
+        self.last_output = Some(place.clone());
+        self.call_attention();
+        let title = if failed > 0 { tr!("{n} 张做好了，{failed} 张失败", n = count, failed = failed) } else { tr!("{n} 张贴纸都做好了", n = count) };
+        if !self.settings.show_done_dialog || self.main().get_layer() != Layer::None || self.main().get_page() != 0 {
+            self.offer(title, tr!("打开位置"), ToastAction::Reveal(place));
+            return;
+        }
+        let m = self.main();
+        m.set_done_title(title.into());
+        m.set_done_failed(failed > 0);
+        let kind = match self.settings.output_mode {
+            OutputMode::Sticker => tr!("标准贴纸，512 像素"),
+            OutputMode::Emoji => tr!("自定义表情，100 像素"),
+        };
+        let text = if failed > 0 { tr!("{kind}。失败的已标红，点它可以看原因、单独重试。", kind = kind) } else { tr!("{kind}，都在 Telegram 的体积限制以内。", kind = kind) };
+        m.set_done_text(text.into());
+        m.set_done_place(place.to_string_lossy().as_ref().into());
+        m.set_done_zip(zip);
+        m.set_done_quiet(false);
+        self.open_layer(Layer::Done);
+    }
+
+    /// 窗口不在前面时，让任务栏图标闪一下
+    fn call_attention(&self) {
+        use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+        self.ui.window().with_winit_window(|w| {
+            if !w.has_focus() {
+                w.request_user_attention(Some(UserAttentionType::Informational));
+            }
+        });
+    }
+}

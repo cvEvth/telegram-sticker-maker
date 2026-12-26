@@ -1,0 +1,367 @@
+// 贴纸网格 / 列表。只渲染可见卡片，几百张也不卡。
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Bar, Spinner, Scrollbar, Tip } from "widgets.slint";
+import { Card, CardState, Grid } from "api.slint";
+
+component CardTouch inherits TouchArea {
+    in property <Card> card;
+    in property <length> left;
+    in property <length> top;
+    private property <bool> armed;
+    private property <length> from-x;
+    private property <length> from-y;
+    function follow() {
+        Grid.drag-x = root.left + self.mouse-x;
+        Grid.drag-y = root.top + self.mouse-y - Grid.scroll;
+    }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) {
+            if (e.button == PointerEventButton.left || !card.selected) {
+                Grid.press(card.index, e.modifiers.control || e.modifiers.meta, e.modifiers.shift);
+            }
+            root.armed = e.button == PointerEventButton.left && Grid.can-drag;
+            root.from-x = self.mouse-x;
+            root.from-y = self.mouse-y;
+        }
+        if (e.kind == PointerEventKind.up) {
+            root.armed = false;
+            if (e.button == PointerEventButton.right) {
+                Grid.context(card.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (e.button == PointerEventButton.left && !Grid.dragging) {
+                Grid.release(card.index);
+            }
+            Grid.dragging = false;
+        }
+        if (e.kind == PointerEventKind.cancel) {
+            root.armed = false;
+            Grid.cancelled = true;
+            Grid.dragging = false;
+        }
+    }
+    moved => {
+        if (root.armed && !Grid.dragging && (abs(self.mouse-x - root.from-x) > 7px || abs(self.mouse-y - root.from-y) > 7px)) {
+            root.follow();
+            Grid.begin-drag(card.index);
+        }
+        if (Grid.dragging) {
+            root.follow();
+        }
+    }
+    double-clicked => { Grid.open(card.index); }
+}
+
+component HoverButton {
+    in property <image> icon;
+    in property <string> tip;
+    out property <bool> has-hover: ta.has-hover;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: Theme.r-sm + 2px;
+        background: ta.has-hover ? Theme.accent : #000000a8;
+        Icon { source: root.icon; size: 15px; color: ta.has-hover ? Theme.on-accent : white; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if ta.has-hover: Tooltip { Tip { text: root.tip; } }
+}
+
+component Thumb inherits Rectangle {
+    in property <Card> card;
+    in property <bool> compact;
+    border-radius: compact ? Theme.r-sm : Theme.r-md;
+    background: Theme.canvas;
+    clip: true;
+    if card.has-thumb: Image {
+        width: 100%;
+        height: 100%;
+        source: card.thumb;
+        image-fit: contain;
+        opacity: card.state == CardState.running ? 0.35 : 1;
+        animate opacity { duration: Theme.move; }
+    }
+    if !card.has-thumb: Icon {
+        source: card.is-video ? Icons.film : Icons.image;
+        size: compact ? 18px : 26px;
+        color: Theme.line-strong;
+    }
+}
+
+component StickerCard {
+    in property <Card> card;
+    in property <length> left;
+    in property <length> top;
+    private property <bool> hot: ta.has-hover || cut.has-hover || del.has-hover || ea.has-hover;
+    private property <color> tone: card.state == CardState.failed ? Theme.bad
+        : card.state == CardState.done ? Theme.ok : card.state == CardState.stale ? Theme.warn : Theme.accent;
+
+    accessible-role: list-item;
+    accessible-label: card.number + " " + card.name + " " + card.emoji + " " + card.note;
+    accessible-item-selected: card.selected;
+
+    Rectangle {
+        border-radius: Theme.r-lg;
+        background: Theme.elevated;
+        border-width: card.selected ? 2px : 1px;
+        border-color: card.selected ? Theme.accent : hot ? Theme.line-strong : Theme.line;
+        drop-shadow-blur: hot || card.selected ? 16px : 0px;
+        drop-shadow-offset-y: hot ? 5px : 0px;
+        drop-shadow-color: card.selected ? Theme.accent.with-alpha(0.22) : Theme.shadow;
+        animate border-color, drop-shadow-blur, drop-shadow-offset-y { duration: Theme.quick; }
+    }
+    pic := Thumb {
+        card: root.card;
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: root.height - 72px;
+        if card.length != "": Rectangle {
+            x: parent.width - self.width - 6px;
+            y: parent.height - self.height - 6px;
+            width: len.preferred-width + 12px;
+            height: 20px;
+            border-radius: Theme.r-sm;
+            background: #000000a8;
+            len := Text { text: card.length; color: white; font-size: 11px; }
+        }
+        if card.state == CardState.running: VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            HorizontalLayout { alignment: center; Spinner { size: 22px; } }
+            Text { text: round(card.progress * 100) + "%"; color: Theme.ink; font-size: Theme.f-lg; font-weight: 600; horizontal-alignment: center; }
+        }
+    }
+    ta := CardTouch { card: root.card; left: root.left; top: root.top; }
+
+    // 鼠标移上来才出现的快捷操作
+    Rectangle {
+        x: 14px;
+        y: 14px;
+        width: parent.width - 28px;
+        height: 28px;
+        visible: hot && !Grid.dragging;
+        cut := HoverButton { x: 0; icon: Icons.scissors; tip: T.t("剪辑与裁切（双击也行）"); clicked => { Grid.open(card.index); } }
+        del := HoverButton { x: parent.width - self.width; icon: Icons.close; tip: T.t("移除（可撤销）"); clicked => { Grid.remove(card.index); } }
+    }
+
+    HorizontalLayout {
+        x: 12px;
+        y: root.height - 58px;
+        width: parent.width - 24px;
+        height: 30px;
+        spacing: 6px;
+        Text { text: card.number; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; }
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                x: 0;
+                width: min(parent.width, em.preferred-width + 14px);
+                height: 28px;
+                border-radius: Theme.r-sm;
+                background: ea.has-hover ? Theme.accent-bg : transparent;
+                animate background { duration: Theme.quick; }
+                em := Text {
+                    x: 7px;
+                    width: min(self.preferred-width, parent.width - 10px);
+                    height: 100%;
+                    text: card.emoji != "" ? card.emoji : T.t("选表情");
+                    color: card.emoji != "" ? Theme.ink : ea.has-hover ? Theme.accent-fg : Theme.muted;
+                    font-size: card.emoji != "" ? 18px : Theme.f-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ea := TouchArea { mouse-cursor: pointer; clicked => { Grid.pick-emoji(card.index); } }
+            }
+        }
+        Text {
+            text: card.size-text;
+            color: card.state == CardState.failed ? Theme.bad : card.state == CardState.stale ? Theme.warn : Theme.muted;
+            font-size: Theme.f-sm;
+            vertical-alignment: center;
+        }
+    }
+    Bar {
+        x: 12px;
+        y: root.height - 20px;
+        width: parent.width - 24px;
+        value: card.state == CardState.running ? card.progress : card.state == CardState.failed ? 1 : card.fill;
+        color: tone;
+    }
+}
+
+component StickerRow {
+    in property <Card> card;
+    in property <length> left;
+    in property <length> top;
+    accessible-role: list-item;
+    accessible-label: card.number + " " + card.name + " " + card.emoji + " " + card.note;
+    accessible-item-selected: card.selected;
+    Rectangle {
+        border-radius: Theme.r-md;
+        background: card.selected ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+    }
+    ta := CardTouch { card: root.card; left: root.left; top: root.top; }
+    HorizontalLayout {
+        padding: 5px;
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 12px;
+        Text { text: card.number; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; width: 28px; }
+        Thumb { card: root.card; compact: true; width: 46px; height: 46px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: card.name; }
+            if card.keywords != "" || card.length != "": Hint { text: card.keywords != "" ? card.keywords : card.length; overflow: elide; }
+        }
+        Rectangle {
+            width: 92px;
+            Rectangle {
+                height: 32px;
+                border-radius: Theme.r-sm;
+                background: ea.has-hover ? Theme.accent-bg : transparent;
+                Text {
+                    x: 8px;
+                    width: parent.width - 12px;
+                    height: 100%;
+                    text: card.emoji != "" ? card.emoji : T.t("选表情");
+                    color: card.emoji != "" ? Theme.ink : Theme.muted;
+                    font-size: card.emoji != "" ? 18px : Theme.f-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ea := TouchArea { mouse-cursor: pointer; clicked => { Grid.pick-emoji(card.index); } }
+            }
+        }
+        VerticalLayout {
+            width: 128px;
+            alignment: center;
+            spacing: 5px;
+            Text {
+                text: card.state == CardState.running ? round(card.progress * 100) + "%" : card.size-text;
+                color: card.state == CardState.failed ? Theme.bad : card.state == CardState.stale ? Theme.warn : Theme.muted;
+                font-size: Theme.f-sm;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+            Bar {
+                value: card.state == CardState.running ? card.progress : card.state == CardState.failed ? 1 : card.fill;
+                color: card.state == CardState.failed ? Theme.bad : card.state == CardState.done ? Theme.ok : card.state == CardState.stale ? Theme.warn : Theme.accent;
+            }
+        }
+    }
+}
+
+export component StickerGrid inherits Rectangle {
+    private property <length> side: 16px;
+    private property <length> gap: Grid.list ? 2px : 14px;
+    private property <int> cols: Grid.list ? 1 : max(1, floor((flick.width - 2 * side + gap) / (178px + gap)));
+    // 列宽均分，左右不留大块空白
+    private property <length> w: (flick.width - 2 * side + gap) / cols - gap;
+    // 画面区域接近正方形，贴纸大多是方的
+    private property <length> h: Grid.list ? 56px : (w - 16px) * 0.94 + 72px;
+    private property <length> step: h + gap;
+    private property <int> lines: ceil(Grid.total / cols);
+
+    // 拖动排序：指针所在的行与列缝
+    private property <length> hold: Grid.drag-y + Grid.scroll - 14px;
+    private property <int> to-row: Grid.list ? clamp(round(hold / step), 0, Grid.total) : clamp(floor((hold + gap / 2) / step), 0, max(0, lines - 1));
+    private property <int> to-col: Grid.list ? 0 : clamp(round((Grid.drag-x - side + gap / 2) / (w + gap)), 0, cols);
+    private property <int> target: Grid.list ? to-row : min(Grid.total, to-row * cols + to-col);
+    clip: true;
+
+    flick := Flickable {
+        interactive: false;
+        content-width: self.width;
+        content-height: max(self.height, root.lines * root.step + 28px);
+        content-y <=> root.offset;
+        TouchArea { clicked => { Grid.clear-selection(); } }
+        for card in Grid.cards: Rectangle {
+            x: root.side + mod(card.index, root.cols) * (root.w + root.gap);
+            y: 14px + floor(card.index / root.cols) * root.step;
+            width: root.w;
+            height: root.h;
+            visible: card.used;
+            animate x, y { duration: Grid.moving ? Theme.move : 0ms; easing: ease-out-quart; }
+            if card.used && !Grid.list: StickerCard { card: card; left: parent.x; top: parent.y; x: 0; y: 0; width: 100%; height: 100%; }
+            if card.used && Grid.list: StickerRow { card: card; left: parent.x; top: parent.y; x: 0; y: 0; width: 100%; height: 100%; }
+        }
+        // 松手后会落在哪里
+        if Grid.dragging: Rectangle {
+            x: Grid.list ? root.side : root.side - root.gap / 2 + root.to-col * (root.w + root.gap) - 2px;
+            y: 14px + root.to-row * root.step - (Grid.list ? 2px : 0px);
+            width: Grid.list ? root.w : 4px;
+            height: Grid.list ? 3px : root.h;
+            border-radius: 2px;
+            background: Theme.accent;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: Theme.accent.with-alpha(0.6);
+        }
+    }
+    private property <length> offset;
+    changed offset => { Grid.scroll = -root.offset; root.report(); }
+    private property <length> wanted: Grid.scroll;
+    changed wanted => { if (abs(root.wanted + root.offset) > 0.5px) { root.offset = -clamp(root.wanted, 0px, max(0px, flick.content-height - flick.height)); } }
+    private property <length> tall: flick.content-height - flick.height;
+    changed tall => { if (-root.offset > root.tall) { root.offset = -max(0px, root.tall); } }
+
+    Scrollbar {
+        x: parent.width - self.width;
+        height: 100%;
+        content: flick.content-height;
+        page: flick.height;
+        at: -root.offset;
+        to(v) => { root.offset = -v; }
+    }
+    // 跟着指针走的小图
+    if Grid.dragging: Rectangle {
+        x: Grid.drag-x - 36px;
+        y: Grid.drag-y - 36px;
+        width: 72px;
+        height: 72px;
+        border-radius: Theme.r-md;
+        background: Theme.raised;
+        border-width: 2px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: Theme.shadow;
+        Image { x: 5px; y: 5px; width: 62px; height: 62px; source: Grid.drag-image; image-fit: contain; }
+        if Grid.drag-count > 1: Rectangle {
+            x: parent.width - 14px;
+            y: -10px;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: Theme.accent;
+            Text { text: Grid.drag-count; color: Theme.on-accent; font-size: Theme.f-sm; font-weight: 700; }
+        }
+    }
+    Timer {
+        // 拖到边缘时自动滚动
+        running: Grid.dragging;
+        interval: 16ms;
+        triggered => {
+            if (Grid.drag-y < 48px) { root.offset = min(0px, root.offset + (48px - Grid.drag-y) / 4); }
+            if (Grid.drag-y > root.height - 48px) { root.offset = max(-max(0px, root.tall), root.offset - (Grid.drag-y - root.height + 48px) / 4); }
+        }
+    }
+    private property <bool> held: Grid.dragging;
+    changed held => {
+        if (!root.held && !Grid.cancelled) { Grid.drop(root.target); }
+        Grid.cancelled = false;
+    }
+
+    function report() {
+        Grid.viewport(-root.offset, flick.height, root.cols, root.step);
+    }
+    changed cols => { report(); }
+    changed step => { report(); }
+    changed height => { report(); }
+    init => { report(); }
+}

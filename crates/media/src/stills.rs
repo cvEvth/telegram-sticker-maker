@@ -24,6 +24,10 @@ impl Picture {
     pub fn from_frame(f: &Frame) -> Self {
         Self { width: f.width() as u32, height: f.height() as u32, rgba: f.packed(4) }
     }
+
+    pub fn save_png(&self, path: &Path) -> std::result::Result<(), String> {
+        image::save_buffer(path, &self.rgba, self.width, self.height, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+    }
 }
 
 /// 等比缩到 `max` 以内，不放大

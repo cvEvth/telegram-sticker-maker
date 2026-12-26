@@ -283,8 +283,8 @@ fn watch(name: &str, at: f64, range: Option<(f64, f64)>) -> Watch {
     let (tx, frames) = channel();
     let stopped = Arc::new(Mutex::new(0));
     let count = stopped.clone();
-    let player = Player::new(move |u| match u {
-        Update::Frame(f, at) => {
+    let player = Player::new(true, move |u| match u {
+        Update::Frame(f, at, _) => {
             let row = f.rows(4).nth(f.height() as usize / 2).unwrap();
             let _ = tx.send((at, luma_index(row, f.width() as usize / 2), Instant::now()));
         }

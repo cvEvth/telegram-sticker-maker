@@ -36,13 +36,14 @@ fn is_emoji_code_point(c: char) -> bool {
         | 0x2600..=0x27BF      // 杂项符号、装饰符号
         | 0x2300..=0x23FF      // ⌚ ⏰ 等
         | 0x2B00..=0x2BFF      // ⭐ ⬆ 等
+        | 0x25A0..=0x25FF      // ▶ ◾ 等
         | 0x2190..=0x21FF      // 箭头
         | 0x203C | 0x2049 | 0x00A9 | 0x00AE | 0x2122 | 0x3030 | 0x303D)
 }
 
-// 一个字形簇是否是 Emoji（含 ❤️、👍🏻、👨‍👩‍👧、1️⃣ 这类组合；键帽靠 U+20E3 识别）
+// 一个字形簇是否是 Emoji（含 ❤️、👍🏻、👨‍👩‍👧、1️⃣ 这类组合；键帽靠 U+20E3 识别，ℹ️ ㊗️ 这类靠变体符 U+FE0F）
 fn is_emoji_cluster(cluster: &str) -> bool {
-    cluster.chars().next().is_some_and(|first| is_emoji_code_point(first) || cluster.contains('\u{20E3}'))
+    cluster.chars().next().is_some_and(|first| is_emoji_code_point(first) || cluster.contains(['\u{20E3}', '\u{FE0F}']))
 }
 
 fn is_decorative(cluster: &str) -> bool {

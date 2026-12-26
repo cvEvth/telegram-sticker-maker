@@ -1,398 +1,168 @@
-// 主窗口：顶栏 / 贴纸网格 / 右侧属性栏 / 底部转换栏
+// 主界面：顶栏 / 贴纸网格 / 右侧属性栏 / 底部转换栏
 import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Chip, Icon, Label, Hint, Segmented, Bar, Spinner } from "widgets.slint";
+import { Grid, Inspector, Main, Layer } from "api.slint";
+import { StickerGrid } from "grid.slint";
+import { InspectorPanel } from "inspector.slint";
 
-export enum CardState { pending, queued, running, done, failed, stale }
-
-export struct Card {
-    index: int,          // 在当前筛选结果里的位置，决定坐标
-    number: string,
-    name: string,
-    thumb: image,
-    has-thumb: bool,
-    emoji: string,
-    length: string,      // "2.3s"；图片为空
-    is-video: bool,
-    state: CardState,
-    note: string,        // 状态说明
-    size-text: string,
-    fill: float,         // 体积占上限的比例
-    progress: float,
-    selected: bool,
-}
-
-export global Grid {
-    in property <[Card]> cards;       // 只含可见范围内的卡片
-    in property <int> total;
-    out property <length> cell: 178px;
-    out property <length> gap: 14px;
-    callback viewport(length, length, int);  // 滚动位置、可视高度、列数
-    callback press(int, bool, bool);         // 位置、ctrl、shift
-    callback open(int);
-    callback context(int, length, length);
-    callback clear-selection();
-    callback retry(int);
-}
-
-component StickerCard {
-    in property <Card> card;
-    private property <bool> hot: ta.has-hover;
-    private property <color> tone: card.state == CardState.failed ? Theme.bad
-        : card.state == CardState.done ? Theme.ok : Theme.accent;
-
-    accessible-role: list-item;
-    accessible-label: card.number + " " + card.name + " " + card.note;
-
+component Welcome {
     Rectangle {
-        border-radius: Theme.r-lg;
-        background: Theme.elevated;
-        border-width: card.selected ? 2px : 1px;
-        border-color: card.selected ? Theme.accent : hot ? Theme.line-strong : Theme.line;
-        drop-shadow-blur: hot || card.selected ? 16px : 0px;
-        drop-shadow-offset-y: hot ? 5px : 0px;
-        drop-shadow-color: card.selected ? Theme.accent.with-alpha(0.22) : Theme.shadow;
-        animate border-color, drop-shadow-blur, drop-shadow-offset-y { duration: Theme.quick; }
-    }
-
-    // 画面
-    pic := Rectangle {
-        x: 8px;
-        y: 8px;
-        width: parent.width - 16px;
-        height: root.height - 72px;
-        border-radius: Theme.r-md;
-        background: Theme.canvas;
-        clip: true;
-        if card.has-thumb: Image {
-            width: 100%;
-            height: 100%;
-            source: card.thumb;
-            image-fit: contain;
-            opacity: card.state == CardState.running ? 0.45 : 1;
-            animate opacity { duration: Theme.move; }
-        }
-        if !card.has-thumb: Icon {
-            source: card.is-video ? Icons.film : Icons.image;
-            size: 26px;
-            color: Theme.line-strong;
-        }
-        if card.length != "": Rectangle {
-            x: parent.width - self.width - 6px;
-            y: parent.height - self.height - 6px;
-            width: len.preferred-width + 12px;
-            height: 20px;
-            border-radius: Theme.r-sm;
-            background: #000000a8;
-            len := Text { text: card.length; color: white; font-size: 11px; }
-        }
-        if card.state == CardState.running: VerticalLayout {
-            alignment: center;
-            spacing: 8px;
-            HorizontalLayout { alignment: center; Spinner { size: 22px; } }
-            Text { text: round(card.progress * 100) + "%"; color: Theme.ink; font-size: Theme.f-lg; font-weight: 600; horizontal-alignment: center; }
-        }
-    }
-
-    HorizontalLayout {
-        x: 12px;
-        y: root.height - 58px;
-        width: parent.width - 24px;
-        height: 28px;
-        spacing: 7px;
-        Text { text: card.number; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; }
-        Text {
-            text: card.emoji != "" ? card.emoji : T.t("选表情");
-            color: card.emoji != "" ? Theme.ink : Theme.muted;
-            font-size: card.emoji != "" ? 18px : Theme.f-sm;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        Text {
-            text: card.state == CardState.failed ? card.note : card.size-text;
-            color: card.state == CardState.failed ? Theme.bad : card.state == CardState.stale ? Theme.warn : Theme.muted;
-            font-size: Theme.f-sm;
-            vertical-alignment: center;
-        }
-    }
-    Bar {
-        x: 12px;
-        y: root.height - 20px;
-        width: parent.width - 24px;
-        value: card.state == CardState.running ? card.progress : card.state == CardState.failed ? 1 : card.fill;
-        color: tone;
-    }
-
-    ta := TouchArea {
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down && (e.button == PointerEventButton.left || !card.selected)) {
-                Grid.press(card.index, e.modifiers.control || e.modifiers.meta, e.modifiers.shift);
-            }
-            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
-                Grid.context(card.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-        double-clicked => { Grid.open(card.index); }
-    }
-}
-
-export component StickerGrid inherits Rectangle {
-    private property <int> cols: max(1, floor((flick.width - 32px + Grid.gap) / (Grid.cell + Grid.gap)));
-    // 列宽均分，左右不留大块空白
-    private property <length> w: (flick.width - 32px + Grid.gap) / cols - Grid.gap;
-    // 画面区域接近正方形，贴纸大多是方的
-    private property <length> h: (w - 16px) * 0.94 + 72px;
-    private property <length> step-y: h + Grid.gap;
-    clip: true;
-
-    flick := Flickable {
-        content-width: self.width;
-        content-height: max(self.height, ceil(Grid.total / cols) * step-y + 28px);
-        interactive: false;
-        changed content-y => { root.report(); }
-        TouchArea { clicked => { Grid.clear-selection(); } }
-        for card in Grid.cards: StickerCard {
-            card: card;
-            x: 16px + mod(card.index, cols) * (root.w + Grid.gap);
-            y: 14px + floor(card.index / cols) * step-y;
-            width: root.w;
-            height: root.h;
-            animate x, y { duration: Theme.move; easing: ease-out-quart; }
-        }
-    }
-    public function report() {
-        Grid.viewport(-flick.content-y, flick.height, cols);
-    }
-    changed cols => { report(); }
-    changed height => { report(); }
-    init => { report(); }
-}
-
-export global Inspector {
-    in property <int> count;             // 选中数量
-    in property <string> title;
-    in property <string> spec;           // "640×640 · 2.3 秒 · 25 fps"
-    in property <image> preview;
-    in property <bool> has-preview;
-    in property <bool> has-result;
-    in-out property <int> side;          // 0 原片 1 成品
-    in property <string> emoji;
-    in property <[string]> keywords;
-    in property <string> result-spec;
-    in property <string> size-text;
-    in property <float> fill;
-    in property <string> shape;
-    callback edit();
-    callback pick-emoji();
-    callback edit-keywords();
-    callback remove-keyword(int);
-    callback convert();
-    callback reveal();
-    callback remove();
-    callback ai();
-}
-
-component Field {
-    in property <string> label;
-    vertical-stretch: 0;
-    VerticalLayout {
-        spacing: 7px;
-        Hint { text: label; }
-        @children
-    }
-}
-
-export component InspectorPanel {
-    width: 292px;
-    Rectangle {
-        background: Theme.elevated;
-        Rectangle { x: 0; width: 1px; background: Theme.line; }
+        x: 28px;
+        y: 24px;
+        width: parent.width - 56px;
+        height: parent.height - 48px;
+        border-radius: 22px;
+        border-width: 2px;
+        border-color: ta.has-hover ? Theme.accent : Theme.line-strong;
+        background: ta.has-hover ? Theme.accent-bg.with-alpha(0.25) : Theme.elevated.with-alpha(0.55);
+        animate border-color, background { duration: Theme.move; }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Main.add(); } }
         VerticalLayout {
-            padding: 16px;
-            padding-left: 17px;
-            spacing: 14px;
-            alignment: start;
-
-            Segmented {
-                options: [T.t("原片"), T.t("成品")];
-                current <=> Inspector.side;
-                enabled: Inspector.has-result;
-            }
-            Rectangle {
-                height: 258px;
-                border-radius: Theme.r-lg;
-                background: Theme.canvas;
-                clip: true;
-                if Inspector.has-preview: Image {
-                    width: 100%;
-                    height: 100%;
-                    source: Inspector.preview;
-                    image-fit: contain;
-                }
-            }
-            VerticalLayout {
-                spacing: 3px;
-                Label { text: Inspector.title; font-weight: 600; }
-                Hint { text: Inspector.spec; overflow: elide; }
-            }
-            if Inspector.has-result: VerticalLayout {
-                spacing: 7px;
-                HorizontalLayout {
-                    Hint { text: Inspector.result-spec; horizontal-stretch: 1; }
-                    Text { text: Inspector.size-text; color: Theme.ok; font-size: Theme.f-sm; }
-                }
-                Bar { value: Inspector.fill; color: Theme.ok; }
-            }
-            Field {
-                label: T.t("表情");
-                HorizontalLayout {
-                    spacing: 8px;
-                    Rectangle {
-                        height: 42px;
-                        border-radius: Theme.r-md;
-                        border-width: 1px;
-                        border-color: ea.has-hover ? Theme.accent : Theme.line-strong;
-                        background: Theme.raised;
-                        animate border-color { duration: Theme.quick; }
-                        Text {
-                            text: Inspector.emoji != "" ? Inspector.emoji : T.t("点这里选一个");
-                            font-size: Inspector.emoji != "" ? 21px : Theme.f-md;
-                            color: Inspector.emoji != "" ? Theme.ink : Theme.muted;
-                        }
-                        ea := TouchArea { mouse-cursor: pointer; clicked => { Inspector.pick-emoji(); } }
-                    }
-                    Button { height: 42px; width: 42px; icon: Icons.sparkles; has-icon: true; tip: T.t("让 AI 看图选表情"); clicked => { Inspector.ai(); } }
-                }
-            }
-            Field {
-                label: T.t("关键词");
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    for word[i] in Inspector.keywords: Rectangle {
-                        height: 28px;
-                        border-radius: 14px;
-                        background: Theme.accent-bg;
-                        HorizontalLayout {
-                            padding-left: 11px;
-                            padding-right: 11px;
-                            Text { text: word; color: Theme.accent-fg; font-size: Theme.f-sm; vertical-alignment: center; }
-                        }
-                    }
-                    Rectangle {
-                        height: 28px;
-                        width: 28px;
-                        border-radius: 14px;
-                        border-width: 1px;
-                        border-color: ka.has-hover ? Theme.accent : Theme.line-strong;
-                        Icon { source: Icons.plus; size: 14px; }
-                        ka := TouchArea { mouse-cursor: pointer; clicked => { Inspector.edit-keywords(); } }
-                    }
-                }
-            }
+            alignment: center;
+            spacing: 12px;
             HorizontalLayout {
-                spacing: 8px;
-                Button { text: T.t("剪辑与裁切"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; clicked => { Inspector.edit(); } }
-                Button { icon: Icons.trash; has-icon: true; kind: ButtonKind.danger; tip: T.t("移除"); clicked => { Inspector.remove(); } }
+                alignment: center;
+                Rectangle {
+                    width: 84px;
+                    height: 84px;
+                    border-radius: 26px;
+                    background: Theme.accent-bg;
+                    Icon { source: Icons.image; size: 38px; color: Theme.accent-text; }
+                }
+            }
+            Rectangle { height: 2px; }
+            Text { text: T.t("把视频、动图或图片拖到这里"); color: Theme.ink; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: T.t("也可以拖整个文件夹，或者之前导出的 zip / json"); color: Theme.muted; font-size: Theme.f-md; horizontal-alignment: center; }
+            Rectangle { height: 4px; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                Button { height: 40px; pad: 18px; text: T.t("选择文件"); icon: Icons.plus; has-icon: true; kind: ButtonKind.primary; clicked => { Main.add(); } }
+                Button { height: 40px; pad: 18px; text: T.t("选择文件夹"); icon: Icons.folder; has-icon: true; clicked => { Main.add-folder(); } }
+            }
+            Rectangle { height: 4px; }
+            Text { text: "MP4 · MKV · WebM · MOV · AVI · GIF · APNG · WebP · PNG · JPG · HEIC"; color: Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
+        }
+    }
+}
+
+component NothingHere {
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        HorizontalLayout { alignment: center; Icon { source: Icons.done; size: 40px; color: Theme.ok; } }
+        Text { text: Main.filter == 1 ? T.t("都转换好了") : T.t("没有失败的贴纸"); color: Theme.ink; font-size: Theme.f-lg; horizontal-alignment: center; }
+        HorizontalLayout { alignment: center; Button { text: T.t("查看全部"); clicked => { Main.set-filter(0); } } }
+    }
+}
+
+component TopBar {
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        padding-top: 11px;
+        padding-bottom: 11px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 2px;
+                Chip { text: T.t("全部"); count: Main.n-all; active: Main.filter == 0; clicked => { Main.set-filter(0); } }
+                Chip { text: T.t("待转换"); count: Main.n-todo; active: Main.filter == 1; clicked => { Main.set-filter(1); } }
+                if Main.n-failed > 0 || Main.filter == 2: Chip { text: T.t("失败"); count: Main.n-failed; dot: Theme.bad; active: Main.filter == 2; clicked => { Main.set-filter(2); } }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if Main.update-text != "": Button { text: Main.update-text; icon: Icons.download; has-icon: true; checked: true; tip: T.t("打开下载页面"); clicked => { Main.open-update(); } }
+        Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
+        Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
+        Button { icon: Grid.list ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: Grid.list ? T.t("换成网格") : T.t("换成列表"); clicked => { Grid.list = !Grid.list; } }
+        Button { icon: Icons.settings; has-icon: true; kind: ButtonKind.ghost; tip: T.t("设置"); clicked => { Main.open-settings(); } }
+        more := Button { icon: Icons.more; has-icon: true; kind: ButtonKind.ghost; tip: T.t("更多"); clicked => { Main.more-menu(more.absolute-position.x + more.width - 230px, more.absolute-position.y + more.height + 6px); } }
+        Rectangle { width: 4px; }
+        Button { text: T.t("AI 选表情"); icon: Icons.sparkles; has-icon: true; enabled: Main.n-all > 0; tip: T.t("给还没有表情的贴纸配上表情"); clicked => { Main.ai-all(); } }
+        add := Button { text: T.t("添加"); icon: Icons.plus; has-icon: true; clicked => { Main.add-menu(add.absolute-position.x + add.width - 230px, add.absolute-position.y + add.height + 6px); } }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component BottomBar {
+    height: 64px;
+    Rectangle {
+        background: Theme.elevated;
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        Rectangle {
+            x: 0;
+            y: 0;
+            height: 2px;
+            width: parent.width * Main.progress;
+            background: Theme.accent;
+            visible: Main.converting;
+            animate width { duration: Theme.move; }
+        }
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: 16px;
+            spacing: 10px;
+            Segmented { height: 36px; width: 176px; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
+            Segmented { height: 36px; width: 132px; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
+            Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出成什么、放在哪里"); clicked => { Main.layer = Layer.output; } }
+            Hint { text: Main.status; horizontal-stretch: 1; overflow: elide; horizontal-alignment: right; }
+            Button {
+                height: 36px;
+                min-width: 148px;
+                enabled: Main.action-enabled;
+                kind: Main.converting ? ButtonKind.normal : ButtonKind.primary;
+                text: Main.converting ? T.t("停止") : Main.action;
+                icon: Icons.stop;
+                has-icon: Main.converting;
+                clicked => { if (Main.converting) { Main.stop(); } else { Main.start(); } }
             }
         }
     }
 }
 
-export global Main {
-    in property <int> n-all;
-    in property <int> n-todo;
-    in property <int> n-failed;
-    in-out property <int> filter;
-    in property <bool> can-undo;
-    in property <bool> can-redo;
-    in-out property <bool> list-view;
-    in property <string> mode-text;
-    in property <string> quality-text;
-    in property <string> output-text;
-    in property <string> status;
-    in property <string> action;       // 主按钮文字
-    in property <bool> converting;
-    in property <float> progress;
-    callback add();
-    callback undo();
-    callback redo();
-    callback settings();
-    callback ai-all();
-    callback start();
-    callback stop();
-    callback pick-output();
-    callback set-filter(int);
+// 导入、导出、AI 识别的进度，浮在底栏上方
+component ActivityPill {
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            drop-shadow-blur: 20px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: Theme.shadow;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 8px;
+                spacing: 11px;
+                VerticalLayout { alignment: center; Spinner { } }
+                Text { text: Main.activity; color: Theme.ink; vertical-alignment: center; max-width: 420px; overflow: elide; }
+                VerticalLayout { alignment: center; Bar { width: 110px; value: Main.activity-progress; } }
+                VerticalLayout { alignment: center; Button { height: 30px; min-width: 30px; pad: 7px; icon: Icons.close; has-icon: true; kind: ButtonKind.ghost; tip: T.t("停止"); clicked => { Main.stop-activity(); } } }
+            }
+        }
+    }
 }
 
 export component MainView {
     VerticalLayout {
-        // 顶栏
-        Rectangle {
-            height: 56px;
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 14px;
-                padding-top: 11px;
-                padding-bottom: 11px;
-                spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    HorizontalLayout {
-                        spacing: 2px;
-                        Chip { text: T.t("全部"); count: Main.n-all; active: Main.filter == 0; clicked => { Main.set-filter(0); } }
-                        Chip { text: T.t("待转换"); count: Main.n-todo; active: Main.filter == 1; clicked => { Main.set-filter(1); } }
-                        if Main.n-failed > 0: Chip { text: T.t("失败"); count: Main.n-failed; dot: Theme.bad; active: Main.filter == 2; clicked => { Main.set-filter(2); } }
-                    }
-                }
-                Rectangle { horizontal-stretch: 1; }
-                Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: T.t("撤销 (Ctrl+Z)"); clicked => { Main.undo(); } }
-                Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: T.t("重做 (Ctrl+Y)"); clicked => { Main.redo(); } }
-                Button { icon: Main.list-view ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: T.t("切换网格 / 列表"); clicked => { Main.list-view = !Main.list-view; } }
-                Button { icon: Icons.settings; has-icon: true; kind: ButtonKind.ghost; tip: T.t("设置"); clicked => { Main.settings(); } }
-                Rectangle { width: 4px; }
-                Button { text: T.t("AI 选表情"); icon: Icons.sparkles; has-icon: true; clicked => { Main.ai-all(); } }
-                Button { text: T.t("添加"); icon: Icons.plus; has-icon: true; clicked => { Main.add(); } }
-            }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-        }
+        TopBar { }
         HorizontalLayout {
             vertical-stretch: 1;
-            StickerGrid { horizontal-stretch: 1; }
-            if Inspector.count > 0: InspectorPanel { }
-        }
-        // 底栏
-        Rectangle {
-            height: 64px;
-            background: Theme.elevated;
-            Rectangle { y: 0; height: 1px; background: Theme.line; }
-            if Main.converting: Rectangle {
-                x: 0;
-                y: 0;
-                height: 2px;
-                width: parent.width * Main.progress;
-                background: Theme.accent;
-                animate width { duration: Theme.move; }
+            Rectangle {
+                horizontal-stretch: 1;
+                if Main.n-all > 0: StickerGrid { width: 100%; height: 100%; }
+                if Main.n-all > 0 && Grid.total == 0: NothingHere { width: 100%; height: 100%; }
+                if Main.n-all == 0: Welcome { width: 100%; height: 100%; }
+                if Main.activity != "": ActivityPill { x: 0; y: parent.height - 58px; width: 100%; height: 44px; }
             }
-            HorizontalLayout {
-                padding: 14px;
-                padding-left: 16px;
-                spacing: 8px;
-                Button { height: 36px; text: Main.mode-text; icon: Icons.chevron-down; }
-                Button { height: 36px; text: Main.quality-text; }
-                Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; clicked => { Main.pick-output(); } }
-                Hint { text: Main.status; horizontal-stretch: 1; overflow: elide; horizontal-alignment: right; }
-                Rectangle { width: 6px; }
-                Button {
-                    height: 36px;
-                    min-width: 148px;
-                    kind: Main.converting ? ButtonKind.normal : ButtonKind.primary;
-                    text: Main.action;
-                    icon: Icons.stop;
-                    has-icon: Main.converting;
-                    clicked => { Main.converting ? Main.stop() : Main.start(); }
-                }
-            }
+            if Main.n-all > 0: InspectorPanel { }
         }
+        if Main.n-all > 0: BottomBar { }
     }
 }

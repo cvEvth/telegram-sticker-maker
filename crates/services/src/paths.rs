@@ -10,7 +10,7 @@ const IMPORT_CACHE: &str = "import_cache";
 
 /// 配置文件夹（settings.json 所在处），会创建；环境变量 TSM_CONFIG_DIR 可覆盖
 pub fn config_dir() -> PathBuf {
-    let dir = std::env::var_os("TSM_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
+    let dir = std::env::var("TSM_CONFIG_DIR").ok().filter(|v| !v.is_empty()).map(|v| native(&v)).unwrap_or_else(|| {
         // macOS 上 Qt 的 AppConfigLocation 是 Preferences，其余平台与 config_local_dir 一致
         let base = if cfg!(target_os = "macos") { dirs::preference_dir() } else { dirs::config_local_dir() };
         base.unwrap_or_else(|| PathBuf::from(".")).join(APP_NAME)
@@ -36,8 +36,13 @@ pub fn resolve_data_dir(user_choice: &str, config_dir: &Path) -> PathBuf {
     if choice.is_empty() {
         return config_dir.to_path_buf();
     }
-    let dir = std::path::absolute(choice).unwrap_or_else(|_| PathBuf::from(choice));
+    let dir = native(choice);
     if looks_like_data_dir(&dir) { dir } else { dir.join(DATA_FOLDER_NAME) }
+}
+
+/// 换成本系统的写法（旧版在 Windows 上存的是正斜杠）
+pub fn native(path: &str) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path))
 }
 
 /// 数据目录里的会话文件

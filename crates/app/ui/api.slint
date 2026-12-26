@@ -1,0 +1,231 @@
+// 界面与 Rust 之间的全部接口
+
+export enum CardState { pending, queued, running, done, failed, stale }
+
+export struct Card {
+    used: bool,          // 回收的空位为 false
+    index: int,          // 在当前筛选结果里的位置，决定坐标
+    number: string,
+    name: string,
+    thumb: image,
+    has-thumb: bool,
+    emoji: string,
+    keywords: string,
+    length: string,      // "2.3s"；图片为空
+    is-video: bool,
+    state: CardState,
+    note: string,        // 状态说明
+    size-text: string,
+    fill: float,         // 体积占上限的比例
+    progress: float,
+    selected: bool,
+}
+
+export global Grid {
+    in property <[Card]> cards;       // 只含可见范围内的卡片
+    in property <int> total;
+    in property <bool> moving;        // 正在重新排列，位置变化用动画过渡
+    in property <bool> can-drag;
+    in-out property <bool> list;
+    in-out property <length> scroll;  // 已滚过的高度
+    in-out property <bool> dragging;
+    in-out property <bool> cancelled;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in property <image> drag-image;
+    in property <int> drag-count;
+    callback viewport(length, length, int, length);  // 滚动位置、可视高度、列数、行高
+    callback press(int, bool, bool);                 // 位置、Ctrl、Shift
+    callback release(int);
+    callback begin-drag(int);
+    callback drop(int);
+    callback open(int);
+    callback pick-emoji(int);
+    callback remove(int);
+    callback context(int, length, length);
+    callback clear-selection();
+}
+
+export struct EmojiRow { title: string, cells: [string] }
+
+export global Inspector {
+    in property <int> count;             // 选中数量
+    in-out property <int> page;          // 0 详情  1 选表情
+    in property <string> title;
+    in property <string> spec;           // "640×640 · 2.3 秒 · 25 fps"
+    in property <image> preview;
+    in property <bool> has-preview;
+    // 原片预览：裁切、镜像和圆角在这里叠加
+    in property <int> clip-x;
+    in property <int> clip-y;
+    in property <int> clip-w;
+    in property <int> clip-h;
+    in property <float> radius;
+    in property <bool> mirror;
+    in property <bool> is-video;
+    in property <bool> playing;
+    in property <bool> has-result;
+    in property <bool> making;           // 正在生成成品
+    in property <float> making-progress;
+    in property <string> problem;        // 失败原因
+    in-out property <int> side;          // 0 原片 1 成品
+    in property <string> emoji;
+    in property <string> emoji-hint;     // 多选且不一致时的提示
+    in property <[string]> keywords;
+    in property <string> keyword-count;
+    in-out property <string> keyword-note;
+    in property <bool> keywords-full;
+    in property <string> result-spec;
+    in property <string> size-text;
+    in property <float> fill;
+    in property <string> summary;        // 没有选中时的统计
+    callback set-side(int);
+    callback toggle-play();
+    callback edit();
+    callback open-emoji();
+    callback add-keywords(string) -> bool;
+    callback remove-keyword(int);
+    callback retry();
+    callback reveal();
+    callback remove();
+    callback ai();
+
+    in property <[EmojiRow]> rows;
+    in property <[string]> picked;
+    in property <string> emoji-note;
+    in-out property <int> group;
+    in-out property <bool> advance;      // 选一个就跳到下一张
+    callback search(string);
+    callback jump(int) -> int;           // 分类 → 行号
+    callback pick(string);
+    callback unpick(int);
+    callback next(int);
+}
+
+export struct MenuEntry {
+    text: string,
+    icon: image,
+    has-icon: bool,
+    hint: string,
+    danger: bool,
+    separator: bool,
+    disabled: bool,
+}
+
+export global Menu {
+    in-out property <bool> open;
+    in property <[MenuEntry]> entries;
+    in property <length> x;
+    in property <length> y;
+    callback pick(int);
+}
+
+export struct Toast { id: int, text: string, action: string, bad: bool, leaving: bool }
+
+export global Toasts {
+    in property <[Toast]> items;
+    callback act(int);
+    callback close(int);
+}
+
+export enum Layer { none, settings, done, log, output }
+
+export global Main {
+    in property <int> page;              // 0 列表  1 剪辑
+    in-out property <Layer> layer;
+    in property <int> focus-tick;        // 自增时把键盘焦点还给主界面
+    in property <int> n-all;
+    in property <int> n-todo;
+    in property <int> n-failed;
+    in property <int> filter;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> undo-tip;
+    in property <string> redo-tip;
+    in property <int> mode;
+    in property <int> quality;
+    in property <string> output-text;
+    in property <string> status;
+    in property <string> action;         // 主按钮文字
+    in property <bool> action-enabled;
+    in property <bool> converting;
+    in property <float> progress;
+    in property <string> update-text;
+    in property <bool> drop-hover;
+    // 导入、导出、AI 等后台事项
+    in property <string> activity;
+    in property <float> activity-progress;
+    // 转换完成
+    in property <string> done-title;
+    in property <string> done-text;
+    in property <string> done-place;
+    in property <bool> done-failed;
+    in property <bool> done-zip;
+    in-out property <bool> done-quiet;
+    in property <[string]> log;
+    callback key(string, bool, bool) -> bool;  // 按键、Ctrl、Shift
+    callback add();
+    callback add-folder();
+    callback add-menu(length, length);
+    callback more-menu(length, length);
+    callback undo();
+    callback redo();
+    callback ai-all();
+    callback start();
+    callback stop();
+    callback stop-activity();
+    callback set-filter(int);
+    callback set-mode(int);
+    callback set-quality(int);
+    callback open-update();
+    callback open-site();
+    callback open-bot();
+    callback reveal-output();
+    callback close-layer();
+    callback open-settings();
+    callback copy-log();
+}
+
+export global Prefs {
+    in-out property <int> tab;
+    in property <int> theme;
+    in property <[string]> languages;
+    in property <int> language;
+    in property <bool> zip;
+    in property <bool> beside;
+    in property <string> output-dir;
+    in property <[string]> aspects;
+    in property <int> aspect;
+    in property <float> radius;
+    in property <string> small-step;
+    in property <string> big-step;
+    in property <bool> overview;
+    in property <bool> show-done;
+    in property <string> ai-url;
+    in property <string> ai-model;
+    in property <string> ai-key;
+    in property <string> ai-note;
+    in property <bool> ai-ok;
+    in property <string> data-dir;
+    in property <string> cache-text;
+    in property <string> version;
+    in property <string> update-note;
+    callback set-theme(int);
+    callback set-language(int);
+    callback set-zip(bool);
+    callback set-beside(bool);
+    callback pick-output();
+    callback reset-output();
+    callback set-aspect(int);
+    callback set-radius(float);
+    callback set-steps(string, string);
+    callback set-overview(bool);
+    callback set-show-done(bool);
+    callback save-ai(string, string, string);
+    callback pick-data();
+    callback reset-data();
+    callback open-data();
+    callback clear-cache();
+    callback check-update();
+    callback open-log();
+}

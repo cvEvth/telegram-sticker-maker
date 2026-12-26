@@ -25,6 +25,16 @@ export component Hint inherits Text {
 
 export enum ButtonKind { normal, primary, ghost, danger }
 
+// 悬停提示的样子，放在 Tooltip 里用
+export component Tip inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 18px;
+    height: 28px;
+    border-radius: 7px;
+    background: Theme.dark ? #f3ece0 : #26222a;
+    words := Text { text: root.text; color: Theme.dark ? #1c1a20 : #f4efe6; font-size: Theme.f-sm; }
+}
+
 export component Button {
     in property <string> text;
     in property <image> icon;
@@ -113,7 +123,7 @@ export component Button {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    if tip != "" && ta.has-hover: Tooltip { Text { text: root.tip; } }
+    if tip != "": Tooltip { Tip { text: root.tip; } }
 }
 
 // 筛选标签 / 分段选项
@@ -247,5 +257,228 @@ export component Spinner {
         width: root.size;
         height: root.size;
         transform-rotation: Theme.motion ? mod(animation-tick(), 1s) / 1s * 360deg : 0deg;
+    }
+}
+
+// 单行输入框
+export component TextField {
+    in property <string> placeholder;
+    in-out property <string> text <=> input.text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> secret: false;
+    in property <bool> enabled: true;
+    in property <string> label;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    callback left();
+    height: 36px;
+    min-width: 60px;
+    horizontal-stretch: 1;
+    forward-focus: input;
+
+    private property <bool> shown: false;
+    Rectangle {
+        border-radius: Theme.r-md;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.accent : hover.has-hover ? Theme.muted : Theme.line-strong;
+        background: Theme.raised;
+        opacity: enabled ? 1 : 0.5;
+        animate border-color { duration: Theme.quick; }
+        hover := TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+        }
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: secret ? 4px : 11px;
+            spacing: 8px;
+            if has-icon: VerticalLayout {
+                alignment: center;
+                Icon { source: root.icon; size: 15px; color: Theme.muted; }
+            }
+            Rectangle {
+                clip: true;
+                horizontal-stretch: 1;
+                input := TextInput {
+                    width: 100%;
+                    height: 100%;
+                    enabled: root.enabled;
+                    color: Theme.ink;
+                    font-size: Theme.f-md;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+                    input-type: root.secret && !root.shown ? InputType.password : InputType.text;
+                    accessible-label: root.label != "" ? root.label : root.placeholder;
+                    accepted => { root.accepted(self.text); }
+                    edited => { root.edited(self.text); }
+                    changed has-focus => { if (!self.has-focus) { root.left(); } }
+                }
+                if input.text == "": Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.placeholder;
+                    color: Theme.muted;
+                    font-size: Theme.f-md;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            if secret: VerticalLayout {
+                alignment: center;
+                Button { height: 28px; min-width: 28px; pad: 6px; icon: Icons.eye; has-icon: true; kind: ButtonKind.ghost; checked: root.shown; tip: T.t("显示 / 隐藏"); clicked => { root.shown = !root.shown; } }
+            }
+        }
+    }
+}
+
+// 开关
+export component Toggle {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    HorizontalLayout {
+        spacing: 14px;
+        opacity: enabled ? 1 : 0.5;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.text; }
+            if root.hint != "": Hint { text: root.hint; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 22px;
+                border-radius: 11px;
+                background: root.checked ? Theme.accent : Theme.line-strong;
+                animate background { duration: Theme.quick; }
+                Rectangle {
+                    x: root.checked ? 19px : 3px;
+                    y: 3px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: white;
+                    animate x { duration: Theme.quick; easing: ease-out; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+export component Slider {
+    in property <float> value;            // 0~1
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback moved(float);
+    callback released();
+    height: 24px;
+    min-width: 80px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(value * 100) + "%";
+    opacity: enabled ? 1 : 0.5;
+    private property <length> run: self.width - 16px;
+    Rectangle { x: 0; height: 4px; border-radius: 2px; background: Theme.line-strong; }
+    Rectangle { x: 0; height: 4px; width: 8px + run * root.value; border-radius: 2px; background: Theme.accent; }
+    Rectangle {
+        x: run * root.value;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        border-width: 2px;
+        border-color: Theme.accent;
+        drop-shadow-blur: ta.has-hover || ta.pressed ? 8px : 0px;
+        drop-shadow-color: Theme.accent.with-alpha(0.5);
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        moved => { root.moved(clamp((self.mouse-x - 8px) / run, 0, 1)); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.moved(clamp((self.mouse-x - 8px) / run, 0, 1)); }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.released(); }
+        }
+    }
+}
+
+// 细滚动条：鼠标靠近时变粗，可拖动
+export component Scrollbar {
+    in property <length> content;
+    in property <length> page;
+    in property <length> at;
+    callback to(length);
+    width: 12px;
+    visible: content > page + 1px;
+    private property <length> grip: max(36px, page * (page / max(1px, content)));
+    private property <length> room: max(1px, self.height - grip - 4px);
+    Rectangle {
+        x: parent.width - self.width - 3px;
+        y: 2px + root.room * clamp(root.at / max(1px, root.content - root.page), 0, 1);
+        width: ta.has-hover || ta.pressed ? 7px : 4px;
+        height: root.grip;
+        border-radius: self.width / 2;
+        background: ta.pressed ? Theme.accent : Theme.muted.with-alpha(ta.has-hover ? 0.7 : 0.35);
+        animate width, background { duration: Theme.quick; }
+    }
+    ta := TouchArea {
+        property <length> from;
+        function go() { root.to(clamp((self.mouse-y - self.from - 2px) / root.room, 0, 1) * (root.content - root.page)); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                // 点在滑块上就从抓住的位置拖，点在空白处直接跳过去
+                self.from = root.grip / 2;
+                if (abs(self.mouse-y - 2px - root.room * clamp(root.at / max(1px, root.content - root.page), 0, 1) - root.grip / 2) <= root.grip / 2) {
+                    self.from = self.mouse-y - 2px - root.room * clamp(root.at / max(1px, root.content - root.page), 0, 1);
+                }
+                self.go();
+            }
+        }
+        moved => { self.go(); }
+    }
+}
+
+// 普通滚动区
+export component Scroll {
+    in property <length> pad: 0px;
+    out property <length> at: -flick.content-y;
+    flick := Flickable {
+        interactive: false;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            width: parent.width;
+            padding: root.pad;
+            alignment: start;
+            @children
+        }
+    }
+    Scrollbar {
+        x: parent.width - self.width;
+        height: 100%;
+        content: flick.content-height;
+        page: flick.height;
+        at: -flick.content-y;
+        to(v) => { flick.content-y = -v; }
     }
 }

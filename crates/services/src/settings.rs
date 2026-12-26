@@ -31,6 +31,8 @@ pub struct Settings {
     pub default_crop_radius: i32,
     pub show_timeline_overview: bool,
     pub playback_rate: f64,
+    /// 剪辑时放出声音。贴纸没有声音，默认关着
+    pub editor_sound: bool,
     pub ai_base_url: String,
     pub ai_model: String,
     pub show_done_dialog: bool,
@@ -38,6 +40,14 @@ pub struct Settings {
     pub language: String,
     /// "system" / "light" / "dark"
     pub theme: String,
+    pub list_view: bool,
+    /// 选一个表情就跳到下一张
+    pub emoji_advance: bool,
+    /// 最近用过的表情，新的在前
+    pub recent_emoji: Vec<String>,
+    /// 上次的窗口大小（逻辑像素）；0 表示用默认大小
+    pub window_size: [u32; 2],
+    pub window_maximized: bool,
 }
 
 impl Default for Settings {
@@ -55,11 +65,17 @@ impl Default for Settings {
             default_crop_radius: 0,
             show_timeline_overview: true,
             playback_rate: 1.0,
+            editor_sound: false,
             ai_base_url: "https://api.openai.com/v1".into(),
             ai_model: "gemini-3.5-flash-lite".into(),
             show_done_dialog: true,
             language: String::new(),
             theme: "system".into(),
+            list_view: false,
+            emoji_advance: false,
+            recent_emoji: Vec::new(),
+            window_size: [0, 0],
+            window_maximized: false,
         }
     }
 }
@@ -132,7 +148,7 @@ impl Settings {
 
     /// 实际使用的输出目录
     pub fn effective_output_dir(&self) -> PathBuf {
-        if self.output_dir.is_empty() { crate::paths::default_output_dir() } else { PathBuf::from(&self.output_dir) }
+        if self.output_dir.is_empty() { crate::paths::default_output_dir() } else { crate::paths::native(&self.output_dir) }
     }
 
     /// 实际使用的数据目录

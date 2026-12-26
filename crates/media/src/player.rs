@@ -21,8 +21,8 @@ use crate::render::Renderer;
 use crate::stills::fit_within;
 
 pub enum Update {
-    /// RGBA 画面与它在文件中的时刻
-    Frame(Frame, f64),
+    /// RGBA 画面、它在文件中的时刻、属于第几次打开（与 [`Player::open`] 的返回值对应）
+    Frame(Frame, f64, u64),
     /// 播放到结尾自己停下
     Stopped,
     Failed(String),
@@ -54,6 +54,9 @@ impl Shown {
 struct State {
     /// 每次重新定位加一，过期的解码结果据此丢弃
     generation: u64,
+    /// 第几次打开素材
+    opened: u64,
+    audio: bool,
     path: Option<PathBuf>,
     source: Size,
     bounds: Size,
@@ -100,12 +103,14 @@ impl Drop for Player {
 }
 
 impl Player {
-    /// `sink` 在播放器自己的线程上调用
-    pub fn new(sink: impl Fn(Update) + Send + Sync + 'static) -> Self {
+    /// `sink` 在播放器自己的线程上调用；`audio` 为 false 时完全不碰声音设备
+    pub fn new(audio: bool, sink: impl Fn(Update) + Send + Sync + 'static) -> Self {
         let clock = Clock { base: 0.0, since: Instant::now(), speed: 1.0, running: false };
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 generation: 0,
+                opened: 0,
+                audio,
                 path: None,
                 source: Size::default(),
                 bounds: Size::new(640, 640),
@@ -134,13 +139,16 @@ impl Player {
     }
 
     /// 打开素材并显示 `at` 处的画面。`source` 为摆正后的画面尺寸
-    pub fn open(&self, path: &Path, source: Size, at: f64, range: Option<(f64, f64)>) {
+    pub fn open(&self, path: &Path, source: Size, at: f64, range: Option<(f64, f64)>) -> u64 {
         let mut s = self.shared.state.lock();
+        s.opened += 1;
+        let opened = s.opened;
         s.path = Some(path.to_path_buf());
         s.source = source;
         s.range = range;
         s.clock.running = false;
         self.jump(s, at);
+        opened
     }
 
     pub fn close(&self) {
@@ -372,9 +380,9 @@ fn present_loop(shared: &Shared, sink: &Sink) {
             s.refresh = false;
             trim(&mut s);
             let shown = &s.frames[s.current.unwrap()];
-            let (frame, at) = (shown.frame.clone(), shown.at);
+            let (frame, at, opened) = (shown.frame.clone(), shown.at, s.opened);
             shared.decode.notify_all();
-            MutexGuard::unlocked(&mut s, || sink(Update::Frame(frame, at)));
+            MutexGuard::unlocked(&mut s, || sink(Update::Frame(frame, at, opened)));
             continue;
         }
         if stopped {
@@ -442,14 +450,14 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
         if restart {
             s.cancel.store(false, Ordering::Relaxed);
         }
-        let (cancel, clock, volume) = (s.cancel.clone(), s.clock, s.volume);
+        let (cancel, clock, volume, audio) = (s.cancel.clone(), s.clock, s.volume, s.audio);
         drop(s);
 
         let result = (|| -> Result<Option<Step>> {
             if restart {
                 if session.as_ref().is_none_or(|x| x.path != path) {
                     session = None;
-                    let reader = Reader::open(&path, Options { threads: 0, audio: true }, &cancel)?;
+                    let reader = Reader::open(&path, Options { threads: 0, audio }, &cancel)?;
                     let tone = if reader.has_audio() { open_speaker(shared, clock, volume).map(|rate| Tone::new(rate, speed)) } else { None };
                     if tone.is_none() {
                         *shared.speaker.lock() = None;

@@ -1,0 +1,338 @@
+// 右侧属性栏：详情 / 选表情
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll } from "widgets.slint";
+import { Inspector, EmojiRow, Main } from "api.slint";
+
+component Field {
+    in property <string> label;
+    in property <string> extra;
+    vertical-stretch: 0;
+    VerticalLayout {
+        spacing: 7px;
+        HorizontalLayout {
+            Hint { text: label; horizontal-stretch: 1; }
+            Hint { text: extra; }
+        }
+        @children
+    }
+}
+
+// 词条，点 × 删除
+component Tag {
+    in property <string> text;
+    in property <length> size: Theme.f-sm;
+    in property <length> max: 240px;
+    callback removed;
+    height: 28px;
+    width: min(max, t.preferred-width + 38px);
+    Rectangle {
+        border-radius: 14px;
+        background: Theme.accent-bg;
+        t := Text {
+            x: 11px;
+            width: parent.width - 36px;
+            height: 100%;
+            text: root.text;
+            color: Theme.accent-fg;
+            font-size: root.size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            x: parent.width - 24px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: ta.has-hover ? Theme.accent : transparent;
+            Icon { source: Icons.close; size: 12px; color: ta.has-hover ? Theme.on-accent : Theme.accent-fg; }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}
+
+export component EmojiField inherits Field {
+    label: T.t("表情");
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: 42px;
+            horizontal-stretch: 1;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: ea.has-hover ? Theme.accent : Theme.line-strong;
+            background: Theme.raised;
+            animate border-color { duration: Theme.quick; }
+            accessible-role: button;
+            accessible-label: T.t("选表情");
+            accessible-action-default => { Inspector.open-emoji(); }
+            Text {
+                width: parent.width - 16px;
+                horizontal-alignment: center;
+                text: Inspector.emoji != "" ? Inspector.emoji : Inspector.emoji-hint;
+                font-size: Inspector.emoji != "" ? 21px : Theme.f-md;
+                color: Inspector.emoji != "" ? Theme.ink : Theme.muted;
+                overflow: elide;
+            }
+            ea := TouchArea { mouse-cursor: pointer; clicked => { Inspector.open-emoji(); } }
+        }
+        Button { height: 42px; width: 42px; icon: Icons.sparkles; has-icon: true; tip: T.t("让 AI 看图选表情"); clicked => { Inspector.ai(); } }
+    }
+}
+
+export component KeywordField inherits Field {
+    label: T.t("关键词（方便搜索，可不填）");
+    extra: Inspector.keyword-count;
+    VerticalLayout {
+        spacing: 7px;
+        if Inspector.keywords.length > 0: FlexboxLayout {
+            spacing: 6px;
+            for word[i] in Inspector.keywords: Tag { text: word; removed => { Inspector.remove-keyword(i); } }
+        }
+        words := TextField {
+            enabled: !Inspector.keywords-full;
+            icon: Icons.tag;
+            has-icon: true;
+            placeholder: Inspector.keywords-full ? T.t("已达上限") : T.t("输入后回车，逗号可分隔多个");
+            accepted(text) => { if (Inspector.add-keywords(text)) { self.text = ""; } }
+            edited => { Inspector.keyword-note = ""; }
+            // 点到别处也算数，不会丢掉打了一半的词
+            left => { if (self.text != "" && Inspector.add-keywords(self.text)) { self.text = ""; } }
+        }
+        if Inspector.keyword-note != "": Text { text: Inspector.keyword-note; color: Theme.warn; font-size: Theme.f-sm; wrap: word-wrap; }
+    }
+}
+
+component Preview {
+    private property <length> room: min(self.width, self.height);
+    Rectangle {
+        border-radius: Theme.r-lg;
+        background: Theme.canvas;
+        clip: true;
+        if Inspector.has-preview && Inspector.side == 0: Rectangle {
+            property <float> k: min(root.width / 1px / max(1, Inspector.clip-w), root.height / 1px / max(1, Inspector.clip-h));
+            width: Inspector.clip-w * self.k * 1px;
+            height: Inspector.clip-h * self.k * 1px;
+            border-radius: min(self.width, self.height) / 2 * Inspector.radius;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: Inspector.preview;
+                source-clip-x: Inspector.clip-x;
+                source-clip-y: Inspector.clip-y;
+                source-clip-width: Inspector.clip-w;
+                source-clip-height: Inspector.clip-h;
+                image-fit: fill;
+                transform-scale-x: Inspector.mirror ? -1 : 1;
+            }
+        }
+        if Inspector.has-preview && Inspector.side == 1: Image {
+            width: 100%;
+            height: 100%;
+            source: Inspector.preview;
+            image-fit: contain;
+        }
+        if Inspector.side == 1 && !Inspector.has-result: Rectangle {
+            background: Theme.canvas;
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                padding: 20px;
+                if Inspector.making: HorizontalLayout { alignment: center; Spinner { size: 26px; } }
+                if Inspector.making: Text { text: T.t("正在生成成品") + " " + round(Inspector.making-progress * 100) + "%"; color: Theme.ink-2; horizontal-alignment: center; }
+                if !Inspector.making && Inspector.problem != "": HorizontalLayout { alignment: center; Icon { source: Icons.alert; size: 26px; color: Theme.bad; } }
+                if !Inspector.making && Inspector.problem != "": Text { text: Inspector.problem; color: Theme.bad; horizontal-alignment: center; wrap: word-wrap; }
+                if !Inspector.making && Inspector.problem != "": HorizontalLayout { alignment: center; Button { text: T.t("重试"); clicked => { Inspector.retry(); } } }
+            }
+        }
+        ta := TouchArea {
+            enabled: Inspector.has-preview && Inspector.is-video;
+            mouse-cursor: self.enabled ? pointer : default;
+            clicked => { Inspector.toggle-play(); }
+            double-clicked => { Inspector.edit(); }
+        }
+        if Inspector.has-preview && Inspector.is-video && (ta.has-hover || !Inspector.playing): Rectangle {
+            width: 44px;
+            height: 44px;
+            border-radius: 22px;
+            background: #000000a0;
+            Icon { source: Inspector.playing ? Icons.pause : Icons.play; size: 19px; color: white; }
+        }
+    }
+}
+
+component Details {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        pad: 16px;
+        VerticalLayout {
+            spacing: 14px;
+            if Inspector.count == 1: Segmented {
+                options: [T.t("原片"), T.t("成品")];
+                current: Inspector.side;
+                selected(i) => { Inspector.set-side(i); }
+            }
+            Preview { height: Inspector.count == 1 ? 258px : 150px; }
+            VerticalLayout {
+                spacing: 3px;
+                Label { text: Inspector.title; font-weight: 600; }
+                Hint { text: Inspector.spec; overflow: elide; }
+            }
+            if Inspector.has-result && Inspector.count == 1: VerticalLayout {
+                spacing: 7px;
+                HorizontalLayout {
+                    Hint { text: Inspector.result-spec; horizontal-stretch: 1; }
+                    Text { text: Inspector.size-text; color: Theme.ok; font-size: Theme.f-sm; }
+                }
+                Bar { value: Inspector.fill; color: Theme.ok; }
+            }
+            EmojiField { }
+            KeywordField { }
+            HorizontalLayout {
+                spacing: 8px;
+                if Inspector.count == 1: Button { text: T.t("剪辑与裁切"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; clicked => { Inspector.edit(); } }
+                if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
+                Button { text: Inspector.count > 1 ? T.t("移除") : ""; icon: Icons.trash; has-icon: true; horizontal-stretch: Inspector.count > 1 ? 1 : 0; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
+            }
+        }
+    }
+}
+
+component EmojiCell {
+    in property <string> emoji;
+    in property <bool> chosen;
+    width: 36px;
+    height: 36px;
+    accessible-role: button;
+    accessible-label: emoji;
+    accessible-action-default => { Inspector.pick(root.emoji); }
+    Rectangle {
+        border-radius: Theme.r-sm + 2px;
+        background: ta.has-hover ? Theme.accent-bg : transparent;
+        Text { text: root.emoji; font-size: 21px; color: Theme.ink; transform-scale-x: ta.pressed ? 0.85 : 1; transform-scale-y: ta.pressed ? 0.85 : 1; }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Inspector.pick(root.emoji); } }
+    }
+}
+
+export component EmojiPage {
+    in property <bool> compact;          // 剪辑页里不需要再放预览
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 14px;
+        padding-bottom: 0;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 6px;
+            Button { icon: Icons.back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("返回 (Esc)"); clicked => { Inspector.page = 0; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label { text: T.t("选表情"); font-weight: 600; font-size: Theme.f-lg; }
+                Hint { text: Inspector.title; overflow: elide; }
+            }
+            Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("上一张"); clicked => { Inspector.next(-1); } }
+            Button { icon: Icons.skip-forward; has-icon: true; kind: ButtonKind.ghost; tip: T.t("下一张"); clicked => { Inspector.next(1); } }
+        }
+        if !root.compact: Preview { height: 128px; }
+        Rectangle {
+            height: 40px;
+            border-radius: Theme.r-md;
+            background: Theme.soft;
+            if Inspector.picked.length == 0: Hint { text: Inspector.emoji-hint; }
+            HorizontalLayout {
+                padding: 6px;
+                spacing: 5px;
+                alignment: start;
+                for e[i] in Inspector.picked: Tag { text: e; size: 16px; max: 66px; removed => { Inspector.unpick(i); } }
+            }
+        }
+        if Inspector.emoji-note != "": Text { text: Inspector.emoji-note; color: Theme.warn; font-size: Theme.f-sm; wrap: word-wrap; }
+        find := TextField {
+            icon: Icons.search;
+            has-icon: true;
+            placeholder: T.t("搜表情，例如：开心、猫");
+            edited(text) => { Inspector.search(text); list.content-y = 0; }
+            init => { self.focus(); }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            for sign[i] in ["🕘", "😀", "👋", "🐱", "🍔", "🚗", "⚽", "💡", "❤️", "🏁"]: Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: Theme.r-sm;
+                background: ga.has-hover ? Theme.hover : transparent;
+                Text { text: sign; font-size: 14px; color: Theme.ink; opacity: ga.has-hover ? 1 : 0.7; }
+                ga := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        find.text = "";
+                        Inspector.search("");
+                        list.content-y = -min(Inspector.jump(i) * 37px, max(0px, list.content-height - list.visible-height));
+                    }
+                }
+            }
+        }
+        list := ListView {
+            vertical-stretch: 1;
+            for row in Inspector.rows: Rectangle {
+                height: 37px;
+                if row.title != "": Hint { x: 2px; y: 12px; text: row.title; }
+                if row.title == "": HorizontalLayout {
+                    alignment: start;
+                    for e in row.cells: EmojiCell { emoji: e; }
+                }
+            }
+        }
+        Rectangle {
+            height: 44px;
+            visible: !root.compact;
+            Toggle { text: T.t("选一个就跳到下一张"); checked: Inspector.advance; toggled(v) => { Inspector.advance = v; } }
+        }
+    }
+}
+
+component Tip {
+    in property <string> keys;
+    in property <string> text;
+    HorizontalLayout {
+        spacing: 10px;
+        Rectangle {
+            width: 92px;
+            height: 24px;
+            border-radius: Theme.r-sm;
+            background: Theme.soft;
+            Text { text: root.keys; color: Theme.ink-2; font-size: 11px; }
+        }
+        Hint { text: root.text; horizontal-stretch: 1; wrap: word-wrap; }
+    }
+}
+
+component Idle {
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        alignment: start;
+        Label { text: Inspector.summary; font-weight: 600; font-size: Theme.f-lg; wrap: word-wrap; }
+        Hint { text: T.t("点一张贴纸，这里会显示它的画面、表情和体积。"); wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Tip { keys: T.t("双击"); text: T.t("打开剪辑与裁切"); }
+        Tip { keys: T.t("拖动"); text: T.t("调整顺序"); }
+        Tip { keys: T.t("右键"); text: T.t("更多操作"); }
+        Tip { keys: "Ctrl / Shift"; text: T.t("加点、连选多张"); }
+        Tip { keys: "Ctrl+Z"; text: T.t("什么操作都能撤销"); }
+    }
+}
+
+export component InspectorPanel {
+    width: 292px;
+    Rectangle {
+        background: Theme.elevated;
+        Rectangle { x: 0; width: 1px; background: Theme.line; }
+        if Inspector.count == 0: Idle { width: 100%; height: 100%; }
+        if Inspector.count > 0 && Inspector.page == 0: Details { width: 100%; height: 100%; }
+        // 剪辑页有自己的一份，两份同时在会抢键盘焦点
+        if Inspector.count > 0 && Inspector.page == 1 && Main.page == 0: EmojiPage { width: 100%; height: 100%; }
+    }
+}
