@@ -357,3 +357,22 @@ fn player_stops_at_the_end_and_restarts() {
     w.player.set_playing(true);
     assert!(w.next().0 < 0.1, "再按播放从头开始");
 }
+
+/// 样本按 iPhone 照片的结构做成：4 个 HEVC 小块拼成 500×400，四角依次是红、绿、蓝、白，再顺时针转 90°
+#[test]
+fn heic_tiles_are_joined_and_rotated() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/grid.heic");
+    let info = probe(&path).unwrap();
+    assert_eq!((info.width, info.height, info.is_video), (400, 500, false));
+    let t = StickerTask { input_path: path.to_string_lossy().into_owned(), info, ..Default::default() };
+    let picture = stills::thumbnail(&t, 100, &cancel_flag()).unwrap();
+    assert_eq!((picture.width, picture.height), (80, 100));
+    let at = |x: usize, y: usize| {
+        let i = (y * picture.width as usize + x) * 4;
+        picture.rgba[i..i + 3].iter().map(|v| *v > 128).collect::<Vec<_>>()
+    };
+    let (red, green, blue, white) = ([true, false, false], [false, true, false], [false, false, true], [true; 3]);
+    assert_eq!([at(10, 10), at(70, 10), at(10, 90), at(70, 90)], [blue, red, white, green]);
+    let (out, _) = convert(&t, OutputMode::Sticker, EncodePreset::Quality, "heic.webp");
+    assert_eq!(probe(&out).unwrap().size(), Size::new(410, 512));
+}
