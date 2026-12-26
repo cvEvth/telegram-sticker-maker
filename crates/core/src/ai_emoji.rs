@@ -10,11 +10,14 @@ pub const MAX_EMOJI_CHARS: usize = 12;
 pub const TIMEOUT_MS: u64 = 25000;
 pub const MAX_RETRIES: u32 = 2;
 pub const BATCH_GAP_MS: u64 = 200;
+/// 回复只有几个字，但会思考的模型把思考也算在内；给少了没答完就被截断，返回空内容
+pub const MAX_REPLY_TOKENS: u32 = 2000;
 
 /// 默认提示词：只要表情 / 反应类 Emoji
 pub fn default_prompt() -> &'static str {
-    "这是一张贴纸（如果是横向排列的多帧，表示同一段动画的不同时刻）。\
-     请判断画面中角色的情绪或反应，只回复 1~3 个最符合的表情 / 反应类 Emoji，例如 😂 😭 😡 🥺 😴 🤔 👍。\
+    "这是一张贴纸（如果是横向排列的多帧，表示同一段动画的先后时刻，以最后一帧的情绪为准）。\
+     请结合画面里的文字，判断角色想表达的情绪或反应，只回复 1~3 个表情 / 反应类 Emoji，\
+     最贴切的放在第一个，例如 😂 😭 😡 🥺 😴 🤔 👍。\
      不要使用 ✨ 🌟 💫 🎀 💖 这类装饰性符号，除非画面里真的是星星或魔法光效。\
      不要输出任何文字、标点或解释。"
 }
@@ -91,7 +94,7 @@ pub fn build_request(model: &str, prompt: &str, jpeg: &[u8]) -> Vec<u8> {
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": data_url}},
         ]}],
-        "max_tokens": 50,
+        "max_tokens": MAX_REPLY_TOKENS,
         "temperature": 0.2,
     })
     .to_string()
@@ -198,6 +201,8 @@ mod tests {
 
         let req: Value = serde_json::from_slice(&build_request("m", "p", b"JPG")).unwrap();
         assert_eq!(req["model"], "m");
+        // 会思考的模型光思考就要几百个，给少了会返回空内容
+        assert!(req["max_tokens"].as_u64().unwrap() >= 1000);
         assert_eq!(req["messages"][0]["content"][0]["text"], "p");
         assert_eq!(req["messages"][0]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,SlBH");
         assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foob")], ["", "Zg==", "Zm8=", "Zm9vYg=="]);
