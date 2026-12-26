@@ -38,21 +38,22 @@
 ### 🎯 Conversion
 
 - **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
-- **Within the size limit, at the highest quality**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate
+- **Within the size limit, at the highest quality**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
 - **Custom emoji**: 100×100 mode for making Custom Emoji sets in bulk
+- **Fast, with no repeated work**: converts in parallel across CPU cores; finished results are kept, and later runs convert only the stickers that changed
 
 ### 🎬 Editing
 
-- **Trim and crop**: mark points on the timeline to cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; the selected clip previews on loop
-- **Emoji and keywords**: double-click to set an emoji; right-click to set emoji and keywords in bulk; an OpenAI-compatible vision model can match emoji to each sticker automatically
+- **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
+- **Emoji and keywords**: a built-in searchable emoji panel (Chinese / English / Russian) with multi-select for bulk changes; an OpenAI-compatible vision model can pick emoji from what is on screen
 
 ### 💡 Everyday use
 
-- **Interface languages**: English, Simplified Chinese and Russian; follows the system language by default; switch with the 🌏 button in the top-right corner
-- **Light and dark themes**: follows the system by default; switch with the theme button (🌓 / ☀️ / 🌙) in the top-right corner; applies immediately
-- **Autosave**: the list and all edits are saved automatically and restored on restart; source files can be exported with a settings manifest to continue on another computer
+- **Undo anything**: adding, removing, reordering, cropping and emoji can all be undone with `Ctrl+Z`
+- **Autosave**: the list and all edits are saved automatically and restored on restart; originals and edits can be exported to continue on another computer
+- **Language and theme**: English, Simplified Chinese and Russian; light and dark; both follow the system by default and can be changed in Settings
 
 ## 📦 Download
 
@@ -68,14 +69,26 @@ Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All p
 
 ## 🚀 Quick start
 
-1. **Drag** videos, GIFs or images **into the window**, or click "Add files" / "Add folder"
-2. Click ✂️ on a row to open the editor and trim clips or crop the frame
-3. **Double-click "Target file name"** to set an emoji; the right-click menu sets emoji and keywords in bulk or matches emoji with AI
-4. Click "🚀 Start conversion". The output folder receives `TG_Stickers_<date>_<time>.zip`, containing the stickers and a `stickers.json` with their emoji and keywords
+1. **Drag** videos, GIFs, images or folders **into the window**, or click "Add"
+2. Click a sticker, then pick an emoji and enter keywords on the right; **double-click** it to open the trim view and trim clips or crop the frame
+3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip`, containing the stickers and a `stickers.json` with their emoji and keywords
+
+The right-click menu has more actions, such as letting AI pick emoji, converting only the selected stickers and exporting clips in original quality.
 
 ### ✂️ Trim and crop
 
-One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. Click a clip card or its block on the timeline to loop playback within the clip; `[` / `]` set the start / end point, `Space` plays / pauses.
+One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. On the timeline, drag either end of a clip to change its start or end, drag the middle to move the whole clip, and scroll the mouse wheel to zoom the timeline.
+
+Common shortcuts:
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `[` `]` | Set the start / end at the playhead |
+| `←` `→` | Step back / forward; add `Shift` for a larger step, `Ctrl` to go frame by frame |
+| `N` | Add a new clip from the playhead |
+| `C` / `M` | Crop on or off / mirror |
+| `Esc` | Return to the list; changes are already saved |
 
 ![Trim and crop window](docs/screenshots/editor.png)
 
@@ -114,11 +127,11 @@ The macOS version is not notarized by Apple and is blocked on first launch. In S
 <details>
 <summary><b>How do I use AI emoji matching?</b></summary>
 
-Click "⚙️ AI settings" in the toolbar and enter the API key, base URL and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays.
+Open "Settings" → "AI emoji" and enter the API address, API Key and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays. The API Key is stored in the system's credential manager.
 
 - An empty model name uses `gemini-3.5-flash-lite`
-- An empty base URL uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
-- If the base URL points to the local machine (localhost / 127.0.0.1), the key may be empty
+- An empty API address uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
+- If the API address points to the local machine (localhost / 127.0.0.1), the key may be empty
 
 Recognition uses the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.
 </details>
@@ -126,15 +139,23 @@ Recognition uses the final sticker area (with crop, rounded corners and mirrorin
 <details>
 <summary><b>Conversion fails or says the file is too large</b></summary>
 
-Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If "Encoding preset" is "⚡ Fast export", switch to the default "✨ High quality" (two-pass encoding with light denoising, better quality at the same size). The cause of a failure is shown in the status bar and the log.
+Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If "Fast" is selected at the bottom of the window, switch to the default "High quality" (two-pass encoding with light denoising, better quality at the same size). Failed stickers are marked red; click one to see why and retry it. The full record is under "Settings" → "About" → "View log".
 </details>
 
 <details>
 <summary><b>Where are settings and caches stored?</b></summary>
 
-In `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS: settings, the autosaved list and preview caches. Change the location with "Data folder" on the right; "Clear preview cache" frees space. Uninstalling keeps this data.
+In `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS: settings, the autosaved list and converted results. Change the location or clear the cache under "Settings" → "Storage". Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
 </details>
 
 ## 🛠️ Development
 
-C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg. Building, testing, packaging and releasing: [docs/development.md](docs/development.md) (Chinese). Version history: [CHANGELOG.md](CHANGELOG.md).
+Rust · Slint · FFmpeg 8.1 · libwebp. Building, testing, packaging and releasing: [docs/development.md](docs/development.md) (Chinese). Version history: [CHANGELOG.md](CHANGELOG.md).
+
+## 🙏 Acknowledgements
+
+This app uses open-source components including [Slint](https://slint.dev/) (GPL v3), [FFmpeg](https://ffmpeg.org/) (LGPL), [Skia](https://skia.org/), [libwebp](https://chromium.googlesource.com/webm/libwebp), [Lucide](https://lucide.dev/) icons and [Unicode CLDR](https://cldr.unicode.org/) data. Their licences are in `THIRD_PARTY_NOTICES.txt` inside the package.
+
+## 📄 License
+
+This project is released under [GPL-3.0](LICENSE). If you distribute a modified version or software based on this project, you must also publish its source code under GPL-3.0.

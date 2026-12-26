@@ -38,21 +38,22 @@
 ### 🎯 转换
 
 - **符合 Telegram 规格**：视频和动图转为 WebM（VP9）视频贴纸，图片转为 WebP 静态贴纸；尺寸、帧率和体积自动处理
-- **体积不超限，画质尽量高**：按时长和运动量规划码率与帧率，两遍编码；超过 256 KB 时降低码率或帧率重试，体积偏小时提高码率
+- **体积不超限，画质尽量高**：按时长和运动量规划码率与帧率，两遍编码；超过 256 KB 时降低码率或帧率重试，体积偏小时提高码率；图片优先无损
 - **支持超过 3 秒的视频**：保留全部帧，仅将文件头中的时长改写为 2.99 秒，以通过 @Stickers 机器人的时长检查。该做法依赖机器人只读取文件头时长，Telegram 调整规则后可能失效
 - **输入格式**：MP4、MKV、WebM、MOV、AVI、FLV、GIF、APNG、动态 WebP、PNG、JPG、WebP、BMP、TIFF、HEIC；保留视频、GIF 和 PNG 的透明通道
 - **自定义表情**：100×100 模式，批量制作自定义表情（Custom Emoji）
+- **快，而且不重复做**：充分利用多核并行转换；转好的结果会留着，之后只转换改动过的贴纸
 
 ### 🎬 剪辑
 
-- **截取与裁切**：在时间轴上打点，从一段视频截取多个片段；裁切框支持锁定比例、圆角、圆形和镜像；选中片段时循环预览
-- **Emoji 与关键词**：双击设置 Emoji，右键批量设置 Emoji 和关键词；可接入兼容 OpenAI 的视觉模型，根据画面自动匹配 Emoji
+- **截取与裁切**：在带缩略图的时间轴上拖出起点和终点，一段视频可截取多个片段；裁切框支持锁定比例、圆角、圆形和镜像；片段循环预览
+- **Emoji 与关键词**：自带可搜索的 Emoji 面板（中 / 英 / 俄），可多选批量设置；可接入兼容 OpenAI 的视觉模型，根据画面自动选 Emoji
 
 ### 💡 体验
 
-- **界面语言**：简体中文、English、Русский，默认跟随系统，通过右上角 🌏 按钮切换
-- **浅色 / 深色主题**：默认跟随系统，通过右上角主题按钮（🌓 / ☀️ / 🌙）切换，即时生效
-- **自动保存**：列表和全部编辑自动保存，重启后恢复；可导出原片和参数清单，在其他电脑上继续编辑
+- **都能撤销**：添加、移除、排序、裁切、Emoji，全部可以 `Ctrl+Z`
+- **自动保存**：列表和全部编辑自动保存，重启后恢复；可导出原片和编辑记录，在其他电脑上继续
+- **界面语言和主题**：简体中文、English、Русский，浅色 / 深色，默认都跟随系统，在设置中切换
 
 ## 📦 下载安装
 
@@ -68,14 +69,26 @@
 
 ## 🚀 快速上手
 
-1. 将视频、动图或图片**拖入窗口**，或点「添加文件」「添加文件夹」
-2. 点每行的 ✂️ 打开编辑窗口，截取片段或裁切画面
-3. **双击「目标文件名」**设置 Emoji；右键菜单可批量设置 Emoji 和关键词，或用 AI 匹配 Emoji
-4. 点「🚀 开始转换」，输出目录中生成 `TG_Stickers_日期_时间.zip`，内含贴纸和记录 Emoji、关键词的 `stickers.json`
+1. 将视频、动图、图片或文件夹**拖入窗口**，或点「添加」
+2. 点一张贴纸，在右侧选 Emoji、写关键词；**双击**打开剪辑页，截取片段或裁切画面
+3. 点右下角「转换 N 张」，输出文件夹中生成 `TG_Stickers_日期_时间.zip`，内含贴纸和记录 Emoji、关键词的 `stickers.json`
+
+更多操作在右键菜单里，例如让 AI 选 Emoji、只转换选中的几张、导出原画质片段。
 
 ### ✂️ 截取与裁切
 
-一段视频可截取多个片段，每个片段有独立的起止时间、裁切框、圆角、镜像和 Emoji。点片段卡片或时间轴上的色块，在片段内循环播放；`[` / `]` 设置起点 / 终点，`空格` 播放 / 暂停。
+一段视频可截取多个片段，每个片段有独立的起止时间、裁切框、圆角、镜像和 Emoji。拖动时间轴上的片段两端调整起止，拖动中间整段移动，滚轮放大时间轴。
+
+常用快捷键：
+
+| 按键 | 作用 |
+|---|---|
+| `空格` | 播放 / 暂停 |
+| `[` `]` | 把播放位置设为起点 / 终点 |
+| `←` `→` | 前后跳一小步；加 `Shift` 跳一大步，加 `Ctrl` 逐帧 |
+| `N` | 从播放位置开始新加一个片段 |
+| `C` / `M` | 裁切开关 / 镜像 |
+| `Esc` | 返回列表，改动已自动保存 |
 
 ![截取与裁切窗口](docs/screenshots/editor.png)
 
@@ -112,13 +125,13 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 </details>
 
 <details>
-<summary><b>AI 匹配 Emoji 怎么用</b></summary>
+<summary><b>AI 选 Emoji 怎么用</b></summary>
 
-点工具栏的「⚙️ AI 设置」，填写 API Key、Base URL 和模型名称。支持兼容 OpenAI Chat Completions 格式的视觉模型，如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转。
+打开「设置 → AI 选表情」，填写接口地址、API Key 和模型名称。支持兼容 OpenAI Chat Completions 格式的视觉模型，如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转。API Key 保存在系统的凭据管理器中。
 
 - 模型名称留空时使用 `gemini-3.5-flash-lite`
-- Base URL 留空时使用 OpenAI 官方地址；使用 Gemini 时填 `https://generativelanguage.googleapis.com/v1beta/openai/`
-- Base URL 指向本机（localhost / 127.0.0.1）时，Key 可留空
+- 接口地址留空时使用 OpenAI 官方地址；使用 Gemini 时填 `https://generativelanguage.googleapis.com/v1beta/openai/`
+- 接口地址指向本机（localhost / 127.0.0.1）时，Key 可留空
 
 识别范围为最终贴纸区域（已应用裁切、圆角和镜像）；视频取若干帧拼成一张图。
 </details>
@@ -126,22 +139,22 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 <details>
 <summary><b>转换失败或提示体积超限</b></summary>
 
-画面复杂、运动剧烈的长片段，即使降到最低帧率也可能超过 256 KB。可缩短片段或裁掉多余画面；若「编码预设」为「⚡ 快速导出」，改用默认的「✨ 高画质」（两遍编码加轻度降噪，同体积下画质更好）。失败原因见状态栏和运行日志。
+画面复杂、运动剧烈的长片段，即使降到最低帧率也可能超过 256 KB。可缩短片段或裁掉多余画面；如果窗口下方选的是「快速」，改用默认的「高画质」（两遍编码加轻度降噪，同体积下画质更好）。失败的贴纸会标红，点它可以看到原因并单独重试；完整记录见「设置 → 关于 → 查看运行日志」。
 </details>
 
 <details>
 <summary><b>设置和缓存保存在哪里</b></summary>
 
-Windows 为 `%LOCALAPPDATA%\TelegramStickerMaker`，macOS 为 `~/Library/Preferences/TelegramStickerMaker`，包括设置、自动保存的列表和预览缓存。可在右侧「数据目录」中更改位置，用「清除预览缓存」释放空间。卸载时保留这些数据。
+Windows 为 `%LOCALAPPDATA%\TelegramStickerMaker`，macOS 为 `~/Library/Preferences/TelegramStickerMaker`，包括设置、自动保存的列表和转换结果。可在「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。
 </details>
 
 ## 🛠️ 开发
 
-C++20 · Qt 6.8 · FFmpeg 8.1 · libwebp · libzip · CMake + vcpkg。构建、测试、打包和发版见 [docs/development.md](docs/development.md)，版本改动见 [CHANGELOG.md](CHANGELOG.md)。
+Rust · Slint · FFmpeg 8.1 · libwebp。构建、测试、打包和发版见 [docs/development.md](docs/development.md)，版本改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 🙏 致谢
 
-本程序使用 [Qt](https://www.qt.io/)（LGPL v3）、[FFmpeg](https://ffmpeg.org/)（LGPL）、[libwebp](https://chromium.googlesource.com/webm/libwebp)、[libzip](https://libzip.org/) 等开源组件，许可证见安装包内的 `THIRD_PARTY_NOTICES.txt`。
+本程序使用 [Slint](https://slint.dev/)（GPL v3）、[FFmpeg](https://ffmpeg.org/)（LGPL）、[Skia](https://skia.org/)、[libwebp](https://chromium.googlesource.com/webm/libwebp)、[Lucide](https://lucide.dev/) 图标和 [Unicode CLDR](https://cldr.unicode.org/) 数据等开源组件，许可证见安装包内的 `THIRD_PARTY_NOTICES.txt`。
 
 ## 📄 许可证
 

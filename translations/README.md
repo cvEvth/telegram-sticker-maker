@@ -1,15 +1,15 @@
 # 界面翻译
 
-界面文字以简体中文写在代码中（`tr("…")` / `QCoreApplication::translate("…", "…")`），本目录为英语和俄语的 Qt Linguist 翻译文件。构建时 lrelease 将其编译为 `.qm`，嵌入程序资源 `:/i18n`。
+源文是代码里的简体中文，译文是同目录的 `en.json`（英语）和 `ru.json`（俄语），编译时嵌入程序。
 
-## 修改界面文字后
+- 键是源文，值是译文；`{name}` 这类占位符必须原样保留
+- 句子随数量 `{n}` 变化时，值写成对象：英语 `{"one": "…", "many": "…"}`，俄语 `{"one": "…", "few": "…", "many": "…"}`
+- 没有译文时显示中文原文
 
-1. 从源码更新 `.ts`（新增文字标为未完成，已删除的文字被移除）：
+改动界面文字后运行：
 
-   ```bat
-   cmake --build --preset dev --target update_translations
-   ```
+```bat
+cargo test -p tsm-core --test translations
+```
 
-2. 用 Qt Linguist（`linguist.exe`）或直接编辑 `.ts`，补全 `type="unfinished"` 的条目。
-3. 含 `%n` 的为复数条目：英语填 2 个 `<numerusform>`（单数、复数），俄语填 3 个（1 / 2–4 / 5 及以上）。
-4. 重新构建。缺少译文的文字显示中文原文。
+会列出漏译、多余和占位符不一致的条目。设 `TSM_DUMP_STRINGS=文件` 时，同一个测试还会把全部源文导出成 JSON。
