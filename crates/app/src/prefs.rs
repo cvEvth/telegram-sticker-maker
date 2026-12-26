@@ -13,6 +13,8 @@ use crate::*;
 
 const LANGUAGES: [(&str, &str); 4] = [("", ""), ("zh_CN", "简体中文"), ("en", "English"), ("ru", "Русский")];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
+/// 数据目录里存放粘贴图片的文件夹
+pub const PASTED_DIR: &str = "pasted";
 
 fn number(v: f64) -> SharedString {
     format!("{v}").into()
@@ -80,8 +82,10 @@ impl App {
     }
 
     /// 旧版的预览副本、导入时解压的素材、转换结果
-    fn cache_dirs(&self) -> [std::path::PathBuf; 3] {
-        [paths::preview_cache_dir(&self.data_dir), paths::import_cache_dir(&self.data_dir), self.results.dir().to_path_buf()]
+    /// 旧版的预览副本、导入的素材、粘贴的图片、转换结果
+    fn cache_dirs(&self) -> [std::path::PathBuf; 4] {
+        let data = &self.data_dir;
+        [paths::preview_cache_dir(data), paths::import_cache_dir(data), data.join(PASTED_DIR), self.results.dir().to_path_buf()]
     }
 
     fn measure_cache(&mut self) {
@@ -100,24 +104,30 @@ impl App {
             self.toast(tr!("正在忙，等做完再清"));
             return;
         }
-        // 列表里正在用的导入素材不能删
+        // 列表里正在用的导入素材和粘贴图片不能删
         let used: Vec<std::path::PathBuf> = self.doc.tasks().iter().map(|t| t.input_path.as_str().into()).collect();
         self.results.clear();
-        let [preview, import, _] = self.cache_dirs();
+        let [preview, import, pasted, _] = self.cache_dirs();
         spawn("清除缓存", move || {
             let _ = std::fs::remove_dir_all(&preview);
-            for item in std::fs::read_dir(&import).into_iter().flatten().flatten() {
-                let dir = item.path();
-                if !used.iter().any(|u| u.starts_with(&dir)) {
-                    let _ = std::fs::remove_dir_all(&dir);
-                }
-            }
+            remove_unused(&import, &used);
+            remove_unused(&pasted, &used);
             post(|a| {
                 a.measure_cache();
                 a.touch();
                 a.toast(tr!("缓存已清除"));
             });
         });
+    }
+}
+
+/// 删掉文件夹里没有被用到的文件和子文件夹
+fn remove_unused(dir: &std::path::Path, used: &[std::path::PathBuf]) {
+    for item in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = item.path();
+        if !used.iter().any(|u| u.starts_with(&path)) {
+            let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
     }
 }
 
@@ -179,4 +189,26 @@ pub fn connect(ui: &AppWindow) {
     let m = ui.global::<Main>();
     m.on_set_mode(|i| with(move |a| a.set(|s| s.output_mode = if i == 0 { OutputMode::Sticker } else { OutputMode::Emoji })));
     m.on_set_quality(|i| with(move |a| a.set(|s| s.encode_preset = if i == 0 { EncodePreset::Quality } else { EncodePreset::Fast })));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearing_keeps_what_the_list_still_uses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = |name: &str| tmp.path().join(name);
+        for dir in ["包一", "包二"] {
+            std::fs::create_dir(at(dir)).unwrap();
+            std::fs::write(at(dir).join("a.mp4"), b"x").unwrap();
+        }
+        for file in ["图一.png", "图二.png"] {
+            std::fs::write(at(file), b"x").unwrap();
+        }
+        remove_unused(tmp.path(), &[at("包一").join("a.mp4"), at("图二.png")]);
+        let left = [at("包一").join("a.mp4").exists(), at("包二").exists(), at("图一.png").exists(), at("图二.png").exists()];
+        assert_eq!(left, [true, false, false, true]);
+        remove_unused(&at("没有这个文件夹"), &[]);
+    }
 }

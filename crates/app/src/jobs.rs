@@ -157,7 +157,7 @@ impl App {
     }
 
     pub fn paste_picture(&mut self, picture: stills::Picture) {
-        let dir = self.data_dir.join("pasted");
+        let dir = self.data_dir.join(crate::prefs::PASTED_DIR);
         spawn("粘贴图片", move || {
             let file = dir.join(format!("{}.png", tr!("粘贴的图片 {time}", time = tsm_services::now_stamp())));
             let saved = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|()| picture.save_png(&file));
