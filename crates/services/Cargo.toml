@@ -1,0 +1,9 @@
+[package]
+name = "tsm-services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "文件与网络服务：设置、会话、清单、压缩包、导入、AI、更新检查"
+
+[dependencies]
+tsm-core = { workspace = true }

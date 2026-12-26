@@ -8,3 +8,6 @@ CMakeUserPresets.json
 /dist/
 
 .DS_Store
+
+# Rust
+/target/
