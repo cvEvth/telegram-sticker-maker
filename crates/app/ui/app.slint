@@ -1,0 +1,48 @@
+import { Palette } from "std-widgets.slint";
+import { Theme, T, Icons } from "theme.slint";
+import { Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView } from "api.slint";
+import { ShapeView } from "shape.slint";
+import { MainView } from "main_view.slint";
+import { EditorView, Editor, Clip, Tile, Tick } from "editor.slint";
+import { Layers } from "layers.slint";
+import { SettingsLayer } from "settings.slint";
+import { Tips, TipLayer } from "widgets.slint";
+export { Theme, T, Icons, Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView, ShapeView, Editor, Clip, Tile, Tick }
+
+export component AppWindow inherits Window {
+    title: "Telegram Sticker Maker";
+    icon: @image-url("../assets/app.png");
+    preferred-width: 1240px;
+    preferred-height: 800px;
+    min-width: 900px;
+    min-height: 580px;
+    background: Theme.bg;
+    default-font-size: Theme.f-md;
+    default-font-family: Theme.font;
+
+    private property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    // 换页或开关弹层时，提示所在的按钮可能已经不在了
+    private property <int> place: Main.page * 100 + (Main.layer == Layer.none ? 0 : 10) + (Menu.open ? 1 : 0);
+    changed place => { Tips.text = ""; }
+
+    private property <int> tick: Main.focus-tick;
+    changed tick => { keys.focus(); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(e) => {
+            return Main.key(e.text, e.modifiers.control || e.modifiers.meta, e.modifiers.shift) ? accept : reject;
+        }
+        // 主界面留着不销毁，回来时列表还停在原处
+        MainView { width: 100%; height: 100%; visible: Main.page == 0; }
+        if Main.page == 1: EditorView { width: 100%; height: 100%; }
+        if Main.layer == Layer.settings: SettingsLayer { width: 100%; height: 100%; }
+        Layers { width: 100%; height: 100%; }
+        TipLayer { width: 100%; height: 100%; }
+    }
+}

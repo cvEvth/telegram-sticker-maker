@@ -1,0 +1,687 @@
+// 剪辑与裁切。改动直接作用在贴纸上，随时可以撤销，没有“确定 / 取消”。
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot, Choices, TileLines } from "widgets.slint";
+import { Main, Inspector, MosaicView } from "api.slint";
+import { EmojiPage, EmojiField, KeywordField } from "inspector.slint";
+
+export struct Clip {
+    label: string,       // 片段序号
+    length: string,
+    emoji: string,
+    thumb: image,
+    has-thumb: bool,
+    selected: bool,
+    // 在时间轴当前视图里的位置，0~1
+    from: float,
+    to: float,
+    long: bool,          // 超过 3 秒
+}
+
+export struct Tile { at: float, picture: image, ready: bool }
+export struct Tick { at: float, text: string }
+
+export global Editor {
+    in property <string> title;
+    in property <string> info;
+    in property <bool> is-video;
+    in property <image> picture;
+    in property <bool> has-picture;
+    in property <string> problem;
+    in property <float> frame-w: 1;
+    in property <float> frame-h: 1;
+
+    // 裁切框，原片像素
+    in property <float> crop-x;
+    in property <float> crop-y;
+    in property <float> crop-w;
+    in property <float> crop-h;
+    in property <bool> cropped;
+    in property <float> radius;
+    in property <bool> mirror;
+    in property <[string]> aspects;
+    in property <int> aspect;            // -1 不裁切
+    in property <string> crop-text;
+    in property <string> radius-text;
+    // 成品实际用到的范围：切拼图时可能比裁切框小一圈
+    in property <float> shown-x;
+    in property <float> shown-y;
+    in property <float> shown-w;
+    in property <float> shown-h;
+    in property <int> tile-cols;         // 0 表示不切拼图
+    in property <int> tile-rows;
+    in property <string> tile-text;
+    in property <bool> tile-locked;
+    in property <int> clip-count;
+
+    in property <[Clip]> clips;
+    in property <[Tile]> tiles;
+    in property <float> tile-width;      // 占时间轴宽度的比例
+    in property <[Tick]> ticks;
+    in property <float> playhead;        // 视图里的位置，可能在 0~1 之外
+    in property <bool> zoomed;
+    in property <bool> overview;
+    in property <float> view-from;       // 视图占全长的位置
+    in property <float> view-to;
+    in property <float> whole-playhead;
+    in property <string> time-text;
+    in property <string> total-text;
+    in property <string> hover-text;
+    in property <string> start-text;
+    in property <string> end-text;
+    in property <bool> too-long;
+    in property <string> length-hint;
+    in property <bool> playing;
+    in property <bool> looping;
+    in property <bool> muted;
+    in property <string> speed-text;
+
+    callback done();
+    callback canvas-size(length, length);
+    // 0 整体移动；1~8 从左上角起顺时针的八个控制点
+    callback crop-press(int);
+    callback crop-move(float, float);
+    callback crop-release();
+    callback set-aspect(int);
+    callback set-radius(float);
+    callback end-radius();
+    callback toggle-crop();
+    callback toggle-mirror();
+    callback center-crop();
+    callback lock-tiles();
+    callback sync-shape();
+
+    callback strip-size(length, length);
+    // 时间轴：在哪个片段的什么部位按下（0 空白 1 起点 2 终点 3 片段本身），位置 0~1
+    callback strip-press(int, int, float);
+    callback strip-move(float);
+    callback strip-release();
+    callback strip-hover(float);
+    callback strip-leave();
+    callback strip-wheel(float, length, length, bool);
+    callback pan-to(float);
+
+    callback select(int);
+    callback add-clip();
+    callback remove-clip(int);
+    callback set-start(string);
+    callback set-end(string);
+    callback typed();
+    callback mark-start();
+    callback mark-end();
+    callback toggle-play();
+    callback toggle-loop();
+    callback toggle-mute();
+    callback speed(int);
+    callback step(int);                  // -2 -1 1 2：大步、小步
+    callback frame(int);
+    callback fit-clip();
+    callback show-all();
+}
+
+component Handle {
+    in property <int> index;
+    in property <MouseCursor> shape;
+    in property <length> px: 1px;        // 一个原片像素对应的长度
+    width: 26px;
+    height: 26px;
+    Rectangle {
+        width: ta.pressed || ta.has-hover ? 14px : 11px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: white;
+        border-width: 2px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000080;
+        animate width { duration: Theme.quick; }
+    }
+    ta := TouchArea {
+        property <length> from-x;
+        property <length> from-y;
+        mouse-cursor: root.shape;
+        // 控制点自己会跟着框移动，所以用窗口坐标算位移
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                self.from-x = self.absolute-position.x + self.mouse-x;
+                self.from-y = self.absolute-position.y + self.mouse-y;
+                Editor.crop-press(root.index);
+            }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Editor.crop-release(); }
+        }
+        moved => {
+            Editor.crop-move((self.absolute-position.x + self.mouse-x - self.from-x) / root.px, (self.absolute-position.y + self.mouse-y - self.from-y) / root.px);
+        }
+    }
+}
+
+component Canvas {
+    private property <length> pad: 22px;
+    // 一个原片像素对应多少逻辑像素
+    private property <float> k: min((self.width - 2 * pad) / 1px / max(1, Editor.frame-w), (self.height - 2 * pad) / 1px / max(1, Editor.frame-h));
+    private property <length> px: max(0.0001, k) * 1px;
+    private property <bool> busy: body-ta.pressed;
+    changed width => { Editor.canvas-size(self.width - 2 * pad, self.height - 2 * pad); }
+    changed height => { Editor.canvas-size(self.width - 2 * pad, self.height - 2 * pad); }
+    init => { Editor.canvas-size(self.width - 2 * pad, self.height - 2 * pad); }
+
+    Rectangle {
+        background: Theme.dark ? #0c0b0d : #dcd4c6;
+        clip: true;
+        stage := Rectangle {
+            width: Editor.frame-w * root.px;
+            height: Editor.frame-h * root.px;
+            if Editor.has-picture: Image {
+                width: 100%;
+                height: 100%;
+                source: Editor.picture;
+                image-fit: fill;
+                transform-scale-x: Editor.mirror ? -1 : 1;
+            }
+            if !Editor.has-picture: VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                if Editor.problem == "": HorizontalLayout { alignment: center; Spinner { size: 26px; } }
+                if Editor.problem != "": Text { text: Editor.problem; color: Theme.bad; horizontal-alignment: center; wrap: word-wrap; }
+            }
+
+            // 框外压暗；圆角和圆形直接照成品的样子露出来
+            property <length> cx: Editor.crop-x * root.px;
+            property <length> cy: Editor.crop-y * root.px;
+            property <length> cw: Editor.crop-w * root.px;
+            property <length> ch: Editor.crop-h * root.px;
+            property <length> sx: Editor.shown-x * root.px;
+            property <length> sy: Editor.shown-y * root.px;
+            property <length> sw: Editor.shown-w * root.px;
+            property <length> sh: Editor.shown-h * root.px;
+            property <length> r: min(sw, sh) / 2 * Editor.radius;
+            shade := Path {
+                width: 100%;
+                height: 100%;
+                visible: Editor.cropped || Editor.radius > 0 || Editor.tile-cols > 0;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                fill: #0a090cb0;
+                fill-rule: evenodd;
+                property <float> x0: stage.sx / 1px;
+                property <float> y0: stage.sy / 1px;
+                property <float> x1: (stage.sx + stage.sw) / 1px;
+                property <float> y1: (stage.sy + stage.sh) / 1px;
+                property <float> q: stage.r / 1px;
+                MoveTo { x: 0; y: 0; }
+                LineTo { x: shade.viewbox-width; y: 0; }
+                LineTo { x: shade.viewbox-width; y: shade.viewbox-height; }
+                LineTo { x: 0; y: shade.viewbox-height; }
+                Close { }
+                MoveTo { x: shade.x0 + shade.q; y: shade.y0; }
+                LineTo { x: shade.x1 - shade.q; y: shade.y0; }
+                ArcTo { radius-x: shade.q; radius-y: shade.q; x: shade.x1; y: shade.y0 + shade.q; sweep: true; }
+                LineTo { x: shade.x1; y: shade.y1 - shade.q; }
+                ArcTo { radius-x: shade.q; radius-y: shade.q; x: shade.x1 - shade.q; y: shade.y1; sweep: true; }
+                LineTo { x: shade.x0 + shade.q; y: shade.y1; }
+                ArcTo { radius-x: shade.q; radius-y: shade.q; x: shade.x0; y: shade.y1 - shade.q; sweep: true; }
+                LineTo { x: shade.x0; y: shade.y0 + shade.q; }
+                ArcTo { radius-x: shade.q; radius-y: shade.q; x: shade.x0 + shade.q; y: shade.y0; sweep: true; }
+                Close { }
+            }
+            if Editor.tile-cols > 0: Rectangle {
+                x: stage.sx;
+                y: stage.sy;
+                width: stage.sw;
+                height: stage.sh;
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.6);
+                TileLines { width: 100%; height: 100%; cols: Editor.tile-cols; rows: Editor.tile-rows; }
+            }
+            frame := Rectangle {
+                x: stage.cx;
+                y: stage.cy;
+                width: stage.cw;
+                height: stage.ch;
+                border-width: 1.5px;
+                border-color: Editor.cropped ? Theme.accent : #ffffff66;
+                // 拖动时的三分线
+                for i in [1, 2]: Rectangle { visible: root.busy; x: parent.width * i / 3; width: 1px; background: #ffffff55; }
+                for i in [1, 2]: Rectangle { visible: root.busy; y: parent.height * i / 3; height: 1px; background: #ffffff55; }
+                body-ta := TouchArea {
+                    property <length> from-x;
+                    property <length> from-y;
+                    mouse-cursor: Editor.cropped ? move : default;
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            self.from-x = self.absolute-position.x + self.mouse-x;
+                            self.from-y = self.absolute-position.y + self.mouse-y;
+                            Editor.crop-press(0);
+                        }
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Editor.crop-release(); }
+                    }
+                    moved => {
+                        Editor.crop-move((self.absolute-position.x + self.mouse-x - self.from-x) / root.px, (self.absolute-position.y + self.mouse-y - self.from-y) / root.px);
+                    }
+                }
+            }
+            Handle { px: root.px; index: 1; x: stage.cx - 13px; y: stage.cy - 13px; shape: MouseCursor.nwse-resize; }
+            Handle { px: root.px; index: 2; x: stage.cx + stage.cw / 2 - 13px; y: stage.cy - 13px; shape: MouseCursor.ns-resize; }
+            Handle { px: root.px; index: 3; x: stage.cx + stage.cw - 13px; y: stage.cy - 13px; shape: MouseCursor.nesw-resize; }
+            Handle { px: root.px; index: 4; x: stage.cx + stage.cw - 13px; y: stage.cy + stage.ch / 2 - 13px; shape: MouseCursor.ew-resize; }
+            Handle { px: root.px; index: 5; x: stage.cx + stage.cw - 13px; y: stage.cy + stage.ch - 13px; shape: MouseCursor.nwse-resize; }
+            Handle { px: root.px; index: 6; x: stage.cx + stage.cw / 2 - 13px; y: stage.cy + stage.ch - 13px; shape: MouseCursor.ns-resize; }
+            Handle { px: root.px; index: 7; x: stage.cx - 13px; y: stage.cy + stage.ch - 13px; shape: MouseCursor.nesw-resize; }
+            Handle { px: root.px; index: 8; x: stage.cx - 13px; y: stage.cy + stage.ch / 2 - 13px; shape: MouseCursor.ew-resize; }
+        }
+    }
+}
+
+component Edge {
+    // 片段两端的抓手
+    in property <bool> right;
+    in property <int> which;
+    in property <length> strip-x;        // 时间轴左边在窗口里的位置
+    in property <length> strip-w;
+    width: 14px;
+    Rectangle {
+        x: root.right ? 0 : parent.width - self.width;
+        width: 9px;
+        border-top-left-radius: root.right ? 0 : 5px;
+        border-bottom-left-radius: root.right ? 0 : 5px;
+        border-top-right-radius: root.right ? 5px : 0;
+        border-bottom-right-radius: root.right ? 5px : 0;
+        background: ta.has-hover || ta.pressed ? Theme.accent-hover : Theme.accent;
+        Rectangle { width: 2px; height: 16px; border-radius: 1px; background: Theme.on-accent; }
+    }
+    ta := TouchArea {
+        mouse-cursor: ew-resize;
+        function at() -> float { return (self.absolute-position.x + self.mouse-x - root.strip-x) / root.strip-w; }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { Editor.strip-press(root.which, root.right ? 2 : 1, self.at()); }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Editor.strip-release(); }
+        }
+        moved => { Editor.strip-move(self.at()); }
+    }
+}
+
+component Timeline {
+    height: 96px;
+    private property <length> bar: 60px;
+    changed width => { Editor.strip-size(self.width, bar); }
+    init => { Editor.strip-size(self.width, bar); }
+
+    // 刻度
+    Rectangle {
+        y: 0;
+        height: 20px;
+        clip: true;
+        for t in Editor.ticks: Rectangle {
+            x: t.at * root.width;
+            width: 1px;
+            height: 100%;
+            Rectangle { y: 13px; height: 7px; width: 1px; background: Theme.line-strong; }
+            Text { x: 4px; y: 1px; text: t.text; color: Theme.muted; font-size: 11px; }
+        }
+    }
+    strip := Rectangle {
+        y: 24px;
+        height: root.bar;
+        background: Theme.soft;
+        clip: true;
+        for t in Editor.tiles: Rectangle {
+            x: t.at * root.width;
+            width: Editor.tile-width * root.width + 0.5px;
+            height: 100%;
+            if t.ready: Image { width: 100%; height: 100%; source: t.picture; image-fit: cover; }
+        }
+        ground := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { Editor.strip-press(-1, 0, self.mouse-x / root.width); }
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Editor.strip-release(); }
+            }
+            moved => { Editor.strip-move(self.mouse-x / root.width); }
+            scroll-event(e) => {
+                Editor.strip-wheel(self.mouse-x / root.width, e.delta-x, e.delta-y, e.modifiers.shift);
+                return accept;
+            }
+            property <length> hx: self.mouse-x;
+            changed hx => { if (self.has-hover) { Editor.strip-hover(self.mouse-x / root.width); } }
+            changed has-hover => { if (!self.has-hover) { Editor.strip-leave(); } }
+        }
+    }
+    // 片段：选中的有粗框和抓手，其他的只是浅浅标出来
+    clips := Rectangle {
+        y: 24px;
+        height: root.bar;
+        clip: true;
+        // 选中片段以外的部分压暗
+        for c[i] in Editor.clips: Rectangle {
+            visible: c.selected;
+            Rectangle { x: 0; width: max(0px, c.from * root.width); background: #0a090c70; }
+            Rectangle { x: c.to * root.width; width: max(0px, parent.width - self.x); background: #0a090c70; }
+        }
+        for c[i] in Editor.clips: Rectangle {
+            x: clamp(c.from, -0.1, 1.1) * root.width;
+            width: max(2px, (clamp(c.to, -0.1, 1.1) - clamp(c.from, -0.1, 1.1)) * root.width);
+            height: 100%;
+            background: c.selected ? transparent : Theme.accent.with-alpha(0.28);
+            border-width: c.selected ? 0px : 1px;
+            border-color: Theme.accent.with-alpha(0.8);
+            border-radius: 4px;
+            if !c.selected: Text { x: 6px; y: 4px; text: c.label; color: white; font-size: 11px; font-weight: 700; }
+            if !c.selected: TouchArea { mouse-cursor: pointer; clicked => { Editor.select(i); } }
+        }
+    }
+    for c[i] in Editor.clips: Rectangle {
+        visible: c.selected;
+        property <length> x0: c.from * root.width;
+        property <length> x1: c.to * root.width;
+        Rectangle {
+            x: clamp(x0, 0px, root.width);
+            y: 23px;
+            width: max(0px, clamp(x1, 0px, root.width) - self.x);
+            height: root.bar + 2px;
+            Rectangle { y: 0; height: 3px; background: Theme.accent; }
+            Rectangle { y: parent.height - 3px; height: 3px; background: Theme.accent; }
+            mover := TouchArea {
+                y: 0;
+                height: 14px;
+                mouse-cursor: ew-resize;
+                function at() -> float { return (self.absolute-position.x + self.mouse-x - root.absolute-position.x) / root.width; }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { Editor.strip-press(i, 3, self.at()); }
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Editor.strip-release(); }
+                }
+                moved => { Editor.strip-move(self.at()); }
+            }
+            Rectangle {
+                width: tag.preferred-width + 16px;
+                height: 18px;
+                y: -1px;
+                visible: parent.width > self.width + 10px;
+                border-bottom-left-radius: 6px;
+                border-bottom-right-radius: 6px;
+                background: c.long ? Theme.warn : Theme.accent;
+                tag := Text { text: c.length; color: c.long && !Theme.dark ? white : Theme.on-accent; font-size: 11px; font-weight: 700; }
+            }
+        }
+        if x0 > -14px && x0 < root.width + 14px: Edge { x: x0 - 14px; y: 23px; height: root.bar + 2px; which: i; right: false; strip-x: root.absolute-position.x; strip-w: root.width; }
+        if x1 > -14px && x1 < root.width + 14px: Edge { x: x1; y: 23px; height: root.bar + 2px; which: i; right: true; strip-x: root.absolute-position.x; strip-w: root.width; }
+    }
+    // 播放头
+    if Editor.playhead > -0.01 && Editor.playhead < 1.01: Rectangle {
+        x: Editor.playhead * root.width - 1px;
+        y: 18px;
+        width: 2px;
+        height: root.bar + 12px;
+        background: white;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #000000a0;
+        Rectangle { x: -4px; y: -2px; width: 10px; height: 10px; border-radius: 5px; background: white; border-width: 2px; border-color: Theme.accent; }
+    }
+    if Editor.hover-text != "" && ground.has-hover: Rectangle {
+        x: clamp(ground.mouse-x - self.width / 2, 0px, root.width - self.width);
+        y: 0;
+        width: ht.preferred-width + 14px;
+        height: 19px;
+        border-radius: 5px;
+        background: Theme.dark ? #f3ece0 : #26222a;
+        ht := Text { text: Editor.hover-text; color: Theme.dark ? #1c1a20 : #f4efe6; font-size: 11px; }
+    }
+}
+
+component Overview {
+    height: 14px;
+    Rectangle {
+        border-radius: 5px;
+        background: Theme.soft;
+        clip: true;
+        Rectangle {
+            x: Editor.view-from * parent.width;
+            width: max(8px, (Editor.view-to - Editor.view-from) * parent.width);
+            border-radius: 5px;
+            background: Theme.accent.with-alpha(ta.has-hover ? 0.55 : 0.4);
+        }
+        Rectangle { x: Editor.whole-playhead * parent.width; width: 2px; background: Theme.ink; }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { Editor.pan-to(self.mouse-x / self.width); } }
+            moved => { Editor.pan-to(self.mouse-x / self.width); }
+        }
+    }
+}
+
+component Transport {
+    height: 36px;
+    HorizontalLayout {
+        spacing: 4px;
+        Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("后退 (←)，大步 (Shift+←)，逐帧 (Ctrl+←)"); clicked => { Editor.step(-1); } }
+        Button { icon: Editor.playing ? Icons.pause : Icons.play; has-icon: true; kind: ButtonKind.primary; min-width: 44px; tip: T.t("播放 / 暂停 (空格)"); clicked => { Editor.toggle-play(); } }
+        Button { icon: Icons.skip-forward; has-icon: true; kind: ButtonKind.ghost; tip: T.t("前进 (→)，大步 (Shift+→)，逐帧 (Ctrl+→)"); clicked => { Editor.step(1); } }
+        Rectangle {
+            width: 164px;
+            HorizontalLayout {
+                alignment: start;
+                padding-left: 8px;
+                Text { text: Editor.time-text; color: Theme.ink; font-size: Theme.f-lg; font-weight: 600; vertical-alignment: center; }
+                Text { text: " / " + Editor.total-text; color: Theme.muted; vertical-alignment: center; }
+            }
+        }
+        Button { icon: Icons.repeat; has-icon: true; kind: ButtonKind.ghost; checked: Editor.looping; tip: T.t("循环播放当前片段 (L)"); clicked => { Editor.toggle-loop(); } }
+        Button { text: Editor.speed-text; kind: ButtonKind.ghost; min-width: 54px; tip: T.t("播放速度 (, / .)"); clicked => { Editor.speed(0); } }
+        Button { icon: Editor.muted ? Icons.mute : Icons.volume; has-icon: true; kind: ButtonKind.ghost; tip: T.t("预览声音（成品无声）"); clicked => { Editor.toggle-mute(); } }
+        Hint { text: Editor.length-hint; color: Editor.too-long ? Theme.warn : Theme.muted; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+// 起点、终点输入框
+component TimeField inherits TextField {
+    in property <string> live;
+    // 用户输入会断开绑定，所以手动跟着更新
+    changed live => { self.text = self.live; }
+    init => { self.text = self.live; }
+    width: 100px;
+    horizontal-stretch: 0;
+}
+
+component Trim {
+    height: 36px;
+    HorizontalLayout {
+        spacing: 6px;
+        Button { text: T.t("设为起点"); tip: T.t("将播放位置设为起点 ( [ )"); clicked => { Editor.mark-start(); } }
+        TimeField {
+            live: Editor.start-text;
+            label: T.t("起点");
+            accepted(t) => { Editor.set-start(t); self.text = Editor.start-text; Editor.typed(); }
+            left => { if (self.text != Editor.start-text) { Editor.set-start(self.text); self.text = Editor.start-text; } }
+        }
+        VerticalLayout { alignment: center; Hint { text: "–"; } }
+        TimeField {
+            live: Editor.end-text;
+            label: T.t("终点");
+            accepted(t) => { Editor.set-end(t); self.text = Editor.end-text; Editor.typed(); }
+            left => { if (self.text != Editor.end-text) { Editor.set-end(self.text); self.text = Editor.end-text; } }
+        }
+        Button { text: T.t("设为终点"); tip: T.t("将播放位置设为终点 ( ] )"); clicked => { Editor.mark-end(); } }
+        Rectangle { horizontal-stretch: 1; min-width: 0px; }
+        Button { icon: Icons.zoom; has-icon: true; kind: ButtonKind.ghost; tip: T.t("缩放至当前片段 (F)；滚轮缩放，Shift+滚轮平移"); clicked => { Editor.fit-clip(); } }
+        Button { text: T.t("全长"); kind: ButtonKind.ghost; enabled: Editor.zoomed; tip: T.t("显示整段视频 (0)"); clicked => { Editor.show-all(); } }
+    }
+}
+
+component ClipCard {
+    in property <Clip> data;
+    in property <int> index;
+    width: 92px;
+    height: 84px;
+    accessible-role: list-item;
+    accessible-label: data.label + " " + data.length;
+    Rectangle {
+        border-radius: Theme.r-md;
+        border-width: data.selected ? 2px : 1px;
+        border-color: data.selected ? Theme.accent : ta.has-hover ? Theme.line-strong : Theme.line;
+        background: Theme.canvas;
+        clip: true;
+        if data.has-thumb: Image { x: 2px; y: 2px; width: parent.width - 4px; height: 56px; source: data.thumb; image-fit: contain; }
+        Text { x: 7px; y: 4px; text: data.label; color: Theme.ink; font-size: 11px; font-weight: 700; }
+        Rectangle {
+            y: parent.height - 24px;
+            height: 24px;
+            background: Theme.elevated;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                Text { text: data.length; color: data.long ? Theme.warn : Theme.muted; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: data.emoji; font-size: 13px; color: Theme.ink; vertical-alignment: center; overflow: elide; max-width: 40px; }
+            }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Editor.select(root.index); } }
+    Rectangle {
+        x: parent.width - 25px;
+        y: 4px;
+        width: 21px;
+        height: 21px;
+        border-radius: 11px;
+        visible: (ta.has-hover || xa.has-hover) && Editor.clip-count > 1;
+        background: xa.has-hover ? Theme.bad : #000000a8;
+        Icon { source: Icons.close; size: 12px; color: white; }
+        xa := TouchArea { mouse-cursor: pointer; clicked => { Editor.remove-clip(root.index); } }
+    }
+}
+
+component ClipStrip {
+    height: 84px;
+    flick := Flickable {
+        interactive: false;
+        content-height: self.height;
+        content-width: max(self.width, row.preferred-width);
+        row := HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            for c[i] in Editor.clips: ClipCard { data: c; index: i; }
+            Rectangle {
+                width: 92px;
+                border-radius: Theme.r-md;
+                border-width: 1px;
+                border-color: na.has-hover ? Theme.accent : Theme.line-strong;
+                background: na.has-hover ? Theme.accent-bg.with-alpha(0.4) : transparent;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    HorizontalLayout { alignment: center; Icon { source: Icons.plus; color: na.has-hover ? Theme.accent-text : Theme.muted; } }
+                    Text { text: T.t("添加片段"); color: na.has-hover ? Theme.accent-text : Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
+                }
+                na := TouchArea { mouse-cursor: pointer; clicked => { Editor.add-clip(); } }
+                TipSpot { text: T.t("从播放位置添加片段 (N)"); hover: na.has-hover; pressed: na.pressed; }
+            }
+        }
+    }
+}
+
+component Side {
+    width: 292px;
+    Rectangle {
+        background: Theme.elevated;
+        Rectangle { x: 0; width: 1px; background: Theme.line; }
+        if Inspector.page == 1: EmojiPage { width: 100%; height: 100%; compact: true; }
+        if Inspector.page != 1: Scroll {
+            width: 100%;
+            height: 100%;
+            pad: 16px;
+            VerticalLayout {
+                spacing: 18px;
+                VerticalLayout {
+                    spacing: 9px;
+                    HorizontalLayout {
+                        Label { text: T.t("裁切"); font-weight: 600; horizontal-stretch: 1; }
+                        Hint { text: Editor.crop-text; }
+                    }
+                    Choices { options: Editor.aspects; current: Editor.aspect; selected(i) => { Editor.set-aspect(i); } }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: T.t("居中铺满"); enabled: Editor.cropped; horizontal-stretch: 1; clicked => { Editor.center-crop(); } }
+                        Button { text: T.t("不裁切"); enabled: Editor.cropped; horizontal-stretch: 1; tip: T.t("裁切开关 (C)"); clicked => { Editor.toggle-crop(); } }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 9px;
+                    HorizontalLayout {
+                        Label { text: T.t("表情拼图"); font-weight: 600; horizontal-stretch: 1; }
+                        Hint { text: Editor.tile-text; }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: Editor.tile-cols > 0 ? T.t("修改拼图…") : T.t("表情拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("将画面切分为多个自定义表情"); clicked => { MosaicView.open(); } }
+                        if Editor.tile-cols > 0: Button { text: T.t("锁定") + " " + Editor.tile-cols + ":" + Editor.tile-rows; checked: Editor.tile-locked; horizontal-stretch: 1; tip: T.t("将裁切框锁定为拼图比例"); clicked => { Editor.lock-tiles(); } }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 7px;
+                    HorizontalLayout {
+                        Label { text: T.t("圆角"); font-weight: 600; horizontal-stretch: 1; }
+                        Hint { text: Editor.radius-text; }
+                    }
+                    Slider { label: T.t("圆角"); value: Editor.radius; moved(v) => { Editor.set-radius(v); } released => { Editor.end-radius(); } }
+                    HorizontalLayout {
+                        Hint { text: T.t("直角"); horizontal-stretch: 1; }
+                        Hint { text: T.t("圆形"); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: T.t("左右镜像"); icon: Icons.flip; has-icon: true; checked: Editor.mirror; horizontal-stretch: 1; tip: T.t("镜像 (M)"); clicked => { Editor.toggle-mirror(); } }
+                }
+                if Editor.clip-count > 1: Button { text: T.t("裁切和圆角应用于全部片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
+                Rectangle { height: 1px; background: Theme.line; }
+                EmojiField { }
+                KeywordField { }
+            }
+        }
+    }
+}
+
+export component EditorView {
+    VerticalLayout {
+        Rectangle {
+            height: 56px;
+            HorizontalLayout {
+                padding: 11px;
+                padding-left: 12px;
+                padding-right: 14px;
+                spacing: 8px;
+                Button { icon: Icons.back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("返回列表 (Esc)"); clicked => { Editor.done(); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: Editor.title; font-weight: 600; }
+                    Hint { text: Editor.info; overflow: elide; }
+                }
+                Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
+                Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
+                Button { text: T.t("完成"); icon: Icons.check; has-icon: true; kind: ButtonKind.primary; min-width: 96px; tip: T.t("更改已自动保存"); clicked => { Editor.done(); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Canvas { vertical-stretch: 1; min-height: 160px; }
+                if Editor.is-video: Rectangle {
+                    vertical-stretch: 0;
+                    background: Theme.elevated;
+                    Rectangle { y: 0; height: 1px; background: Theme.line; }
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        padding-top: 12px;
+                        spacing: 10px;
+                        Transport { }
+                        Timeline { }
+                        if Editor.overview: Overview { }
+                        Trim { }
+                        ClipStrip { }
+                    }
+                }
+            }
+            Side { }
+        }
+    }
+}

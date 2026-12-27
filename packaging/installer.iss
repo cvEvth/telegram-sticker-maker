@@ -60,9 +60,10 @@ russian.VisitSite=Создать набор стикеров Telegram на stick
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
-; 覆盖安装前先清掉上一版的运行库和插件目录，避免新版不再附带的旧 DLL 残留或被误加载
+; 覆盖安装前先清掉上一版的运行库和插件目录（0.3 及以前是 Qt 版），避免旧 DLL 残留或被误加载
 ; 只列出本程序会放的文件和目录，不用 {app}\*，以免误删安装目录里的其他文件
 Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\ffprobe.exe"
 Type: filesandordirs; Name: "{app}\generic"
 Type: filesandordirs; Name: "{app}\iconengines"
 Type: filesandordirs; Name: "{app}\imageformats"
@@ -87,4 +88,5 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 Filename: "{#SiteUrl}"; Description: "{cm:VisitSite}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
-; 卸载时保留 %LOCALAPPDATA%\TelegramStickerMaker 下的设置与会话，重新安装后可继续使用
+; 覆盖安装和卸载都不动 {app}\data（列表、转换结果）、{app}\output（输出的贴纸）
+; 和 %LOCALAPPDATA%\TelegramStickerMaker（设置），重新安装后可继续使用

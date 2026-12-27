@@ -1,0 +1,375 @@
+// 设置。所有改动立即生效，没有“保存”按钮。
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner } from "widgets.slint";
+import { Prefs, Main } from "api.slint";
+import { Dialog, OutputForm } from "layers.slint";
+
+component NavItem {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked;
+    height: 36px;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: Theme.r-md;
+        background: active ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 11px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Icon { source: root.icon; color: active ? Theme.accent-text : Theme.ink-2; } }
+            Text { text: root.text; color: active ? Theme.accent-fg : Theme.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Group {
+    in property <string> title;
+    in property <string> hint;
+    VerticalLayout {
+        spacing: 9px;
+        VerticalLayout {
+            spacing: 2px;
+            Label { text: root.title; font-weight: 600; }
+            if root.hint != "": Hint { text: root.hint; wrap: word-wrap; }
+        }
+        @children
+    }
+}
+
+component Page inherits VerticalLayout {
+    spacing: 22px;
+    padding-right: 14px;
+    padding-bottom: 8px;
+    alignment: start;
+}
+
+component LookPage {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            Group {
+                title: T.t("外观");
+                Segmented {
+                    options: [T.t("跟随系统"), T.t("浅色"), T.t("深色")];
+                    current: Prefs.theme;
+                    selected(i) => { Prefs.set-theme(i); }
+                }
+            }
+            Group {
+                title: T.t("界面语言");
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for name[i] in Prefs.languages: Chip { text: i == 0 ? T.t("跟随系统") : name; active: i == Prefs.language; clicked => { Prefs.set-language(i); } }
+                }
+            }
+            Toggle { text: T.t("转换完成后显示结果窗口"); checked: Prefs.show-done; toggled(v) => { Prefs.set-show-done(v); } }
+        }
+    }
+}
+
+component OutputPage {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            Group {
+                title: T.t("输出方式");
+                OutputForm { pad: 0; }
+            }
+        }
+    }
+}
+
+component EditPage {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            Group {
+                title: T.t("默认裁切比例");
+                FlexboxLayout {
+                    spacing: 4px;
+                    for name[i] in Prefs.aspects: Chip { text: name; active: i == Prefs.aspect; clicked => { Prefs.set-aspect(i); } }
+                }
+            }
+            Group {
+                title: T.t("默认圆角");
+                HorizontalLayout {
+                    spacing: 12px;
+                    Slider { label: T.t("默认圆角"); value: Prefs.radius; moved(v) => { Prefs.set-radius(v); } }
+                    Hint { width: 60px; text: Prefs.radius >= 0.995 ? T.t("圆形") : Prefs.radius <= 0.005 ? T.t("直角") : round(Prefs.radius * 100) + "%"; }
+                }
+            }
+            Group {
+                title: T.t("方向键步长（秒）");
+                HorizontalLayout {
+                    spacing: 18px;
+                    alignment: start;
+                    VerticalLayout {
+                        spacing: 5px;
+                        Hint { text: T.t("小步（← / →）"); }
+                        small := TextField { width: 110px; label: T.t("小步（← / →）"); text: Prefs.small-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Hint { text: T.t("大步（Shift+← / →）"); }
+                        big := TextField { width: 110px; label: T.t("大步（Shift+← / →）"); text: Prefs.big-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
+                    }
+                }
+            }
+            Toggle { text: T.t("显示缩略时间轴"); checked: Prefs.overview; toggled(v) => { Prefs.set-overview(v); } }
+        }
+    }
+}
+
+component AiPage {
+    private property <bool> listing;
+    private property <int> cursor: -1;
+    private property <length> line: 32px;
+    // 列表浮在页面上，紧贴输入框下沿
+    private property <length> field-y: model.absolute-position.y - root.absolute-position.y;
+    private property <length> field-end: field-y + model.height;
+
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            Group {
+                title: T.t("接口地址");
+                hint: T.t("需兼容 OpenAI 格式。");
+                url := TextField { label: "Base URL"; text: Prefs.ai-url; accepted => { save(); } left => { save(); } }
+            }
+            Group {
+                title: T.t("模型名称");
+                hint: T.t("需支持图像输入。");
+                model := TextField {
+                    label: T.t("模型名称");
+                    text: Prefs.ai-model;
+                    more: true;
+                    more-open: root.listing;
+                    more-tip: T.t("从列表选择");
+                    more-clicked => {
+                        if (root.listing) { root.listing = false; } else { model.focus(); root.expand(""); }
+                    }
+                    edited(t) => { root.expand(t); }
+                    accepted => {
+                        if (root.listing && root.cursor >= 0) { root.pick(Prefs.ai-models[root.cursor]); } else { root.listing = false; save(); }
+                    }
+                    left => { root.listing = false; save(); }
+                    key(k) => {
+                        if (k == Key.DownArrow) {
+                            if (root.listing) { root.step(1); } else { root.expand(""); }
+                            return true;
+                        }
+                        if (k == Key.UpArrow && root.listing) { root.step(-1); return true; }
+                        if (k == Key.Escape && root.listing) { root.listing = false; return true; }
+                        return false;
+                    }
+                }
+            }
+            Group {
+                title: "API Key";
+                hint: T.t("存储于系统凭据管理器。本机接口可留空。");
+                key := TextField { label: "API Key"; secret: true; text: Prefs.ai-key; accepted => { save(); } left => { save(); } }
+            }
+            if Prefs.ai-note != "": HorizontalLayout {
+                spacing: 7px;
+                VerticalLayout { alignment: center; Icon { source: Prefs.ai-ok ? Icons.done : Icons.alert; color: Prefs.ai-ok ? Theme.ok : Theme.warn; } }
+                Text { text: Prefs.ai-note; color: Prefs.ai-ok ? Theme.ok : Theme.warn; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+    }
+    // 点列表以外的地方收起；输入框那一行留着，方便继续打字
+    if root.listing: TouchArea { y: 0; height: max(0px, root.field-y); clicked => { root.listing = false; } }
+    if root.listing: TouchArea { y: root.field-end; height: max(0px, root.height - self.y); clicked => { root.listing = false; } }
+    if root.listing: Rectangle {
+        private property <bool> ready: !Prefs.ai-models-busy && Prefs.ai-models-error == "";
+        x: 0;
+        y: root.field-end + 5px;
+        width: model.width;
+        height: self.ready && Prefs.ai-models.length > 0 ? min(root.height - self.y - 4px, min(8, Prefs.ai-models.length) * root.line + 12px) : 52px;
+        border-radius: Theme.r-md;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 7px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }
+        if self.ready && Prefs.ai-models.length > 0: list := ListView {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            // 展开时露出当前用的模型，前面留两行；筛选结果变了就回到开头
+            init => { self.content-y = -clamp((Prefs.ai-model-at - 2) * root.line, 0px, max(0px, Prefs.ai-models.length * root.line - self.height)); }
+            private property <int> count: Prefs.ai-models.length;
+            changed count => { self.content-y = 0px; }
+            private property <int> cursor: root.cursor;
+            changed cursor => {
+                if (self.cursor >= 0) {
+                    self.content-y = -clamp(-self.content-y, (self.cursor + 1) * root.line - self.visible-height, self.cursor * root.line);
+                }
+            }
+            for name[i] in Prefs.ai-models: Rectangle {
+                height: root.line;
+                border-radius: Theme.r-md - 3px;
+                background: i == root.cursor ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: name;
+                accessible-action-default => { root.pick(name); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    Text { text: name; color: i == root.cursor ? Theme.accent-fg : Theme.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    if name == Prefs.ai-model: VerticalLayout { alignment: center; Icon { source: Icons.check; color: Theme.accent-text; } }
+                }
+                ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(name); } }
+            }
+        }
+        if !self.ready || Prefs.ai-models.length == 0: HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 9px;
+            spacing: 9px;
+            if Prefs.ai-models-busy: VerticalLayout { alignment: center; Spinner { } }
+            Hint {
+                horizontal-stretch: 1;
+                overflow: elide;
+                text: Prefs.ai-models-busy ? T.t("正在获取模型列表…")
+                    : Prefs.ai-models-error != "" ? Prefs.ai-models-error
+                    : T.t("无匹配模型，将使用输入的名称");
+            }
+            if Prefs.ai-models-error != "" && !Prefs.ai-models-busy: VerticalLayout {
+                alignment: center;
+                Button { text: T.t("重试"); clicked => { Prefs.load-models(url.text, key.text, true); } }
+            }
+        }
+    }
+    function expand(query: string) {
+        Prefs.load-models(url.text, key.text, false);
+        Prefs.filter-models(query);
+        root.cursor = -1;
+        root.listing = true;
+    }
+    function step(by: int) {
+        if (Prefs.ai-models.length > 0) { root.cursor = clamp(root.cursor + by, 0, Prefs.ai-models.length - 1); }
+    }
+    function pick(name: string) {
+        root.listing = false;
+        model.text = name;
+        save();
+    }
+    function save() { Prefs.save-ai(url.text, model.text, key.text); }
+}
+
+component StoragePage {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            Group {
+                title: T.t("数据目录");
+                hint: T.t("存放列表、转换结果和导入缓存。");
+                Text { text: Prefs.data-dir; color: Theme.ink; wrap: char-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: T.t("更改…"); icon: Icons.folder; has-icon: true; clicked => { Prefs.pick-data(); } }
+                    Button { text: T.t("恢复默认"); kind: ButtonKind.ghost; clicked => { Prefs.reset-data(); } }
+                    Button { text: T.t("打开文件夹"); kind: ButtonKind.ghost; clicked => { Prefs.open-data(); } }
+                }
+            }
+            Group {
+                title: T.t("缓存");
+                hint: T.t("清除后需重新转换，列表和原文件不受影响。");
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Button { text: T.t("清除缓存"); icon: Icons.trash; has-icon: true; clicked => { Prefs.clear-cache(); } }
+                    Hint { text: Prefs.cache-text; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+component AboutPage {
+    Scroll {
+        width: 100%;
+        height: 100%;
+        Page {
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Telegram Sticker Maker"; color: Theme.ink; font-size: Theme.f-xl; font-weight: 700; }
+                Hint { text: T.t("版本") + " " + Prefs.version; }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Button { text: T.t("检查更新"); icon: Icons.refresh; has-icon: true; clicked => { Prefs.check-update(); } }
+                Hint { text: Prefs.update-note; }
+            }
+            Group {
+                title: T.t("相关链接");
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: T.t("在线创建贴纸包"); icon: Icons.external; has-icon: true; clicked => { Main.open-site(); } }
+                    Button { text: "@cvEvth_sticker_bot"; clicked => { Main.open-bot(); } }
+                }
+            }
+            Group {
+                title: T.t("故障排查");
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: T.t("查看运行日志"); clicked => { Prefs.open-log(); } }
+                }
+            }
+            Hint { text: T.t("以 GPL-3.0 许可证发布。包含 FFmpeg（LGPL）、Slint（GPL）、libwebp、Lucide 图标（ISC）和 Unicode CLDR 数据。"); wrap: word-wrap; }
+        }
+    }
+}
+
+export component SettingsLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("设置");
+        dialog-width: 760px;
+        dialog-height: 540px;
+        closed => { Main.close-layer(); }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 22px;
+            VerticalLayout {
+                width: 158px;
+                spacing: 3px;
+                alignment: start;
+                NavItem { text: T.t("外观"); icon: Icons.auto-theme; active: Prefs.tab == 0; clicked => { Prefs.tab = 0; } }
+                NavItem { text: T.t("输出"); icon: Icons.package; active: Prefs.tab == 1; clicked => { Prefs.tab = 1; } }
+                NavItem { text: T.t("剪辑"); icon: Icons.scissors; active: Prefs.tab == 2; clicked => { Prefs.tab = 2; } }
+                NavItem { text: T.t("AI 选表情"); icon: Icons.sparkles; active: Prefs.tab == 3; clicked => { Prefs.tab = 3; } }
+                NavItem { text: T.t("存储"); icon: Icons.drive; active: Prefs.tab == 4; clicked => { Prefs.tab = 4; } }
+                NavItem { text: T.t("关于"); icon: Icons.info; active: Prefs.tab == 5; clicked => { Prefs.tab = 5; } }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                if Prefs.tab == 0: LookPage { width: 100%; height: 100%; }
+                if Prefs.tab == 1: OutputPage { width: 100%; height: 100%; }
+                if Prefs.tab == 2: EditPage { width: 100%; height: 100%; }
+                if Prefs.tab == 3: AiPage { width: 100%; height: 100%; }
+                if Prefs.tab == 4: StoragePage { width: 100%; height: 100%; }
+                if Prefs.tab == 5: AboutPage { width: 100%; height: 100%; }
+            }
+        }
+    }
+}

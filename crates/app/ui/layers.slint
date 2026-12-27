@@ -1,0 +1,384 @@
+// 盖在主界面上的东西：菜单、提示条、完成提示、输出位置、日志、拖放提示
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Toggle } from "widgets.slint";
+import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, MosaicView } from "api.slint";
+
+export component MenuLayer {
+    if Menu.open: Rectangle {
+        TouchArea {
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { Menu.open = false; } }
+        }
+        box := Rectangle {
+            // 靠近窗口边缘时往里收
+            x: clamp(Menu.x, 8px, max(8px, parent.width - self.width - 8px));
+            y: clamp(Menu.y, 8px, max(8px, parent.height - self.height - 8px));
+            width: max(200px, col.preferred-width);
+            height: col.preferred-height;
+            border-radius: Theme.r-lg;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            drop-shadow-blur: 26px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.shadow;
+            property <float> show: 0;
+            opacity: self.show;
+            animate show { duration: Theme.quick; }
+            init => { self.show = 1; }
+            TouchArea { }
+            col := VerticalLayout {
+                padding: 6px;
+                for item[i] in Menu.entries: Rectangle {
+                    height: item.separator ? 9px : 34px;
+                    border-radius: Theme.r-md - 2px;
+                    background: ta.has-hover && !item.disabled && !item.separator ? (item.danger ? Theme.bad-bg : Theme.accent-bg) : transparent;
+                    if item.separator: Rectangle { y: 4px; height: 1px; background: Theme.line; }
+                    HorizontalLayout {
+                        visible: !item.separator;
+                        padding-left: 10px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        opacity: item.disabled ? 0.45 : 1;
+                        VerticalLayout {
+                            alignment: center;
+                            width: 16px;
+                            if item.has-icon: Icon { source: item.icon; color: item.danger ? Theme.bad : Theme.ink-2; }
+                        }
+                        Text { text: item.text; color: item.danger ? Theme.bad : Theme.ink; font-size: Theme.f-md; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: item.hint; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; }
+                    }
+                    ta := TouchArea {
+                        enabled: !item.disabled && !item.separator;
+                        mouse-cursor: pointer;
+                        clicked => { Menu.open = false; Menu.pick(i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ToastLayer {
+    VerticalLayout {
+        // 剪辑页下方全是控件，提示放到上面
+        alignment: Main.page == 1 ? start : end;
+        padding-top: 66px;
+        padding-bottom: 82px;
+        spacing: 8px;
+        for toast in Toasts.items: HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                height: 42px;
+                border-radius: 21px;
+                background: Theme.dark ? #f3ece0 : #26222a;
+                drop-shadow-blur: 22px;
+                drop-shadow-offset-y: 6px;
+                drop-shadow-color: Theme.shadow;
+                property <float> show: 0;
+                opacity: toast.leaving ? 0 : self.show;
+                animate opacity { duration: Theme.move; }
+                init => { self.show = 1; }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 7px;
+                    spacing: 9px;
+                    if toast.bad: VerticalLayout { alignment: center; Icon { source: Icons.alert; color: Theme.dark ? #c9314a : #ff8595; } }
+                    Text { text: toast.text; color: Theme.dark ? #1c1a20 : #f4efe6; font-size: Theme.f-md; vertical-alignment: center; max-width: 560px; overflow: elide; }
+                    if toast.action != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 28px;
+                            border-radius: 14px;
+                            background: aa.has-hover ? (Theme.dark ? #00000018 : #ffffff22) : transparent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                Text { text: toast.action; color: Theme.dark ? #b81f50 : #ff8fb0; font-weight: 600; vertical-alignment: center; }
+                            }
+                            aa := TouchArea { mouse-cursor: pointer; clicked => { Toasts.act(toast.id); } }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: xa.has-hover ? (Theme.dark ? #00000018 : #ffffff22) : transparent;
+                            Icon { source: Icons.close; size: 14px; color: Theme.dark ? #6a656d : #a59ea8; }
+                            xa := TouchArea { mouse-cursor: pointer; clicked => { Toasts.close(toast.id); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 居中对话框：点空白处或按 Esc 关闭
+export component Dialog {
+    in property <length> dialog-width: 480px;
+    in property <length> dialog-height: body.preferred-height;
+    in property <string> title;
+    in property <length> pad: 22px;
+    callback closed;
+    property <float> show: 0;
+    animate show { duration: Theme.move; easing: ease-out-quart; }
+    init => { self.show = 1; }
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.show;
+        TouchArea { clicked => { root.closed(); } }
+    }
+    Rectangle {
+        width: min(root.dialog-width, parent.width - 40px);
+        height: min(root.dialog-height, parent.height - 40px);
+        y: (parent.height - self.height) / 2 + (1 - root.show) * 14px;
+        opacity: root.show;
+        border-radius: Theme.r-lg + 4px;
+        background: Theme.elevated;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+        TouchArea { }
+        body := VerticalLayout {
+            padding: root.pad;
+            spacing: 14px;
+            HorizontalLayout {
+                Text { text: root.title; color: Theme.ink; font-size: Theme.f-xl; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { icon: Icons.close; has-icon: true; kind: ButtonKind.ghost; tip: T.t("关闭 (Esc)"); clicked => { root.closed(); } }
+            }
+            @children
+        }
+    }
+}
+
+component DoneLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: Main.done-title;
+        dialog-width: 500px;
+        closed => { Main.close-layer(); }
+        VerticalLayout {
+            spacing: 14px;
+            Text { text: Main.done-text; color: Theme.ink-2; wrap: word-wrap; }
+            Rectangle {
+                border-radius: Theme.r-md;
+                background: Theme.soft;
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 14px;
+                    spacing: 10px;
+                    VerticalLayout { alignment: center; Icon { source: Main.done-zip ? Icons.package : Icons.folder; color: Theme.accent-text; } }
+                    Text { text: Main.done-place; color: Theme.ink; font-size: Theme.f-sm; horizontal-stretch: 1; wrap: char-wrap; vertical-alignment: center; }
+                    Button { text: T.t("打开位置"); clicked => { Main.reveal-output(); } }
+                }
+            }
+            Rectangle {
+                border-radius: Theme.r-md;
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.45);
+                background: Theme.accent-bg.with-alpha(0.55);
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: Main.mode == 1 ? T.t("创建 Telegram 表情包") : T.t("创建 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
+                    Text { text: Main.done-zip ? T.t("将压缩包上传至网站，或发送给 @cvEvth_sticker_bot。") : T.t("将文件上传至网站。@cvEvth_sticker_bot 仅接收压缩包。"); color: Theme.accent-fg; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Button { text: T.t("在线创建"); icon: Icons.external; has-icon: true; kind: ButtonKind.primary; clicked => { Main.open-site(); } }
+                        Button { text: "@cvEvth_sticker_bot"; clicked => { Main.open-bot(); } }
+                    }
+                }
+            }
+            HorizontalLayout {
+                Toggle { text: T.t("不再显示此窗口"); checked: Main.done-quiet; toggled(v) => { Main.done-quiet = v; } }
+            }
+        }
+    }
+}
+
+// 输出方式与位置，底栏弹层和设置页共用
+export component OutputForm {
+    in property <length> pad: 16px;
+    VerticalLayout {
+        padding: root.pad;
+        spacing: 12px;
+        Segmented {
+            options: [T.t("压缩包"), T.t("文件夹")];
+            current: Prefs.zip ? 0 : 1;
+            selected(i) => { Prefs.set-zip(i == 0); }
+        }
+        Hint { text: Prefs.zip ? T.t("超出单包上限时，自动拆分为多个压缩包。") : T.t("每次输出至以时间命名的新文件夹。"); wrap: word-wrap; }
+        if !Prefs.zip: Toggle { text: T.t("输出到原文件所在文件夹"); checked: Prefs.beside; toggled(v) => { Prefs.set-beside(v); } }
+        if Prefs.zip || !Prefs.beside: VerticalLayout {
+            spacing: 7px;
+            Hint { text: T.t("保存到"); }
+            Text { text: Prefs.output-dir; color: Theme.ink; wrap: char-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button { text: T.t("更改…"); icon: Icons.folder; has-icon: true; clicked => { Prefs.pick-output(); } }
+                Button { text: T.t("恢复默认"); kind: ButtonKind.ghost; clicked => { Prefs.reset-output(); } }
+            }
+        }
+    }
+}
+
+component OutputLayer {
+    TouchArea { clicked => { Main.close-layer(); } }
+    Rectangle {
+        x: 330px;
+        y: parent.height - self.height - 72px;
+        width: 340px;
+        height: form.preferred-height;
+        border-radius: Theme.r-lg;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow;
+        property <float> show: 0;
+        opacity: self.show;
+        animate show { duration: Theme.quick; }
+        init => { self.show = 1; }
+        TouchArea { }
+        form := OutputForm { width: 100%; }
+    }
+}
+
+component Stepper {
+    in property <string> text;
+    in property <int> value;
+    in property <int> max;
+    callback changed-to(int);
+    HorizontalLayout {
+        spacing: 6px;
+        Label { text: root.text; width: self.preferred-width + 6px; }
+        Button { text: "−"; pad: 12px; enabled: root.value > 1; tip: T.t("减少"); clicked => { root.changed-to(root.value - 1); } }
+        Text { width: 26px; text: root.value; color: Theme.ink; font-size: Theme.f-lg; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        Button { text: "+"; pad: 12px; enabled: root.value < root.max; tip: T.t("增加"); clicked => { root.changed-to(root.value + 1); } }
+    }
+}
+
+component MosaicLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("切成表情拼图");
+        dialog-width: 560px;
+        closed => { Main.close-layer(); }
+        Hint { text: T.t("每格输出为一个自定义表情，按编号逐行发送即可还原画面。"); wrap: word-wrap; }
+        area := Rectangle {
+            height: 290px;
+            border-radius: Theme.r-md;
+            background: Theme.canvas;
+            clip: true;
+            Rectangle {
+                property <length> room-w: area.width - 20px;
+                property <length> room-h: area.height - 20px;
+                width: min(self.room-w, self.room-h * MosaicView.aspect);
+                height: min(self.room-h, self.room-w / MosaicView.aspect);
+                pic := Image { width: 100%; height: 100%; source: MosaicView.picture; image-fit: fill; opacity: 0.25; }
+                Rectangle {
+                    x: parent.width * MosaicView.left;
+                    y: parent.height * MosaicView.top;
+                    width: parent.width * MosaicView.cell-w * MosaicView.cols;
+                    height: parent.height * MosaicView.cell-h * MosaicView.rows;
+                    border-radius: min(self.width, self.height) / 2 * MosaicView.radius;
+                    clip: true;
+                    // 用到的部分照常显示，切掉的边变淡
+                    Image { x: -parent.x; y: -parent.y; width: pic.width; height: pic.height; source: MosaicView.picture; image-fit: fill; }
+                    for i in MosaicView.cols + 1: Rectangle { x: i * parent.width / MosaicView.cols - 1px; width: 2px; background: Theme.accent; }
+                    for i in MosaicView.rows + 1: Rectangle { y: i * parent.height / MosaicView.rows - 1px; height: 2px; background: Theme.accent; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 22px;
+            alignment: start;
+            Stepper { text: T.t("每行"); value: MosaicView.cols; max: MosaicView.max-cols; changed-to(v) => { MosaicView.lay(v, 0); } }
+            Stepper { text: T.t("行数"); value: MosaicView.rows; max: MosaicView.max-rows; changed-to(v) => { MosaicView.lay(MosaicView.cols, v); } }
+        }
+        if MosaicView.note != "": Text { text: MosaicView.note; color: Theme.ink-2; wrap: word-wrap; }
+        Hint {
+            text: (MosaicView.small ? T.t("原图尺寸较小，放大后清晰度会下降。") : "") + T.t("每条消息最多 100 个自定义表情；每行过多时，手机端可能换行。");
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { }
+            if MosaicView.editing: Button { text: T.t("取消拼图"); kind: ButtonKind.ghost; clicked => { MosaicView.clear(); } }
+            if !MosaicView.editing: Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
+            Button { text: T.t("切成") + " " + MosaicView.count + " " + T.t("个表情"); kind: ButtonKind.primary; clicked => { MosaicView.apply(); } }
+        }
+    }
+}
+
+component LogLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("运行日志");
+        dialog-width: 760px;
+        dialog-height: 560px;
+        closed => { Main.close-layer(); }
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.r-md;
+            background: Theme.canvas;
+            clip: true;
+            ListView {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 12px;
+                height: parent.height - 16px;
+                for line in Main.log: Text { text: line; color: Theme.ink-2; font-size: Theme.f-sm; wrap: word-wrap; }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button { text: T.t("复制全部"); icon: Icons.copy; has-icon: true; clicked => { Main.copy-log(); } }
+        }
+    }
+}
+
+component DropLayer {
+    Rectangle {
+        background: Theme.scrim;
+        Rectangle {
+            x: 24px;
+            y: 24px;
+            width: parent.width - 48px;
+            height: parent.height - 48px;
+            border-radius: 24px;
+            border-width: 3px;
+            border-color: Theme.accent;
+            background: Theme.accent-bg.with-alpha(0.6);
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                HorizontalLayout { alignment: center; Icon { source: Icons.download; size: 46px; color: Theme.accent; } }
+                Text { text: T.t("松开以添加"); color: Theme.accent-fg; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: T.t("支持视频、动图、图片、文件夹及导出的 zip / json"); color: Theme.accent-fg; horizontal-alignment: center; }
+            }
+        }
+    }
+}
+
+export component Layers {
+    if Main.layer == Layer.output: OutputLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.done: DoneLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.mosaic: MosaicLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.log: LogLayer { width: 100%; height: 100%; }
+    ToastLayer { width: 100%; height: 100%; }
+    MenuLayer { width: 100%; height: 100%; }
+    if Main.drop-hover: DropLayer { width: 100%; height: 100%; }
+}

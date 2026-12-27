@@ -1,0 +1,18 @@
+[package]
+name = "tsm-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "视频引擎：直接链接 FFmpeg，负责解析、取帧、播放和贴纸编码"
+
+[dependencies]
+tsm-core = { workspace = true }
+parking_lot = { workspace = true }
+log = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+libwebp-sys2 = { version = "0.2", features = ["1_4", "demux", "static"] }
+cpal = "0.18"
+tempfile = { workspace = true }
+
+[target.'cfg(not(windows))'.build-dependencies]
+bindgen = "0.73"

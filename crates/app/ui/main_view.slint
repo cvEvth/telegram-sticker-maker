@@ -1,0 +1,176 @@
+// 主界面：顶栏 / 贴纸网格 / 右侧属性栏 / 底部转换栏
+import { Theme, Icons, T } from "theme.slint";
+import { Button, ButtonKind, Chip, Icon, Label, Hint, Segmented, Bar, Spinner, TipSpot } from "widgets.slint";
+import { Grid, Inspector, Main, Layer } from "api.slint";
+import { StickerGrid } from "grid.slint";
+import { InspectorPanel } from "inspector.slint";
+
+component Welcome {
+    Rectangle {
+        x: 28px;
+        y: 24px;
+        width: parent.width - 56px;
+        height: parent.height - 48px;
+        border-radius: 22px;
+        border-width: 2px;
+        border-color: ta.has-hover ? Theme.accent : Theme.line-strong;
+        background: ta.has-hover ? Theme.accent-bg.with-alpha(0.25) : Theme.elevated.with-alpha(0.55);
+        animate border-color, background { duration: Theme.move; }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Main.add(); } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 84px;
+                    height: 84px;
+                    border-radius: 26px;
+                    background: Theme.accent-bg;
+                    Icon { source: Icons.image; size: 38px; color: Theme.accent-text; }
+                }
+            }
+            Rectangle { height: 2px; }
+            Text { text: T.t("拖入视频、动图或图片"); color: Theme.ink; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: T.t("支持文件夹及导出的 zip / json"); color: Theme.muted; font-size: Theme.f-md; horizontal-alignment: center; }
+            Rectangle { height: 4px; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                Button { height: 40px; pad: 18px; text: T.t("选择文件"); icon: Icons.plus; has-icon: true; kind: ButtonKind.primary; clicked => { Main.add(); } }
+                Button { height: 40px; pad: 18px; text: T.t("选择文件夹"); icon: Icons.folder; has-icon: true; clicked => { Main.add-folder(); } }
+            }
+            Rectangle { height: 4px; }
+            Text { text: "MP4 · MKV · WebM · MOV · AVI · GIF · APNG · WebP · PNG · JPG · HEIC"; color: Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
+        }
+    }
+}
+
+component NothingHere {
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        HorizontalLayout { alignment: center; Icon { source: Icons.done; size: 40px; color: Theme.ok; } }
+        Text { text: Main.filter == 1 ? T.t("没有待转换的贴纸") : T.t("没有失败的贴纸"); color: Theme.ink; font-size: Theme.f-lg; horizontal-alignment: center; }
+        HorizontalLayout { alignment: center; Button { text: T.t("查看全部"); clicked => { Main.set-filter(0); } } }
+    }
+}
+
+component TopBar {
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        padding-top: 11px;
+        padding-bottom: 11px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 2px;
+                Chip { text: T.t("全部"); count: Main.n-all; active: Main.filter == 0; clicked => { Main.set-filter(0); } }
+                Chip { text: T.t("待转换"); count: Main.n-todo; active: Main.filter == 1; clicked => { Main.set-filter(1); } }
+                if Main.n-failed > 0 || Main.filter == 2: Chip { text: T.t("失败"); count: Main.n-failed; dot: Theme.bad; active: Main.filter == 2; clicked => { Main.set-filter(2); } }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if Main.update-text != "": Button { text: Main.update-text; icon: Icons.download; has-icon: true; checked: true; tip: T.t("打开下载页面"); clicked => { Main.open-update(); } }
+        Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
+        Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
+        Button { icon: Grid.list ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: Grid.list ? T.t("网格视图") : T.t("列表视图"); clicked => { Grid.list = !Grid.list; } }
+        Button { icon: Icons.settings; has-icon: true; kind: ButtonKind.ghost; tip: T.t("设置"); clicked => { Main.open-settings(); } }
+        more := Button { icon: Icons.more; has-icon: true; kind: ButtonKind.ghost; tip: T.t("更多"); clicked => { Main.more-menu(more.absolute-position.x + more.width - 230px, more.absolute-position.y + more.height + 6px); } }
+        Rectangle { width: 4px; }
+        Button { text: T.t("AI 选表情"); icon: Icons.sparkles; has-icon: true; enabled: Main.n-all > 0; tip: T.t("为未设置表情的贴纸选择表情"); clicked => { Main.ai-all(); } }
+        add := Button { text: T.t("添加"); icon: Icons.plus; has-icon: true; clicked => { Main.add-menu(add.absolute-position.x + add.width - 230px, add.absolute-position.y + add.height + 6px); } }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component BottomBar {
+    height: 64px;
+    Rectangle {
+        background: Theme.elevated;
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        Rectangle {
+            x: 0;
+            y: 0;
+            height: 2px;
+            width: parent.width * Main.progress;
+            background: Theme.accent;
+            visible: Main.converting;
+            animate width { duration: Theme.move; }
+        }
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: 16px;
+            spacing: 10px;
+            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
+            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
+            Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出方式和位置"); clicked => { Main.layer = Layer.output; } }
+            if Main.count-text != "": Text {
+                text: Main.count-text;
+                color: Main.count-over ? Theme.warn : Theme.muted;
+                font-size: Theme.f-sm;
+                vertical-alignment: center;
+                count := TouchArea { }
+                TipSpot { text: Main.count-tip; hover: count.has-hover; }
+            }
+            Hint { text: Main.status; horizontal-stretch: 1; overflow: elide; horizontal-alignment: right; }
+            Button {
+                height: 36px;
+                min-width: 148px;
+                enabled: Main.action-enabled;
+                kind: Main.converting ? ButtonKind.normal : ButtonKind.primary;
+                text: Main.converting ? T.t("停止") : Main.action;
+                icon: Icons.stop;
+                has-icon: Main.converting;
+                clicked => { if (Main.converting) { Main.stop(); } else { Main.start(); } }
+            }
+        }
+    }
+}
+
+// 导入、导出、AI 识别的进度，浮在底栏上方
+component ActivityPill {
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            drop-shadow-blur: 20px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: Theme.shadow;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 8px;
+                spacing: 11px;
+                VerticalLayout { alignment: center; Spinner { } }
+                Text { text: Main.activity; color: Theme.ink; vertical-alignment: center; max-width: 420px; overflow: elide; }
+                VerticalLayout { alignment: center; Bar { width: 110px; value: Main.activity-progress; } }
+                VerticalLayout { alignment: center; Button { height: 30px; min-width: 30px; pad: 7px; icon: Icons.close; has-icon: true; kind: ButtonKind.ghost; tip: T.t("停止"); clicked => { Main.stop-activity(); } } }
+            }
+        }
+    }
+}
+
+export component MainView {
+    VerticalLayout {
+        TopBar { }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            Rectangle {
+                horizontal-stretch: 1;
+                if Main.n-all > 0: StickerGrid { width: 100%; height: 100%; }
+                if Main.n-all > 0 && Grid.total == 0: NothingHere { width: 100%; height: 100%; }
+                if Main.n-all == 0: Welcome { width: 100%; height: 100%; }
+                if Main.activity != "": ActivityPill { x: 0; y: parent.height - 58px; width: 100%; height: 44px; }
+            }
+            if Main.n-all > 0: InspectorPanel { }
+        }
+        if Main.n-all > 0: BottomBar { }
+    }
+}

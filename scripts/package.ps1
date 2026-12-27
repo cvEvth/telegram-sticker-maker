@@ -1,6 +1,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-SkipBuild] [-SkipInstaller]
-# Builds the release preset, assembles dist\TelegramStickerMaker-<version>-win64\ (runtime files,
-# VC++ runtime DLLs, licenses), zips it, and builds the Inno Setup installer when ISCC is found.
+# Builds the release exe, assembles <target>\package\TelegramStickerMaker-<version>-win64\ (exe, FFmpeg, VC++
+# runtime DLLs, licenses), zips it into dist\, and builds the Inno Setup installer when ISCC is found.
+# The unpacked copy in dist\ is only updated in place: when run from there, the app keeps its data in it.
 # NOTE: keep this file ASCII-only; Windows PowerShell 5.1 reads BOM-less files with the ANSI code page.
 param(
     [switch]$SkipBuild,
@@ -10,62 +11,67 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# ---- version: TSM_VERSION (set by the release workflow from the tag), else the default in CMakeLists.txt
+# ---- version: TSM_VERSION (set by the release workflow from the tag), else the one in Cargo.toml
 if ($env:TSM_VERSION) {
     $version = $env:TSM_VERSION
 } else {
-    $cmake = Get-Content (Join-Path $root 'CMakeLists.txt') -Raw
-    if ($cmake -notmatch 'set\(TSM_VERSION (\d+\.\d+\.\d+)\)') { throw 'Cannot find the default version in CMakeLists.txt' }
+    if ((Get-Content (Join-Path $root 'Cargo.toml') -Raw) -notmatch '(?m)^version = "(\d+\.\d+\.\d+)"') { throw 'Cannot find the version in Cargo.toml' }
     $version = $Matches[1]
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$version' (expected x.y.z)" }
 $name = "TelegramStickerMaker-$version-win64"
 Write-Host "[package] version $version"
 
+# ---- FFmpeg: the small build made by scripts\build-ffmpeg.sh; the exe must be linked against the same one
+if (-not $env:FFMPEG_ROOT) { $env:FFMPEG_ROOT = 'D:\deps\ffmpeg-slim' }
+$ffmpegRoot = $env:FFMPEG_ROOT
+$ffmpegLicenses = Join-Path $ffmpegRoot 'licenses'
+if (-not (Test-Path $ffmpegLicenses)) { throw "$ffmpegRoot was not built by scripts\build-ffmpeg.sh" }
+
 # ---- release build
 if (-not $SkipBuild) {
-    & cmd /c "scripts\build.bat release"
+    & cargo build --release --locked -p tsm-app
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
 }
-$bin = Join-Path $root 'build\release\bin'
-if (-not (Test-Path (Join-Path $bin 'TelegramStickerMaker.exe'))) { throw "Release build not found in $bin" }
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+$exe = Join-Path $targetDir 'release\TelegramStickerMaker.exe'
+if (-not (Test-Path $exe)) { throw "Release build not found: $exe" }
 
 # ---- stage files
 $dist = Join-Path $root 'dist'
-$stage = Join-Path $dist $name
+$stage = Join-Path (Join-Path $targetDir 'package') $name
+New-Item -ItemType Directory -Force $dist | Out-Null
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item $exe -Destination $stage
 
-$skip = @('*.pdb', '*.ilk', '*.lib', '*.exp', 'tst_*.exe')
-Get-ChildItem $bin -File | Where-Object {
-    $file = $_.Name
-    -not ($skip | Where-Object { $file -like $_ })
-} | Copy-Item -Destination $stage
-Get-ChildItem $bin -Directory | ForEach-Object { Copy-Item $_.FullName -Destination $stage -Recurse }
+$ffmpegBin = Join-Path $ffmpegRoot 'bin'
+Copy-Item (Join-Path $ffmpegBin 'ffmpeg.exe') -Destination $stage
+$dlls = Get-ChildItem $ffmpegBin -Filter '*.dll'
+if (-not $dlls) { throw "No FFmpeg DLLs in $ffmpegBin (a shared build is required)" }
+$dlls | Copy-Item -Destination $stage
 
 # ---- Visual C++ runtime (app-local, so no separate redistributable install is needed)
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products * -property installationPath
 $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory |
     Sort-Object Name -Descending |
-    ForEach-Object { Join-Path $_.FullName 'x64\Microsoft.VC143.CRT' } |
-    Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $crt) { throw 'Microsoft.VC143.CRT not found under the Visual Studio redist folder' }
-foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll') {
-    Copy-Item (Join-Path $crt $dll) -Destination $stage
+    ForEach-Object { Get-ChildItem (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } |
+    Select-Object -First 1
+if (-not $crt) { throw 'Microsoft.VC*.CRT not found under the Visual Studio redist folder' }
+foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+    Copy-Item (Join-Path $crt.FullName $dll) -Destination $stage
 }
 
 # ---- licenses
 $licenses = Join-Path $stage 'licenses'
-New-Item -ItemType Directory -Force $licenses | Out-Null
-$ffmpegRoot = if ($env:FFMPEG_ROOT) { $env:FFMPEG_ROOT } else { 'D:\deps\ffmpeg' }
-Copy-Item (Join-Path $ffmpegRoot 'LICENSE.txt') (Join-Path $licenses 'LGPL-3.0.txt')
-$share = Join-Path $root 'build\release\vcpkg_installed\x64-windows\share'
-Copy-Item (Join-Path $share 'libwebp\copyright') (Join-Path $licenses 'libwebp.txt')
-Copy-Item (Join-Path $share 'libzip\copyright') (Join-Path $licenses 'libzip.txt')
-Copy-Item (Join-Path $share 'zlib\copyright') (Join-Path $licenses 'zlib.txt')
-Get-ChildItem (Join-Path $root 'packaging') -Filter '*.txt' | Copy-Item -Destination $stage
-# 本程序自己的许可证（GPL-3.0）
+Copy-Item (Join-Path $root 'packaging\licenses') -Destination $licenses -Recurse
+Copy-Item (Join-Path $ffmpegRoot 'LICENSE.txt') (Join-Path $licenses 'LGPL-2.1.txt')
+Copy-Item (Join-Path $ffmpegLicenses '*.txt') -Destination $licenses
+& python (Join-Path $PSScriptRoot 'collect-licenses.py') x86_64-pc-windows-msvc (Join-Path $licenses 'rust-crates.txt')
+if ($LASTEXITCODE -ne 0) { throw 'Collecting crate licenses failed' }
+Copy-Item (Join-Path $root 'packaging\THIRD_PARTY_NOTICES.txt') -Destination $stage
+# this program's own license (GPL-3.0)
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 
 # ---- portable zip
@@ -78,6 +84,22 @@ $stageMb = [math]::Round(((Get-ChildItem $stage -Recurse -File | Measure-Object 
 $zipMb = [math]::Round(((Get-Item $zip).Length / 1MB), 1)
 Write-Host "[package] folder: $stage ($stageMb MB)"
 Write-Host "[package] zip:    $zip ($zipMb MB)"
+
+# ---- unpacked copy: overwrite program files and drop DLLs / licenses no longer shipped; nothing else is
+# ---- deleted (data\ and output\ belong to the user)
+$local = Join-Path $dist $name
+try {
+    New-Item -ItemType Directory -Force $local | Out-Null
+    Copy-Item (Join-Path $stage '*') -Destination $local -Recurse -Force
+    foreach ($pattern in '*.dll', 'licenses\*.txt') {
+        $dir = Split-Path $pattern
+        Get-ChildItem (Join-Path $local $pattern) -File |
+            Where-Object { -not (Test-Path (Join-Path (Join-Path $stage $dir) $_.Name)) } | Remove-Item
+    }
+    Write-Host "[package] local:  $local"
+} catch {
+    Write-Host "[package] local copy NOT updated (is the app running from it?): $($_.Exception.Message)"
+}
 
 # ---- installer (Inno Setup)
 if ($SkipInstaller) { return }

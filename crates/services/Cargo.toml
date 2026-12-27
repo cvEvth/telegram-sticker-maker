@@ -1,0 +1,28 @@
+[package]
+name = "tsm-services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "文件与网络服务：设置、会话、清单、压缩包、导入、AI、更新检查"
+
+[dependencies]
+tsm-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+chrono = { workspace = true }
+log = { workspace = true }
+sha1 = { workspace = true }
+tempfile = { workspace = true }
+dirs = "7"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+winreg = "0.56"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }

@@ -1,7 +1,7 @@
 # 自动发版：推送 v1.2.3 这样的标签 → 在 Windows 上构建、测试、打包，
 # 然后创建 GitHub Release，上传 Windows 安装包和便携 zip。
 # 在 Actions 页面手动运行时只构建打包，产物作为构建附件保留 7 天，不发布 Release（用来试跑）。
-# 向 master 提 PR 时同样在 Windows 上构建、测试、打包，作为合并前的检查；版本号用 CMakeLists.txt 里的默认值，不发布。
+# 向 master 提 PR 时同样在 Windows 上构建、测试、打包，作为合并前的检查；版本号用 Cargo.toml 里的，不发布。
 name: Release
 
 on:
@@ -25,11 +25,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  QT_VERSION: 6.8.3
-  # 与本地开发机的 vcpkg 保持同一提交，libwebp / libzip 版本一致
-  VCPKG_COMMIT: a5f736224e85b32e25a8ffc52562333180396642
-  # BtbN 的 FFmpeg 8.1 LGPL 共享库构建（随 8.1 分支补丁版本滚动更新）
+  # BtbN 的 FFmpeg 8.1 完整版，只用来给测试生成素材；随程序分发的由 scripts/build-ffmpeg.sh 编译
   FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip
+  RUST_VERSION: 1.101.0
+  CARGO_TERM_COLOR: always
 
 jobs:
   windows:
@@ -42,49 +41,69 @@ jobs:
         shell: pwsh
         run: |
           $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') }
-               elseif ($env:GITHUB_EVENT_NAME -eq 'pull_request') { [regex]::Match((Get-Content CMakeLists.txt -Raw), 'set\(TSM_VERSION (\d+\.\d+\.\d+)\)').Groups[1].Value }
+               elseif ($env:GITHUB_EVENT_NAME -eq 'pull_request') { [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(\d+\.\d+\.\d+)"').Groups[1].Value }
                else { '${{ inputs.version }}' }
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$v' (expected x.y.z)" }
           "TSM_VERSION=$v" >> $env:GITHUB_ENV
           Write-Host "Version $v"
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: windows
-          target: desktop
-          arch: win64_msvc2022_64
-          modules: qtmultimedia qtimageformats
-          cache: true
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy
+          rustup default $env:RUST_VERSION
+          rustc --version
 
-      - name: Download FFmpeg
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Restore FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ffmpeg-slim
+          key: ffmpeg-windows-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Set up MSYS2
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            make diffutils perl
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-bzip2 mingw-w64-ucrt-x86_64-xz
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: |
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          bash scripts/build-ffmpeg.sh ffmpeg-slim "$tmp/ffmpeg-src" "$tmp/ffmpeg-build" || { tail -n 40 "$tmp"/ffmpeg-build/*.log; exit 1; }
+
+      # 编译完马上保存：后面的步骤失败或被取消时，下次也不用重新编译
+      - name: Save FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ffmpeg-slim
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: Set up FFmpeg
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ffmpeg-slim'
+          & "$dir\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          "FFMPEG_ROOT=$dir" >> $env:GITHUB_ENV
+
+      - name: Download FFmpeg for tests
         shell: pwsh
         run: |
           curl.exe -L --fail --retry 3 -o "$env:RUNNER_TEMP\ffmpeg.zip" $env:FFMPEG_URL
           Expand-Archive "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
           $dir = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1).FullName
           & "$dir\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
-          "FFMPEG_ROOT=$dir" >> $env:GITHUB_ENV
-          "QT_ROOT=$env:QT_ROOT_DIR" >> $env:GITHUB_ENV
-
-      - name: Restore vcpkg binary cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}\vcpkg-cache
-          key: vcpkg-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
-
-      - name: Set up vcpkg
-        shell: pwsh
-        run: |
-          $root = "$env:RUNNER_TEMP\vcpkg"
-          git init -q $root
-          git -C $root fetch -q --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
-          git -C $root checkout -q FETCH_HEAD
-          & "$root\bootstrap-vcpkg.bat" -disableMetrics
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
-          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
-          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
+          "TSM_TEST_FFMPEG=$dir\bin\ffmpeg.exe" >> $env:GITHUB_ENV
 
       - name: Set up Inno Setup
         shell: pwsh
@@ -94,9 +113,14 @@ jobs:
           if (-not (Test-Path $iscc)) { throw 'Inno Setup not found' }
           "ISCC=$iscc" >> $env:GITHUB_ENV
 
-      - name: Build and test
-        shell: cmd
-        run: scripts\build.bat release test
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked --workspace
+
+      - name: Build
+        run: cargo build --locked --release -p tsm-app
 
       - name: Package
         shell: pwsh
@@ -124,7 +148,7 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then v=$(grep -oE 'set\(TSM_VERSION [0-9]+\.[0-9]+\.[0-9]+\)' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
           else v='${{ inputs.version }}'; fi
           echo "TSM_VERSION=$v" >> "$GITHUB_ENV"
 

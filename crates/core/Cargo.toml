@@ -1,0 +1,15 @@
+[package]
+name = "tsm-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "贴纸规则：数据模型、命名、裁切、画质规划、多语言。不依赖 FFmpeg 和界面"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = { workspace = true }
