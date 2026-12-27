@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, Timer, TimerMode};
 use tsm_core::format::format_bytes;
 use tsm_core::model::StickerTask;
-use tsm_core::output_naming::sticker_file_name;
+use tsm_core::output_naming::{split_into_sets, sticker_file_name};
 use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 use tsm_media::encoder::{self, Encoded, Request};
@@ -374,7 +374,8 @@ impl App {
         let batch = self.converter.batch.take().expect("没有正在进行的转换");
         platform::keep_awake(false);
         self.results.save();
-        let (mut items, mut lost, mut failed) = (Vec::new(), false, 0);
+        // 每张贴纸的文件；拼图有多个
+        let (mut items, mut lost, mut failed) = (Vec::<Vec<Item>>::new(), false, 0);
         let mut number = 0;
         for (i, t) in self.doc.tasks().clone().iter().enumerate() {
             let parts = self.status[i].parts.clone();
@@ -387,16 +388,22 @@ impl App {
             let files: Option<Vec<_>> = parts.iter().map(|k| self.results.verify(k).map(|f| f.0)).collect();
             let crop_radius = if parts.len() > 1 { 0.0 } else { t.crop_radius };
             match files {
-                Some(files) => items.extend(files.into_iter().enumerate().map(|(n, staged_file)| Item {
-                    task_id: t.id.clone(),
-                    staged_file,
-                    file_name: sticker_file_name(first + n, &t.emoji, t.output_extension()),
-                    target_dir: self.target_dir(t),
-                    emoji: t.emoji.clone(),
-                    keywords: t.keywords.clone(),
-                    crop_radius,
-                    keep_source: true,
-                })),
+                Some(files) => items.push(
+                    files
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, staged_file)| Item {
+                            task_id: t.id.clone(),
+                            staged_file,
+                            file_name: sticker_file_name(first + n, &t.emoji, t.output_extension()),
+                            target_dir: self.target_dir(t),
+                            emoji: t.emoji.clone(),
+                            keywords: t.keywords.clone(),
+                            crop_radius,
+                            keep_source: true,
+                        })
+                        .collect(),
+                ),
                 None if self.status[i].is_failed() => failed += 1,
                 None => lost = true,
             }
@@ -416,11 +423,19 @@ impl App {
         self.touch();
         let (zip, dir) = (self.settings.output_as_zip, self.settings.effective_output_dir());
         let options = packager::Options { prefix: self.settings.output_prefix().into(), ..Default::default() };
+        let limit = if self.one_place() { self.settings.output_mode.set_limit() } else { usize::MAX };
         spawn("打包", move || {
-            let packed = packager::package(&items, zip, &dir, &tsm_services::now_stamp(), &options, &mut |_| {});
-            let count = items.len();
+            let sizes: Vec<usize> = items.iter().map(Vec::len).collect();
+            let count = sizes.iter().sum();
+            let sets: Vec<Vec<Item>> = split_into_sets(&sizes, limit).into_iter().map(|r| items[r].concat()).collect();
+            let packed = packager::package_sets(&sets, zip, &dir, &tsm_services::now_stamp(), &options);
             post(move |a| a.packed(packed, count, failed, zip));
         });
+    }
+
+    /// 输出都放在一起（分别放到原文件旁边时，每处各是一批，不按包的上限来分）
+    pub fn one_place(&self) -> bool {
+        self.settings.output_as_zip || !self.settings.save_beside_source
     }
 
     pub fn target_dir(&self, t: &StickerTask) -> std::path::PathBuf {
@@ -436,6 +451,7 @@ impl App {
             self.warn(tr!("输出失败: {error}", error = packed.error));
             return;
         };
+        let sets = packed.locations.len();
         self.last_output = Some(place.clone());
         self.call_attention();
         // 一张拼图会做出很多个表情，所以按个数说；失败的按列表里的张数算
@@ -456,11 +472,17 @@ impl App {
             OutputMode::Sticker => tr!("标准贴纸，512 像素"),
             OutputMode::Emoji => tr!("自定义表情，100 像素"),
         };
-        let text = if failed > 0 {
+        let mut text = if failed > 0 {
             tr!("{kind}。失败的已标红，点它可以看原因、单独重试。", kind = kind)
         } else {
             tr!("{kind}，都在 Telegram 的体积限制以内。", kind = kind)
         };
+        if self.one_place() && sets > 1 {
+            text = format!(
+                "{text}\n{}",
+                tr!("一个包最多 {max} 个，所以分成了 {n} 份，请分别建包。", max = self.settings.output_mode.set_limit(), n = sets)
+            );
+        }
         m.set_done_text(text.into());
         m.set_done_place(place.to_string_lossy().as_ref().into());
         m.set_done_zip(zip);

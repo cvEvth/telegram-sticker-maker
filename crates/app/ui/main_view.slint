@@ -1,6 +1,6 @@
 // 主界面：顶栏 / 贴纸网格 / 右侧属性栏 / 底部转换栏
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Chip, Icon, Label, Hint, Segmented, Bar, Spinner } from "widgets.slint";
+import { Button, ButtonKind, Chip, Icon, Label, Hint, Segmented, Bar, Spinner, TipSpot } from "widgets.slint";
 import { Grid, Inspector, Main, Layer } from "api.slint";
 import { StickerGrid } from "grid.slint";
 import { InspectorPanel } from "inspector.slint";
@@ -108,6 +108,14 @@ component BottomBar {
             Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
             Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
             Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出成什么、放在哪里"); clicked => { Main.layer = Layer.output; } }
+            if Main.count-text != "": Text {
+                text: Main.count-text;
+                color: Main.count-over ? Theme.warn : Theme.muted;
+                font-size: Theme.f-sm;
+                vertical-alignment: center;
+                count := TouchArea { }
+                TipSpot { text: Main.count-tip; hover: count.has-hover; }
+            }
             Hint { text: Main.status; horizontal-stretch: 1; overflow: elide; horizontal-alignment: right; }
             Button {
                 height: 36px;

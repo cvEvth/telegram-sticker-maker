@@ -211,6 +211,25 @@ pub fn package(items: &[Item], as_zip: bool, zip_dir: &Path, stamp: &str, option
     result
 }
 
+/// 一个包放不下时分成几个，各自成一个压缩包 / 文件夹，名称结尾加 _1、_2……
+pub fn package_sets(sets: &[Vec<Item>], as_zip: bool, zip_dir: &Path, stamp: &str, options: &Options) -> Packaged {
+    if let [items] = sets {
+        return package(items, as_zip, zip_dir, stamp, options, &mut |_| {});
+    }
+    let mut all = Packaged::default();
+    for (i, items) in sets.iter().enumerate() {
+        let one = package(items, as_zip, zip_dir, &format!("{stamp}_{}", i + 1), options, &mut |_| {});
+        all.ok |= one.ok;
+        all.locations.extend(one.locations);
+        all.final_paths.extend(one.final_paths);
+        all.log_lines.extend(one.log_lines);
+        if !one.ok {
+            all.error = one.error;
+        }
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +295,17 @@ mod tests {
 }
 "#;
         assert_eq!(json, expected);
+    }
+
+    #[test]
+    fn several_sets_get_their_own_archives() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sets = [vec![item(tmp.path(), "a", "001.webm")], vec![item(tmp.path(), "b", "002.webm")]];
+        let r = package_sets(&sets, true, tmp.path(), "S", &Options::default());
+        assert!(r.ok);
+        assert_eq!(r.locations, [tmp.path().join("TG_Stickers_S_1.zip"), tmp.path().join("TG_Stickers_S_2.zip")]);
+        let r = package_sets(&sets[..1], true, tmp.path(), "S", &Options::default());
+        assert_eq!(r.locations, [tmp.path().join("TG_Stickers_S.zip")]);
     }
 
     #[test]

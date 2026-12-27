@@ -12,6 +12,16 @@ pub enum OutputMode {
     Emoji,
 }
 
+impl OutputMode {
+    /// 一个包最多放多少个
+    pub fn set_limit(self) -> usize {
+        match self {
+            OutputMode::Sticker => STICKER_SET_LIMIT,
+            OutputMode::Emoji => EMOJI_SET_LIMIT,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EncodePreset {
@@ -54,6 +64,10 @@ pub const EMOJI_LIMIT: u64 = 64 * 1024;
 /// 视频规划时留一点余量，硬上限仍是上面的值
 pub const STICKER_VIDEO_TARGET: u64 = 252 * 1024;
 pub const EMOJI_VIDEO_TARGET: u64 = 60 * 1024;
+
+/// 一个贴纸包、一个自定义表情包最多放多少个
+pub const STICKER_SET_LIMIT: usize = 120;
+pub const EMOJI_SET_LIMIT: usize = 200;
 
 pub const MAX_FPS: f64 = 30.0;
 pub const OFFICIAL_MAX_DURATION: f64 = 3.0;

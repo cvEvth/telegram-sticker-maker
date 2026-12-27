@@ -38,6 +38,7 @@
     "one": "{n} emoji is ready",
     "many": "All {n} emoji are ready"
   },
+  "{n} 个，会分成 {sets} 包": "{n}, will be split into {sets} packs",
   "{n} 张的表情都配好了": {
     "one": "Picked an emoji for {n} sticker",
     "many": "Picked emoji for all {n} stickers"
@@ -61,6 +62,9 @@
   "、": ", ",
   "「{word}」已存在": "“{word}” is already added",
   "「{word}」需要 {need} 字符，还剩 {left}": "“{word}” needs {need} characters, {left} left",
+  "一个包最多 {max} 个，所以分成了 {n} 份，请分别建包。": "A pack holds up to {max}, so the output is split into {n} parts. Create a pack for each.",
+  "一个表情包最多放 {max} 个表情，拼图的每一格都算一个": "An emoji pack holds up to {max} emoji; every mosaic tile counts",
+  "一个贴纸包最多放 {max} 个贴纸": "A sticker pack holds up to {max} stickers",
   "一张大图切成多个小表情，按行发出来拼成整图": "Cut one picture into many emoji that form it again when sent row by row",
   "一张贴纸放不下更多表情了": "This sticker can’t hold any more emoji",
   "一条消息最多 100 个自定义表情。手机屏幕窄，每行太多可能会自动换行。": "A message holds up to 100 custom emoji. On narrow phone screens, long rows may wrap.",

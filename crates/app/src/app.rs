@@ -11,6 +11,8 @@ use parking_lot::Mutex;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tsm_core::i18n::{self, Lang};
 use tsm_core::model::StickerTask;
+use tsm_core::output_naming::split_into_sets;
+use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 use tsm_media::Cancel;
 use tsm_services::paths;
@@ -401,6 +403,24 @@ impl App {
                 None if todo > 0 && ready > 0 => tr!("{ready} 张已就绪，没改动的不会重新转换", ready = ready),
                 None if todo > 0 => String::new(),
                 None => tr!("全部就绪，共 {size}", size = tsm_core::format::format_bytes(self.ready_bytes())),
+            }
+            .into(),
+        );
+        // 离一个包的上限还有多远
+        let sizes: Vec<usize> = self.status.iter().map(|s| s.parts.len()).collect();
+        let (total, limit) = (sizes.iter().sum::<usize>(), self.settings.output_mode.set_limit());
+        let over = total > limit && self.one_place();
+        let count = match over {
+            true => tr!("{n} 个，会分成 {sets} 包", n = total, sets = split_into_sets(&sizes, limit).len()),
+            false if total == 0 || !self.one_place() => String::new(),
+            false => format!("{total} / {limit}"),
+        };
+        m.set_count_text(count.into());
+        m.set_count_over(over);
+        m.set_count_tip(
+            match self.settings.output_mode {
+                OutputMode::Sticker => tr!("一个贴纸包最多放 {max} 个贴纸", max = limit),
+                OutputMode::Emoji => tr!("一个表情包最多放 {max} 个表情，拼图的每一格都算一个", max = limit),
             }
             .into(),
         );

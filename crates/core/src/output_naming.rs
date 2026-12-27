@@ -48,6 +48,22 @@ pub fn unique_file_name(dir: &Path, file_name: &str) -> String {
     first_free_name(file_name, |c| dir.join(c).exists())
 }
 
+/// 按顺序分成几个包，每包不超过 `limit` 个。`sizes` 是每张贴纸的文件数，同一张（拼图）不拆到两个包里
+pub fn split_into_sets(sizes: &[usize], limit: usize) -> Vec<std::ops::Range<usize>> {
+    let (mut sets, mut from, mut total) = (Vec::new(), 0, 0);
+    for (i, &n) in sizes.iter().enumerate() {
+        if total > 0 && total + n > limit {
+            sets.push(from..i);
+            (from, total) = (i, 0);
+        }
+        total += n;
+    }
+    if from < sizes.len() {
+        sets.push(from..sizes.len());
+    }
+    sets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +104,13 @@ mod tests {
         std::fs::write(dir.path().join("a.zip"), b"x").unwrap();
         assert_eq!(unique_file_name(dir.path(), "a.zip"), "a_2.zip");
         assert_eq!(unique_file_name(dir.path(), "b.zip"), "b.zip");
+    }
+
+    #[test]
+    fn sets_keep_order_and_never_cut_a_mosaic() {
+        assert_eq!(split_into_sets(&[], 200), []);
+        assert_eq!(split_into_sets(&[1; 200], 200), [0..200]);
+        assert_eq!(split_into_sets(&[1; 201], 200), [0..200, 200..201]);
+        assert_eq!(split_into_sets(&[100, 60, 1, 100, 100, 1], 200), [0..3, 3..5, 5..6]);
     }
 }
