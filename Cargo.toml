@@ -27,7 +27,57 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# 界面和杂项按体积优化，处理画面、压缩和校验的部分按速度优化
 [profile.release]
+opt-level = "s"
 lto = "thin"
-codegen-units = 4
+codegen-units = 1
 strip = true
+
+[profile.release.package.tsm-core]
+opt-level = 3
+
+[profile.release.package.tsm-media]
+opt-level = 3
+
+[profile.release.package.libwebp-sys2]
+opt-level = 3
+
+[profile.release.package.image]
+opt-level = 3
+
+[profile.release.package.image-webp]
+opt-level = 3
+
+[profile.release.package.png]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.fdeflate]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.zlib-rs]
+opt-level = 3
+
+[profile.release.package.zip]
+opt-level = 3
+
+[profile.release.package.sha1]
+opt-level = 3
+
+[profile.release.package.crc32fast]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.cpal]
+opt-level = 3
