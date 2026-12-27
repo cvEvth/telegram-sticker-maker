@@ -86,7 +86,7 @@ impl App {
                 let p = a.ui.global::<Prefs>();
                 p.set_ai_key(config.api_key.into());
                 p.set_ai_ok(state.is_ok());
-                p.set_ai_note(state.map_or_else(|e| e, |()| tr!("已保存，可以用了")).into());
+                p.set_ai_note(state.map_or_else(|e| e, |()| tr!("已保存")).into());
             });
         });
     }
@@ -156,7 +156,7 @@ impl App {
         spawn("统计缓存", move || {
             let total: u64 = dirs.iter().map(|d| folder_size(d)).sum();
             post(move |a| {
-                let text = if total == 0 { tr!("没有缓存") } else { tr!("已用 {size}", size = format_bytes(total)) };
+                let text = if total == 0 { tr!("无缓存") } else { tr!("已用 {size}", size = format_bytes(total)) };
                 a.ui.global::<Prefs>().set_cache_text(text.into());
             });
         });
@@ -164,7 +164,7 @@ impl App {
 
     fn clear_cache(&mut self) {
         if self.converter.is_busy() || self.activity.is_some() {
-            self.toast(tr!("正在忙，等做完再清"));
+            self.toast(tr!("任务进行中，请稍后清除"));
             return;
         }
         // 列表里正在用的导入素材和粘贴图片不能删
@@ -221,7 +221,7 @@ pub fn connect(ui: &AppWindow) {
     p.on_pick_output(|| {
         with(|a| {
             let dir = a.settings.output_root();
-            a.choose_folder(tr!("保存到哪里？"), Some(dir), |a, dir| a.set(|s| s.output_dir = dir.to_string_lossy().into_owned()));
+            a.choose_folder(tr!("选择保存位置"), Some(dir), |a, dir| a.set(|s| s.output_dir = dir.to_string_lossy().into_owned()));
         })
     });
     p.on_reset_output(|| with(|a| a.set(|s| s.output_dir.clear())));
@@ -243,7 +243,7 @@ pub fn connect(ui: &AppWindow) {
     p.on_pick_data(|| {
         with(|a| {
             let dir = a.data_dir.clone();
-            a.choose_folder(tr!("数据放到哪里？"), Some(dir), |a, dir| a.switch_data_dir(dir.to_string_lossy().into_owned()));
+            a.choose_folder(tr!("选择数据目录"), Some(dir), |a, dir| a.switch_data_dir(dir.to_string_lossy().into_owned()));
         })
     });
     p.on_reset_data(|| with(|a| a.switch_data_dir(String::new())));

@@ -27,7 +27,7 @@ export component ShapeFields {
                 Hint { text: ShapeView.aspect-note; }
             }
             Choices { options: ShapeView.aspects; current: ShapeView.aspect; selected(i) => { ShapeView.set-aspect(i); } }
-            Hint { text: T.t("按每张自己的画面居中裁切；要挪位置，双击那张单独调"); wrap: word-wrap; }
+            Hint { text: T.t("以各自画面中心为基准裁切"); wrap: word-wrap; }
         }
         VerticalLayout {
             spacing: 7px;

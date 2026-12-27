@@ -27,7 +27,7 @@ pub fn resolve_path(raw_path: &str, base_dir: Option<&Path>, file_name: &str) ->
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LoadError {
-    /// 找不到源文件
+    /// 找不到原文件
     Missing(String),
     /// 文件在但解析失败
     Failed(String),
@@ -43,7 +43,7 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 /// 还原一条记录：找文件 → 文件未变且有缓存的解析结果就直接用，否则调用 `probe` 解析。只在工作线程调用
 pub fn load(entry: &Entry, base_dir: Option<&Path>, probe: &dyn Fn(&Path) -> Result<MediaInfo, String>) -> Result<StickerTask, LoadError> {
     let saved = &entry.task;
-    let path = resolve_path(&saved.input_path, base_dir, &saved.info.file_name).ok_or_else(|| LoadError::Missing(tr!("找不到源文件")))?;
+    let path = resolve_path(&saved.input_path, base_dir, &saved.info.file_name).ok_or_else(|| LoadError::Missing(tr!("找不到原文件")))?;
 
     let (mtime, size) = crate::mtime_and_size(&path);
     let info = if entry.has_media && size == entry.media_file_size && mtime == entry.media_mtime {
@@ -154,6 +154,6 @@ mod tests {
         assert_eq!((t.info.file_name.as_str(), t.info.file_size, t.info.is_video), ("a.mp4", 4, true));
 
         entry.task.input_path = "none.mp4".into();
-        assert_eq!(load(&entry, Some(tmp.path()), &probe), Err(LoadError::Missing("找不到源文件".into())));
+        assert_eq!(load(&entry, Some(tmp.path()), &probe), Err(LoadError::Missing("找不到原文件".into())));
     }
 }

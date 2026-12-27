@@ -115,7 +115,7 @@ impl App {
 
     fn show_emoji(&mut self, query: &str) {
         let list = if query.trim().is_empty() {
-            let mut list = vec![header(tr!("最近用过"))];
+            let mut list = vec![header(tr!("最近使用"))];
             list.extend(rows(self.recent().into_iter()));
             for group in 0..9 {
                 list.push(header(group_name(group)));
@@ -124,15 +124,14 @@ impl App {
             list
         } else {
             let found = search(query);
-            let mut list =
-                vec![header(if found.is_empty() { tr!("没找到，换个词试试") } else { tr!("找到 {n} 个", n = found.len()) })];
+            let mut list = vec![header(if found.is_empty() { tr!("无匹配结果") } else { tr!("{n} 个结果", n = found.len()) })];
             list.extend(rows(found.into_iter()));
             list
         };
         self.ui.global::<Inspector>().set_rows(ModelRc::from(Rc::new(VecModel::from(list))));
     }
 
-    /// 分类标题所在的行；0 是“最近用过”
+    /// 分类标题所在的行；0 是“最近使用”
     fn emoji_row(&self, tab: usize) -> i32 {
         let mut row = 0;
         if tab > 0 {
@@ -159,7 +158,7 @@ impl App {
         // 逐张快速挑选时直接换掉旧的；否则可以给一张配好几个
         let next = if advance { Some(symbol.to_owned()) } else { toggled(&ui.get_emoji(), symbol) };
         let Some(next) = next else {
-            ui.set_emoji_note(tr!("一张贴纸放不下更多表情了").into());
+            ui.set_emoji_note(tr!("已达表情数量上限").into());
             return;
         };
         self.set_emoji(&ids, &next);
@@ -185,7 +184,7 @@ impl App {
         let before = self.select.current.clone();
         self.move_selection(i64::from(by), false);
         if by > 0 && self.select.current == before {
-            self.toast(tr!("已经是最后一张了"));
+            self.toast(tr!("已是最后一张"));
         }
     }
 }

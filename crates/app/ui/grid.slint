@@ -153,8 +153,8 @@ component StickerCard {
         width: parent.width - 28px;
         height: 28px;
         visible: hot && !Grid.dragging;
-        cut := HoverButton { x: 0; icon: Icons.scissors; tip: T.t("剪辑与裁切（双击也行）"); clicked => { Grid.open(card.index); } }
-        del := HoverButton { x: parent.width - self.width; icon: Icons.close; tip: T.t("移除（可撤销）"); clicked => { Grid.remove(card.index); } }
+        cut := HoverButton { x: 0; icon: Icons.scissors; tip: T.t("剪辑与裁切（双击）"); clicked => { Grid.open(card.index); } }
+        del := HoverButton { x: parent.width - self.width; icon: Icons.close; tip: T.t("移除"); clicked => { Grid.remove(card.index); } }
     }
 
     HorizontalLayout {

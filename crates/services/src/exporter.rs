@@ -118,7 +118,7 @@ pub fn export_sources(jobs: &[ExportJob], settings: &ExportSettings, cancel: &At
         let abs = absolute_slashed(input);
         if !input.is_file() {
             summary.missing += 1;
-            on_event(finished(id, ExportStatus::Failed, tr!("源文件缺失"), 0));
+            on_event(finished(id, ExportStatus::Failed, tr!("原文件缺失"), 0));
             continue;
         }
         if let Entry::Vacant(slot) = source_rel.entry(abs) {
@@ -129,7 +129,7 @@ pub fn export_sources(jobs: &[ExportJob], settings: &ExportSettings, cancel: &At
             if settings.as_zip {
                 entries.push(zip_io::Entry::file(rel.as_str(), input));
             } else {
-                on_event(ExportEvent::Progress { id, percent: 10, text: tr!("复制原片...") });
+                on_event(ExportEvent::Progress { id, percent: 10, text: tr!("复制原片…") });
                 if !copy_replacing(input, &output.join(&rel)) {
                     summary.failed += 1;
                     on_event(finished(id, ExportStatus::Failed, tr!("复制失败"), 0));
@@ -162,7 +162,7 @@ pub fn export_sources(jobs: &[ExportJob], settings: &ExportSettings, cancel: &At
 
     if settings.as_zip {
         entries.push(zip_io::Entry::data(import_source::LIST_FILE_NAME, json));
-        on_event(ExportEvent::Packaging { text: tr!("正在写入压缩包...") });
+        on_event(ExportEvent::Packaging { text: tr!("正在写入压缩包…") });
         let mut last_percent = None;
         let written = zip_io::write_stored(&output, &entries, cancel, &mut |f| {
             let percent = (f * 100.0) as u8;
@@ -232,7 +232,7 @@ pub fn export_trimmed(
         on_event(ExportEvent::Started { id });
         if !Path::new(&job.task.input_path).is_file() {
             summary.missing += 1;
-            on_event(finished(id, ExportStatus::Failed, tr!("源文件缺失"), 0));
+            on_event(finished(id, ExportStatus::Failed, tr!("原文件缺失"), 0));
             continue;
         }
         let work_dir = batch_dir.join(format!("task_{}", i + 1));
@@ -274,7 +274,7 @@ pub fn export_trimmed(
     }
 
     if !items.is_empty() {
-        on_event(ExportEvent::Packaging { text: tr!("正在写出文件...") });
+        on_event(ExportEvent::Packaging { text: tr!("正在输出文件…") });
         let options = packager::Options { prefix: TRIMMED_PREFIX.into(), stickers: false };
         let result = packager::package(&items, settings.as_zip, &settings.dest_dir, &crate::now_stamp(), &options, &mut |_| {});
         summary.locations = result.locations;
@@ -380,7 +380,7 @@ mod tests {
         let jobs = [job(clip_a.clone()), job(clip_b), job(task_for(&f.image)), job(missing)];
         let (s, texts) = texts_of(|on| export_sources(&jobs, &settings, &AtomicBool::new(false), on));
         assert_eq!((s.exported, s.missing), (3, 1));
-        assert_eq!(texts[&missing_id], "源文件缺失");
+        assert_eq!(texts[&missing_id], "原文件缺失");
         assert_eq!(s.locations.len(), 1);
         let zip = &s.locations[0];
         assert!(zip.file_name().unwrap().to_string_lossy().starts_with("sticker_bundle_"));

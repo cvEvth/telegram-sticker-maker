@@ -56,7 +56,7 @@ const MEMORY_LIMIT: usize = 160 << 20;
 /// 同步执行，只在工作线程调用
 pub fn encode(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
     if !Path::new(&request.task.input_path).is_file() {
-        return Err(Error::new(tr!("源文件不存在"), 0));
+        return Err(Error::new(tr!("原文件不存在"), 0));
     }
     if request.task.info.is_video { encode_video(request, cancel, progress) } else { encode_still(request, cancel, progress) }
 }
@@ -98,7 +98,7 @@ pub(crate) fn plan_for(
 fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Arc<Sheet>> {
     // 其他块都在等这一份，多用些线程
     let threads = (request.threads * 2).min(8);
-    let label = tr!("处理画面...");
+    let label = tr!("处理画面…");
     let sheet = tile
         .shared
         .get(|| Sheet::prepare(request.task, tile, request.preset, threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label)))?;
@@ -114,7 +114,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         Some(plan) => plan,
         None => {
             if duration > encode_plan::SHORT_CLIP_SECONDS {
-                progress(0.02, &tr!("分析画面运动..."));
+                progress(0.02, &tr!("分析画面运动…"));
             }
             plan_for(task, content_size(task), request.mode, request.preset, request.threads, cancel)?
         }
@@ -132,7 +132,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
     loop {
         // 帧率变了才需要重新处理画面
         if clip.as_ref().is_none_or(|c| (c.fps - state.fps).abs() > 1e-6) {
-            let label = join(&note, &tr!("处理画面..."));
+            let label = join(&note, &tr!("处理画面…"));
             let to = from + (0.95 - from) * 0.3;
             clip = Some(match &sheet {
                 Some((sheet, index)) => Clip::of_tile(sheet, *index, plan.canvas, state.fps),
@@ -144,7 +144,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let source = clip.as_mut().unwrap();
 
         if plan.two_pass && stats.is_none() {
-            let label = join(&note, &tr!("第一遍分析..."));
+            let label = join(&note, &tr!("第一遍分析…"));
             let to = from + (0.95 - from) * 0.15;
             let mut text = String::new();
             let encoder = open_encoder(&plan, source, &state, request.threads, Pass::First)?;
@@ -152,7 +152,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
             stats = Some(text);
             from = to;
         }
-        let label = join(&note, &if plan.two_pass { tr!("第二遍编码...") } else { tr!("编码中...") });
+        let label = join(&note, &if plan.two_pass { tr!("第二遍编码…") } else { tr!("编码中…") });
         let to = from + (0.96 - from) * 0.8;
         let pass = stats.clone().map_or(Pass::Single, Pass::Second);
         let encoder = open_encoder(&plan, source, &state, request.threads, pass)?;
@@ -190,7 +190,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let _ = std::fs::remove_file(request.output);
         return Err(Error::new(tr!("无法将体积压缩至 {limit}KB 以内", limit = plan.limit_bytes / 1024), 0));
     };
-    progress(0.97, &tr!("写入文件..."));
+    progress(0.97, &tr!("写入文件…"));
     source.fps = best_fps;
     let size = mux(&plan, source, &state, request.threads, &coded, request.output)?;
     // 3 秒破限：保留全部帧，只把文件头时长改写为 2.99 秒
@@ -429,7 +429,7 @@ fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
     let task = request.task;
     let limit = encode_plan::static_limit_bytes(request.mode) as usize;
 
-    progress(0.05, &tr!("处理画面..."));
+    progress(0.05, &tr!("处理画面…"));
     let (canvas, image) = if let Some(tile) = &request.tile {
         let mut raw = Vec::new();
         sheet_of(request, tile, cancel, progress)?.read(tile.index, 0, &mut raw)?;
@@ -443,14 +443,14 @@ fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         (canvas, Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?.packed(4))
     };
 
-    progress(0.3, &tr!("压缩图片..."));
+    progress(0.3, &tr!("压缩图片…"));
     let (data, summary) = smallest_loss(limit, |mode| {
         check(cancel)?;
         webp::encode(&image, canvas.w, canvas.h, mode)
     })?
-    .ok_or_else(|| Error::new(tr!("静态图片无法压到 {limit}KB 以内", limit = limit / 1024), 0))?;
+    .ok_or_else(|| Error::new(tr!("无法将静态图片压缩至 {limit}KB 以内", limit = limit / 1024), 0))?;
     check(cancel)?;
-    progress(0.97, &tr!("写入文件..."));
+    progress(0.97, &tr!("写入文件…"));
     let size = commit(request.output, |part| std::fs::write(part, &data).map_err(|_| Error::new(tr!("无法写入输出文件"), 0)))?;
     Ok(Encoded { size, canvas, fps: 0.0, summary })
 }

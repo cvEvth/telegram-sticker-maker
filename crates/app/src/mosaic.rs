@@ -39,7 +39,7 @@ impl App {
             |t: &Arc<StickerTask>| t.info.is_valid() && !self.is_missing(t) && Mosaic::fit(area_of(t), DEFAULT_COLUMNS, None).is_some();
         let tasks: Vec<_> = self.selected_tasks().into_iter().filter(able).collect();
         let Some(t) = self.current_task().filter(able).or_else(|| tasks.first().cloned()) else {
-            self.warn(tr!("画面太小，切不成拼图"));
+            self.warn(tr!("画面尺寸过小，无法切分"));
             return;
         };
         let (cols, rows) = t.mosaic.unwrap_or((DEFAULT_COLUMNS, 0));
@@ -61,7 +61,7 @@ impl App {
         ui.set_editing(tasks.iter().any(|t| t.mosaic.is_some()));
         ui.set_note(
             if tasks.len() > 1 {
-                tr!("选中的 {n} 张都这样切。没改行数的话，各自按自己的比例来定", n = tasks.len())
+                tr!("应用于选中的 {n} 张；未指定行数时，按各自比例计算。", n = tasks.len())
             } else {
                 String::new()
             }
@@ -120,7 +120,7 @@ impl App {
         // 拼图只能用自定义表情来拼
         self.set(|s| s.output_mode = OutputMode::Emoji);
         self.changed();
-        self.undoable(tr!("转换时会切成 {n} 个表情。发送时按编号来，每行 {cols} 个", n = count, cols = cols));
+        self.undoable(tr!("转换后输出 {n} 个表情，按编号发送，每行 {cols} 个", n = count, cols = cols));
     }
 
     fn clear_mosaic(&mut self) {
@@ -133,7 +133,7 @@ impl App {
             }
         });
         self.changed();
-        self.undoable(tr!("不切了，会作为一整张输出"));
+        self.undoable(tr!("已取消拼图"));
     }
 }
 

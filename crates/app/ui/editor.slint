@@ -451,9 +451,9 @@ component Transport {
     height: 36px;
     HorizontalLayout {
         spacing: 4px;
-        Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("后退一小步 (←)，按住 Shift 是一大步"); clicked => { Editor.step(-1); } }
+        Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("后退 (←)，大步 (Shift+←)，逐帧 (Ctrl+←)"); clicked => { Editor.step(-1); } }
         Button { icon: Editor.playing ? Icons.pause : Icons.play; has-icon: true; kind: ButtonKind.primary; min-width: 44px; tip: T.t("播放 / 暂停 (空格)"); clicked => { Editor.toggle-play(); } }
-        Button { icon: Icons.skip-forward; has-icon: true; kind: ButtonKind.ghost; tip: T.t("前进一小步 (→)，按住 Shift 是一大步"); clicked => { Editor.step(1); } }
+        Button { icon: Icons.skip-forward; has-icon: true; kind: ButtonKind.ghost; tip: T.t("前进 (→)，大步 (Shift+→)，逐帧 (Ctrl+→)"); clicked => { Editor.step(1); } }
         Rectangle {
             width: 164px;
             HorizontalLayout {
@@ -463,9 +463,9 @@ component Transport {
                 Text { text: " / " + Editor.total-text; color: Theme.muted; vertical-alignment: center; }
             }
         }
-        Button { icon: Icons.repeat; has-icon: true; kind: ButtonKind.ghost; checked: Editor.looping; tip: T.t("只循环播放选中的片段 (L)"); clicked => { Editor.toggle-loop(); } }
-        Button { text: Editor.speed-text; kind: ButtonKind.ghost; min-width: 54px; tip: T.t("播放速度，点一下换一档（, 减速  . 加速）"); clicked => { Editor.speed(0); } }
-        Button { icon: Editor.muted ? Icons.mute : Icons.volume; has-icon: true; kind: ButtonKind.ghost; tip: T.t("开关声音。贴纸本身没有声音"); clicked => { Editor.toggle-mute(); } }
+        Button { icon: Icons.repeat; has-icon: true; kind: ButtonKind.ghost; checked: Editor.looping; tip: T.t("循环播放当前片段 (L)"); clicked => { Editor.toggle-loop(); } }
+        Button { text: Editor.speed-text; kind: ButtonKind.ghost; min-width: 54px; tip: T.t("播放速度 (, / .)"); clicked => { Editor.speed(0); } }
+        Button { icon: Editor.muted ? Icons.mute : Icons.volume; has-icon: true; kind: ButtonKind.ghost; tip: T.t("预览声音（成品无声）"); clicked => { Editor.toggle-mute(); } }
         Hint { text: Editor.length-hint; color: Editor.too-long ? Theme.warn : Theme.muted; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
     }
 }
@@ -484,7 +484,7 @@ component Trim {
     height: 36px;
     HorizontalLayout {
         spacing: 6px;
-        Button { text: T.t("从这里开始"); tip: T.t("把播放位置设为起点 ( [ )"); clicked => { Editor.mark-start(); } }
+        Button { text: T.t("设为起点"); tip: T.t("将播放位置设为起点 ( [ )"); clicked => { Editor.mark-start(); } }
         TimeField {
             live: Editor.start-text;
             label: T.t("起点");
@@ -498,10 +498,10 @@ component Trim {
             accepted(t) => { Editor.set-end(t); self.text = Editor.end-text; Editor.typed(); }
             left => { if (self.text != Editor.end-text) { Editor.set-end(self.text); self.text = Editor.end-text; } }
         }
-        Button { text: T.t("到这里结束"); tip: T.t("把播放位置设为终点 ( ] )"); clicked => { Editor.mark-end(); } }
+        Button { text: T.t("设为终点"); tip: T.t("将播放位置设为终点 ( ] )"); clicked => { Editor.mark-end(); } }
         Rectangle { horizontal-stretch: 1; min-width: 0px; }
-        Button { icon: Icons.zoom; has-icon: true; kind: ButtonKind.ghost; tip: T.t("时间轴放大到这一段 (F)。滚轮也能缩放，按住 Shift 是平移"); clicked => { Editor.fit-clip(); } }
-        Button { text: T.t("全长"); kind: ButtonKind.ghost; enabled: Editor.zoomed; tip: T.t("时间轴显示整段视频 (0)"); clicked => { Editor.show-all(); } }
+        Button { icon: Icons.zoom; has-icon: true; kind: ButtonKind.ghost; tip: T.t("缩放至当前片段 (F)；滚轮缩放，Shift+滚轮平移"); clicked => { Editor.fit-clip(); } }
+        Button { text: T.t("全长"); kind: ButtonKind.ghost; enabled: Editor.zoomed; tip: T.t("显示整段视频 (0)"); clicked => { Editor.show-all(); } }
     }
 }
 
@@ -566,10 +566,10 @@ component ClipStrip {
                     alignment: center;
                     spacing: 5px;
                     HorizontalLayout { alignment: center; Icon { source: Icons.plus; color: na.has-hover ? Theme.accent-text : Theme.muted; } }
-                    Text { text: T.t("再截一段"); color: na.has-hover ? Theme.accent-text : Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
+                    Text { text: T.t("添加片段"); color: na.has-hover ? Theme.accent-text : Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }
                 }
                 na := TouchArea { mouse-cursor: pointer; clicked => { Editor.add-clip(); } }
-                TipSpot { text: T.t("从播放位置开始新加一个片段 (N)"); hover: na.has-hover; pressed: na.pressed; }
+                TipSpot { text: T.t("从播放位置添加片段 (N)"); hover: na.has-hover; pressed: na.pressed; }
             }
         }
     }
@@ -608,8 +608,8 @@ component Side {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        Button { text: Editor.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
-                        if Editor.tile-cols > 0: Button { text: T.t("锁定") + " " + Editor.tile-cols + ":" + Editor.tile-rows; checked: Editor.tile-locked; horizontal-stretch: 1; tip: T.t("裁切框保持这个比例，正好切成整数块，边上不浪费"); clicked => { Editor.lock-tiles(); } }
+                        Button { text: Editor.tile-cols > 0 ? T.t("修改拼图…") : T.t("表情拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("将画面切分为多个自定义表情"); clicked => { MosaicView.open(); } }
+                        if Editor.tile-cols > 0: Button { text: T.t("锁定") + " " + Editor.tile-cols + ":" + Editor.tile-rows; checked: Editor.tile-locked; horizontal-stretch: 1; tip: T.t("将裁切框锁定为拼图比例"); clicked => { Editor.lock-tiles(); } }
                     }
                 }
                 VerticalLayout {
@@ -628,7 +628,7 @@ component Side {
                     spacing: 6px;
                     Button { text: T.t("左右镜像"); icon: Icons.flip; has-icon: true; checked: Editor.mirror; horizontal-stretch: 1; tip: T.t("镜像 (M)"); clicked => { Editor.toggle-mirror(); } }
                 }
-                if Editor.clip-count > 1: Button { text: T.t("裁切大小和圆角用到所有片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
+                if Editor.clip-count > 1: Button { text: T.t("裁切和圆角应用于全部片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
                 Rectangle { height: 1px; background: Theme.line; }
                 EmojiField { }
                 KeywordField { }
@@ -655,7 +655,7 @@ export component EditorView {
                 }
                 Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
                 Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
-                Button { text: T.t("完成"); icon: Icons.check; has-icon: true; kind: ButtonKind.primary; min-width: 96px; tip: T.t("改动已经自动保存"); clicked => { Editor.done(); } }
+                Button { text: T.t("完成"); icon: Icons.check; has-icon: true; kind: ButtonKind.primary; min-width: 96px; tip: T.t("更改已自动保存"); clicked => { Editor.done(); } }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
         }

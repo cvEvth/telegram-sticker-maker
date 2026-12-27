@@ -77,12 +77,12 @@ export component EmojiField inherits Field {
             }
             ea := TouchArea { mouse-cursor: pointer; clicked => { Inspector.open-emoji(); } }
         }
-        Button { height: 42px; width: 42px; icon: Icons.sparkles; has-icon: true; tip: T.t("让 AI 看图选表情"); clicked => { Inspector.ai(); } }
+        Button { height: 42px; width: 42px; icon: Icons.sparkles; has-icon: true; tip: T.t("AI 选表情"); clicked => { Inspector.ai(); } }
     }
 }
 
 export component KeywordField inherits Field {
-    label: T.t("关键词（方便搜索，可不填）");
+    label: T.t("关键词（选填）");
     extra: Inspector.keyword-count;
     VerticalLayout {
         spacing: 7px;
@@ -94,7 +94,7 @@ export component KeywordField inherits Field {
             enabled: !Inspector.keywords-full;
             icon: Icons.tag;
             has-icon: true;
-            placeholder: Inspector.keywords-full ? T.t("已达上限") : T.t("输入后回车，逗号可分隔多个");
+            placeholder: Inspector.keywords-full ? T.t("已达上限") : T.t("按回车添加，以逗号分隔");
             accepted(text) => { if (Inspector.add-keywords(text)) { self.text = ""; } }
             edited => { Inspector.keyword-note = ""; }
             // 点到别处也算数，不会丢掉打了一半的词
@@ -142,7 +142,7 @@ component Preview {
                 spacing: 12px;
                 padding: 16px;
                 HorizontalLayout { alignment: center; Icon { source: Icons.alert; size: 26px; color: Theme.bad; } }
-                Text { text: T.t("原文件不在原来的位置了"); color: Theme.ink-2; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: T.t("找不到原文件"); color: Theme.ink-2; horizontal-alignment: center; wrap: word-wrap; }
                 HorizontalLayout { alignment: center; Button { text: T.t("重新指定原文件…"); clicked => { Inspector.locate(); } } }
             }
         }
@@ -176,11 +176,11 @@ component Preview {
 }
 
 component MosaicButton inherits Button {
-    text: Inspector.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…");
+    text: Inspector.tile-cols > 0 ? T.t("修改拼图…") : T.t("表情拼图…");
     icon: Icons.grid;
     has-icon: true;
     horizontal-stretch: 1;
-    tip: T.t("一张大图切成多个小表情，按行发出来拼成整图");
+    tip: T.t("将画面切分为多个自定义表情");
     clicked => { MosaicView.open(); }
 }
 
@@ -222,7 +222,7 @@ component Details {
                 if Inspector.count == 1: Button { text: T.t("剪辑与裁切"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; clicked => { Inspector.edit(); } }
                 if Inspector.count > 1: Button { text: T.t("裁切和圆角…"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; tip: T.t("裁切比例、圆角、镜像"); clicked => { ShapeView.open(); } }
                 if Inspector.count > 1: MosaicButton { }
-                if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
+                if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("定位成品文件"); clicked => { Inspector.reveal(); } }
                 if Inspector.count == 1: Button { icon: Icons.trash; has-icon: true; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
             if Inspector.count == 1 && !Inspector.missing: MosaicButton { }
@@ -323,7 +323,7 @@ export component EmojiPage {
         find := TextField {
             icon: Icons.search;
             has-icon: true;
-            placeholder: T.t("搜表情，例如：开心、猫");
+            placeholder: T.t("搜索表情");
             edited(text) => { Inspector.search(text); list.content-y = 0; }
             accepted(text) => {
                 if (text != "") {
@@ -365,7 +365,7 @@ export component EmojiPage {
         Rectangle {
             height: 44px;
             visible: !root.compact;
-            Toggle { text: T.t("选一个就跳到下一张"); checked: Inspector.advance; toggled(v) => { Inspector.advance = v; } }
+            Toggle { text: T.t("选择后跳到下一张"); checked: Inspector.advance; toggled(v) => { Inspector.advance = v; } }
         }
     }
 }
@@ -392,13 +392,13 @@ component Idle {
         spacing: 12px;
         alignment: start;
         Label { text: Inspector.summary; font-weight: 600; font-size: Theme.f-lg; wrap: word-wrap; }
-        Hint { text: T.t("点一张贴纸，这里会显示它的画面、表情和体积。"); wrap: word-wrap; }
+        Hint { text: T.t("选中贴纸以查看详情"); wrap: word-wrap; }
         Rectangle { height: 6px; }
         Tip { keys: T.t("双击"); text: T.t("打开剪辑与裁切"); }
         Tip { keys: T.t("拖动"); text: T.t("调整顺序"); }
         Tip { keys: T.t("右键"); text: T.t("更多操作"); }
-        Tip { keys: "Ctrl / Shift"; text: T.t("加点、连选多张"); }
-        Tip { keys: "Ctrl+Z"; text: T.t("什么操作都能撤销"); }
+        Tip { keys: "Ctrl / Shift"; text: T.t("多选"); }
+        Tip { keys: "Ctrl+Z"; text: T.t("撤销"); }
     }
 }
 

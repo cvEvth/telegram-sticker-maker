@@ -54,7 +54,7 @@ impl App {
     /// 占用后台事项的位置；已有别的在做时返回 None
     fn begin(&mut self, text: String) -> Option<Cancel> {
         if let Some(a) = &self.activity {
-            let text = tr!("{what}，等它做完再试", what = a.text);
+            let text = tr!("{what}，请稍后再试", what = a.text.trim_end_matches('…'));
             self.toast(text);
             return None;
         }
@@ -150,7 +150,7 @@ impl App {
             return;
         }
         let Ok(image) = board.get_image() else {
-            self.toast(tr!("剪贴板里没有文件或图片"));
+            self.toast(tr!("剪贴板中没有文件或图片"));
             return;
         };
         self.paste_picture(stills::Picture { width: image.width as u32, height: image.height as u32, rgba: image.bytes.into_owned() });
@@ -163,7 +163,7 @@ impl App {
             let saved = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|()| picture.save_png(&file));
             post(move |a| match saved {
                 Ok(()) => a.add_paths(vec![file]),
-                Err(e) => a.warn(tr!("图片没能保存: {error}", error = e)),
+                Err(e) => a.warn(tr!("无法保存图片: {error}", error = e)),
             });
         });
     }
@@ -222,7 +222,7 @@ impl App {
             let mut progress = |f: f64| post(move |a| a.report(None, f as f32));
             match import_source::prepare(&path, &cache, &cancel, &mut progress) {
                 Ok(p) if p.list.entries.is_empty() => post(|a| {
-                    a.warn(tr!("这个清单里没有贴纸"));
+                    a.warn(tr!("列表中没有贴纸"));
                     a.finish();
                 }),
                 Ok(p) => load(p.list.entries, Some(p.base_dir), Purpose::Import, 0, &cancel),
@@ -230,7 +230,7 @@ impl App {
                     let stopped = cancel.load(Ordering::Relaxed);
                     post(move |a| {
                         if !stopped {
-                            a.warn(tr!("没能导入 {name}: {error}", name = name, error = e));
+                            a.warn(tr!("无法导入 {name}: {error}", name = name, error = e));
                         }
                         a.finish();
                     });
@@ -283,27 +283,27 @@ impl App {
         let mut problems = Vec::new();
         match tally.failed.len() {
             0 => {}
-            1 => problems.push(tr!("“{name}”打不开", name = tally.last_bad)),
-            n => problems.push(tr!("{n} 个打不开", n = n)),
+            1 => problems.push(tr!("“{name}”无法打开", name = tally.last_bad)),
+            n => problems.push(tr!("{n} 个无法打开", n = n)),
         }
         if tally.missing > 0 {
             problems.push(tr!("{n} 个找不到原文件", n = tally.missing));
         }
         if skipped > 0 {
-            problems.push(tr!("{n} 个不是支持的格式", n = skipped));
+            problems.push(tr!("{n} 个格式不受支持", n = skipped));
         }
         let detail = problems.join(&tr!("，"));
         match purpose {
             Purpose::Restore => {
                 if !detail.is_empty() {
-                    self.warn(tr!("上次的列表里有 {detail}", detail = detail));
+                    self.warn(tr!("上次的列表中，{detail}", detail = detail));
                 }
             }
             _ if stopped => self.toast(tr!("已停止，添加了 {n} 张", n = count)),
-            _ if count == 0 && detail.is_empty() => self.toast(tr!("这里没有找到视频或图片")),
-            _ if count == 0 => self.explain(tr!("没有添加：{detail}", detail = detail)),
+            _ if count == 0 && detail.is_empty() => self.toast(tr!("未找到视频或图片")),
+            _ if count == 0 => self.explain(tr!("未添加：{detail}", detail = detail)),
             _ if detail.is_empty() => self.undoable(tr!("已添加 {n} 张", n = count)),
-            _ => self.explain(tr!("已添加 {n} 张，另有 {detail}", n = count, detail = detail)),
+            _ => self.explain(tr!("已添加 {n} 张；{detail}", n = count, detail = detail)),
         }
         if purpose != Purpose::Restore && count > 0 {
             // 看得见刚加进来的
@@ -328,7 +328,7 @@ impl App {
         if let Some(path) = scripted_choice() {
             return relink_to(old, path);
         }
-        let dialog = self.dialog().set_title(tr!("原文件现在在哪里？")).add_filter(tr!("支持的文件"), &open_file_filter());
+        let dialog = self.dialog().set_title(tr!("选择原文件")).add_filter(tr!("支持的文件"), &open_file_filter());
         slint::spawn_local(async move {
             if let Some(file) = dialog.pick_file().await {
                 relink_to(old, file.path().to_path_buf());
@@ -346,7 +346,7 @@ impl App {
         }
         let dir = self.settings.output_root();
         if !trimmed && !self.settings.output_as_zip {
-            self.choose_folder(tr!("导出到哪里？"), Some(dir), move |a, dir| a.export_to(trimmed, dir));
+            self.choose_folder(tr!("选择导出位置"), Some(dir), move |a, dir| a.export_to(trimmed, dir));
         } else {
             self.export_to(trimmed, dir);
         }
@@ -409,7 +409,7 @@ impl App {
                 self.offer(text, tr!("打开位置"), ToastAction::Reveal(place));
             }
             None if s.cancelled > 0 => self.toast(tr!("已停止导出")),
-            None => self.warn(s.log_lines.last().cloned().unwrap_or_else(|| tr!("没能导出"))),
+            None => self.warn(s.log_lines.last().cloned().unwrap_or_else(|| tr!("导出失败"))),
         }
         self.finish();
     }
@@ -420,7 +420,7 @@ impl App {
     pub fn ai_missing(&mut self) {
         let ids: Vec<String> = self.doc.tasks().iter().filter(|t| t.emoji.is_empty()).map(|t| t.id.clone()).collect();
         if ids.is_empty() {
-            self.offer(tr!("每张都有表情了"), tr!("全部重新选"), ToastAction::AiAll);
+            self.offer(tr!("全部贴纸均已设置表情"), tr!("全部重选"), ToastAction::AiAll);
         } else {
             self.start_ai(ids);
         }
@@ -433,7 +433,7 @@ impl App {
             return;
         }
         let total = tasks.len();
-        let Some(cancel) = self.begin(tr!("AI 正在看图 0 / {total}", total = total)) else { return };
+        let Some(cancel) = self.begin(tr!("正在识别 0 / {total}", total = total)) else { return };
         let secrets = self.secrets.clone();
         let group = format!("ai-{}", uuid::Uuid::new_v4());
         spawn("AI 识别", move || {
@@ -457,7 +457,7 @@ impl App {
                     problem = e.clone();
                 }
                 post(move |a| {
-                    a.report(Some(tr!("AI 正在看图 {done} / {total}", done = n, total = total)), n as f32 / total as f32);
+                    a.report(Some(tr!("正在识别 {done} / {total}", done = n, total = total)), n as f32 / total as f32);
                     let name = a.doc.get(&task_id).map(|t| t.info.file_name.clone()).unwrap_or_default();
                     match result {
                         Ok(emoji) if !emoji.is_empty() => {
@@ -465,7 +465,7 @@ impl App {
                                 a.changed();
                             }
                         }
-                        Ok(_) => a.note(tr!("{name}: AI 没给出合适的表情", name = name)),
+                        Ok(_) => a.note(tr!("{name}: AI 未返回可用的表情", name = name)),
                         Err(e) => a.note(tr!("{name}: {error}", name = name, error = e)),
                     }
                 });
@@ -477,12 +477,12 @@ impl App {
                 } else if summary.matched > 0 {
                     let rest = summary.failed + summary.empty;
                     a.undoable(if rest > 0 {
-                        tr!("配好了 {n} 张，{rest} 张没有结果", n = summary.matched, rest = rest)
+                        tr!("已设置 {n} 张，{rest} 张无结果", n = summary.matched, rest = rest)
                     } else {
-                        tr!("{n} 张的表情都配好了", n = summary.matched)
+                        tr!("已设置 {n} 张贴纸的表情", n = summary.matched)
                     });
                 } else {
-                    a.toast(if summary.cancelled { tr!("已停止") } else { tr!("AI 没给出合适的表情") });
+                    a.toast(if summary.cancelled { tr!("已停止") } else { tr!("AI 未返回可用的表情") });
                 }
                 a.finish();
             });
@@ -490,7 +490,7 @@ impl App {
     }
 
     fn show_ai_problem(&mut self, error: String) {
-        self.offer(tr!("AI 没能识别: {error}", error = error), tr!("检查设置"), ToastAction::AiSettings);
+        self.offer(tr!("AI 识别失败: {error}", error = error), tr!("检查设置"), ToastAction::AiSettings);
     }
 
     // ------------------------------------------------------------ 更新
@@ -509,10 +509,10 @@ impl App {
                         a.update_url = r.page_url.clone();
                         a.main().set_update_text(tr!("新版本 {version}", version = r.version).into());
                         a.note(tr!("有新版本 {version}", version = r.version));
-                        tr!("有新版本 {version}，点上方按钮下载", version = r.version)
+                        tr!("有新版本 {version}，可在主界面下载", version = r.version)
                     }
-                    Ok(None) => tr!("已经是最新版本"),
-                    Err(e) => tr!("没查到: {error}", error = e),
+                    Ok(None) => tr!("已是最新版本"),
+                    Err(e) => tr!("检查更新失败: {error}", error = e),
                 };
                 if asked {
                     a.ui.global::<Prefs>().set_update_note(text.into());
@@ -532,11 +532,11 @@ fn relink_to(old: String, path: PathBuf) {
                 let new = path.to_string_lossy().into_owned();
                 a.stamps.insert(new.clone(), stamp);
                 if a.doc.update(tr!("重新指定原文件"), None, &ids, |t| (t.input_path, t.info) = (new.clone(), info.clone())) {
-                    a.undoable(tr!("找回来了，{n} 张贴纸已更新", n = ids.len()));
+                    a.undoable(tr!("已更新 {n} 张贴纸的原文件位置", n = ids.len()));
                     a.changed();
                 }
             }
-            Err(e) => a.warn(tr!("这个文件打不开: {error}", error = e)),
+            Err(e) => a.warn(tr!("无法打开该文件: {error}", error = e)),
         });
     });
 }
@@ -612,7 +612,7 @@ fn load(entries: Vec<Entry>, base: Option<PathBuf>, purpose: Purpose, skipped: u
                     Err(LoadError::Failed(e)) => {
                         let path = &entries[expected - 1].task.input_path;
                         tally.last_bad = std::path::Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
-                        tally.failed.push(tr!("{name} 打不开: {error}", name = path, error = e));
+                        tally.failed.push(tr!("无法打开 {name}: {error}", name = path, error = e));
                     }
                 }
             }

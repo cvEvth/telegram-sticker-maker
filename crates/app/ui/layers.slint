@@ -187,18 +187,18 @@ component DoneLayer {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
-                    Text { text: Main.mode == 1 ? T.t("下一步：做成 Telegram 表情包") : T.t("下一步：做成 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
-                    Text { text: Main.done-zip ? T.t("在网站上传这个压缩包就行，也可以直接把它发给机器人 @cvEvth_sticker_bot。") : T.t("在网站上传这些文件就行。输出成压缩包的话，还能直接发给机器人 @cvEvth_sticker_bot。"); color: Theme.accent-fg; wrap: word-wrap; }
+                    Text { text: Main.mode == 1 ? T.t("创建 Telegram 表情包") : T.t("创建 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
+                    Text { text: Main.done-zip ? T.t("将压缩包上传至网站，或发送给 @cvEvth_sticker_bot。") : T.t("将文件上传至网站。@cvEvth_sticker_bot 仅接收压缩包。"); color: Theme.accent-fg; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        Button { text: T.t("去网站创建"); icon: Icons.external; has-icon: true; kind: ButtonKind.primary; clicked => { Main.open-site(); } }
+                        Button { text: T.t("在线创建"); icon: Icons.external; has-icon: true; kind: ButtonKind.primary; clicked => { Main.open-site(); } }
                         Button { text: "@cvEvth_sticker_bot"; clicked => { Main.open-bot(); } }
                     }
                 }
             }
             HorizontalLayout {
-                Toggle { text: T.t("以后不再弹出，只在下方提示"); checked: Main.done-quiet; toggled(v) => { Main.done-quiet = v; } }
+                Toggle { text: T.t("不再显示此窗口"); checked: Main.done-quiet; toggled(v) => { Main.done-quiet = v; } }
             }
         }
     }
@@ -215,8 +215,8 @@ export component OutputForm {
             current: Prefs.zip ? 0 : 1;
             selected(i) => { Prefs.set-zip(i == 0); }
         }
-        Hint { text: Prefs.zip ? T.t("全部打进一个 zip，方便上传网站或发给机器人。") : T.t("每次新建一个带时间的文件夹，不会覆盖旧文件。"); wrap: word-wrap; }
-        if !Prefs.zip: Toggle { text: T.t("放在各自原文件旁边"); checked: Prefs.beside; toggled(v) => { Prefs.set-beside(v); } }
+        Hint { text: Prefs.zip ? T.t("超出单包上限时，自动拆分为多个压缩包。") : T.t("每次输出至以时间命名的新文件夹。"); wrap: word-wrap; }
+        if !Prefs.zip: Toggle { text: T.t("输出到原文件所在文件夹"); checked: Prefs.beside; toggled(v) => { Prefs.set-beside(v); } }
         if Prefs.zip || !Prefs.beside: VerticalLayout {
             spacing: 7px;
             Hint { text: T.t("保存到"); }
@@ -275,7 +275,7 @@ component MosaicLayer {
         title: T.t("切成表情拼图");
         dialog-width: 560px;
         closed => { Main.close-layer(); }
-        Hint { text: T.t("每一格变成一个自定义表情，在 Telegram 里按顺序一行行发出来，就拼回整张图。"); wrap: word-wrap; }
+        Hint { text: T.t("每格输出为一个自定义表情，按编号逐行发送即可还原画面。"); wrap: word-wrap; }
         area := Rectangle {
             height: 290px;
             border-radius: Theme.r-md;
@@ -309,13 +309,13 @@ component MosaicLayer {
         }
         if MosaicView.note != "": Text { text: MosaicView.note; color: Theme.ink-2; wrap: word-wrap; }
         Hint {
-            text: (MosaicView.small ? T.t("原图偏小，放大后会有点糊。") : "") + T.t("一条消息最多 100 个自定义表情。手机屏幕窄，每行太多可能会自动换行。");
+            text: (MosaicView.small ? T.t("原图尺寸较小，放大后清晰度会下降。") : "") + T.t("每条消息最多 100 个自定义表情；每行过多时，手机端可能换行。");
             wrap: word-wrap;
         }
         HorizontalLayout {
             spacing: 8px;
-            Hint { text: T.t("列表里仍是一张，转换时才切开，随时能改"); horizontal-stretch: 1; wrap: word-wrap; }
-            if MosaicView.editing: Button { text: T.t("不切了"); kind: ButtonKind.ghost; clicked => { MosaicView.clear(); } }
+            Rectangle { }
+            if MosaicView.editing: Button { text: T.t("取消拼图"); kind: ButtonKind.ghost; clicked => { MosaicView.clear(); } }
             if !MosaicView.editing: Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
             Button { text: T.t("切成") + " " + MosaicView.count + " " + T.t("个表情"); kind: ButtonKind.primary; clicked => { MosaicView.apply(); } }
         }
@@ -366,8 +366,8 @@ component DropLayer {
                 alignment: center;
                 spacing: 12px;
                 HorizontalLayout { alignment: center; Icon { source: Icons.download; size: 46px; color: Theme.accent; } }
-                Text { text: T.t("松手就添加"); color: Theme.accent-fg; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
-                Text { text: T.t("视频、动图、图片、文件夹，以及导出过的 zip / json 都可以"); color: Theme.accent-fg; horizontal-alignment: center; }
+                Text { text: T.t("松开以添加"); color: Theme.accent-fg; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: T.t("支持视频、动图、图片、文件夹及导出的 zip / json"); color: Theme.accent-fg; horizontal-alignment: center; }
             }
         }
     }

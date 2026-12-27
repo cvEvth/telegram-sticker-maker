@@ -166,7 +166,7 @@ impl App {
     pub fn stop_batch(&mut self) {
         self.converter.stop();
         platform::keep_awake(false);
-        self.toast(tr!("已停止，转好的都留着，下次接着转"));
+        self.toast(tr!("已停止，已完成的结果已保留"));
         self.touch();
     }
 
@@ -309,7 +309,7 @@ impl App {
                 Ok(Ok(done)) => Ok(done),
                 Ok(Err(e)) if e.is_cancelled() => Err(None),
                 Ok(Err(e)) => Err(Some(e.to_string())),
-                Err(_) => Err(Some(tr!("转换时出现意外错误"))),
+                Err(_) => Err(Some(tr!("转换时发生意外错误"))),
             };
             post(move |a| a.job_done(&task, &key, extension, result));
         });
@@ -436,7 +436,7 @@ impl App {
             return;
         }
         if items.is_empty() {
-            self.offer(tr!("{n} 张都没转换成功，右侧可以看原因", n = failed), tr!("重试"), ToastAction::RetryFailed);
+            self.offer(tr!("{n} 张转换失败", n = failed), tr!("重试"), ToastAction::RetryFailed);
             self.touch();
             return;
         }
@@ -477,10 +477,10 @@ impl App {
         self.call_attention();
         // 一张拼图会做出很多个表情，所以按个数说；失败的按列表里的张数算
         let title = match (self.settings.output_mode, failed) {
-            (OutputMode::Sticker, 0) => tr!("{n} 张贴纸都做好了", n = count),
-            (OutputMode::Sticker, _) => tr!("{n} 张贴纸做好了，{failed} 张失败", n = count, failed = failed),
-            (OutputMode::Emoji, 0) => tr!("{n} 个表情都做好了", n = count),
-            (OutputMode::Emoji, _) => tr!("{n} 个表情做好了，{failed} 张失败", n = count, failed = failed),
+            (OutputMode::Sticker, 0) => tr!("已输出 {n} 张贴纸", n = count),
+            (OutputMode::Sticker, _) => tr!("已输出 {n} 张贴纸，{failed} 张失败", n = count, failed = failed),
+            (OutputMode::Emoji, 0) => tr!("已输出 {n} 个表情", n = count),
+            (OutputMode::Emoji, _) => tr!("已输出 {n} 个表情，{failed} 张失败", n = count, failed = failed),
         };
         if !self.settings.show_done_dialog || self.main().get_layer() != Layer::None || self.main().get_page() != 0 {
             self.offer(title, tr!("打开位置"), ToastAction::Reveal(place));
@@ -494,14 +494,14 @@ impl App {
             OutputMode::Emoji => tr!("自定义表情，100 像素"),
         };
         let mut text = if failed > 0 {
-            tr!("{kind}。失败的已标红，点它可以看原因、单独重试。", kind = kind)
+            tr!("{kind}。失败项已标红，选中可查看原因并重试。", kind = kind)
         } else {
-            tr!("{kind}，都在 Telegram 的体积限制以内。", kind = kind)
+            tr!("{kind}，均符合 Telegram 体积限制。", kind = kind)
         };
         if self.one_place() && sets > 1 {
             text = format!(
                 "{text}\n{}",
-                tr!("一个包最多 {max} 个，所以分成了 {n} 份，请分别建包。", max = self.settings.output_mode.set_limit(), n = sets)
+                tr!("单包上限 {max} 个，已拆分为 {n} 份，需分别创建。", max = self.settings.output_mode.set_limit(), n = sets)
             );
         }
         m.set_done_text(text.into());

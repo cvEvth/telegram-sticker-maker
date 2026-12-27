@@ -39,10 +39,10 @@ impl std::fmt::Display for Error {
         }
         // 常见原因用大白话说；负数是各系统通用的错误号
         let plain = match self.code {
-            AVERROR_INVALIDDATA => tr!("文件可能损坏了，或者格式不支持"),
+            AVERROR_INVALIDDATA => tr!("文件已损坏或格式不受支持"),
             AVERROR_ENOMEM => tr!("内存不足"),
             -2 => tr!("文件不存在"),
-            -13 => tr!("没有权限读写"),
+            -13 => tr!("无读写权限"),
             -28 => tr!("磁盘空间不足"),
             _ => String::new(),
         };

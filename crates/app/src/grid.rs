@@ -260,7 +260,7 @@ impl App {
                     (s.state, s.size) = (CardState::Done, sizes.iter().sum());
                     s.largest = sizes.into_iter().max().unwrap_or(0);
                 } else if missing {
-                    (s.state, s.note) = (CardState::Failed, tr!("找不到原文件。右键可以重新指定它的位置。"));
+                    (s.state, s.note) = (CardState::Failed, tr!("找不到原文件，可通过右键菜单重新指定。"));
                 } else if let Some(error) = self.converter.failure(&s.parts) {
                     (s.state, s.note) = (CardState::Failed, error.to_owned());
                 } else if self.converter.is_queued(&t.id) {

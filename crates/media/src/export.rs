@@ -113,7 +113,7 @@ fn run_ffmpeg(args: &[String], duration: f64, cancel: &Cancel, progress: &mut dy
 pub fn trim(task: &StickerTask, work_dir: &Path, output_base: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<Trimmed> {
     let source = Path::new(&task.input_path);
     if !source.is_file() {
-        return Err(Error::new(tr!("源文件缺失"), 0));
+        return Err(Error::new(tr!("原文件缺失"), 0));
     }
     let io = |e: std::io::Error| Error::new(e.to_string(), 0);
     std::fs::create_dir_all(work_dir).map_err(io)?;
@@ -162,7 +162,7 @@ fn seconds(v: f64) -> String {
 
 fn stream_cut(task: &StickerTask, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<bool> {
     let duration = task.effective_duration();
-    let label = tr!("直接剪切...");
+    let label = tr!("直接剪切…");
     progress(5, &label);
     for maps in [&["-map", "0:v:0", "-map", "0:a?"][..], &["-map", "0"][..]] {
         let mut args = vec![text("-ss"), seconds(task.start()), text("-i"), task.input_path.clone(), text("-t"), seconds(duration)];
@@ -210,7 +210,7 @@ fn reencode(task: &StickerTask, work_dir: &Path, output: &Path, cancel: &Cancel,
     let size = content_size(task);
     let content = Size::new(size.w & !1, size.h & !1);
     let spec = spec_for(task, content, content, EncodePreset::Fast, false);
-    let label = tr!("高画质编码...");
+    let label = tr!("高画质编码…");
     progress(5, &label);
 
     let mut args = Vec::new();
@@ -249,7 +249,7 @@ fn reencode(task: &StickerTask, work_dir: &Path, output: &Path, cancel: &Cancel,
 }
 
 fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<()> {
-    progress(10, &tr!("处理画面..."));
+    progress(10, &tr!("处理画面…"));
     let content = content_size(task);
     let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
     let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
@@ -257,7 +257,7 @@ fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Can
     let frame = Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?;
     let (w, h, rgba) = (frame.width() as u32, frame.height() as u32, frame.packed(4));
     let failed = |_| Error::new(tr!("无法写入输出文件"), 0);
-    progress(60, &tr!("处理画面..."));
+    progress(60, &tr!("处理画面…"));
     match extension {
         "webp" => std::fs::write(output, webp::encode(&rgba, w as i32, h as i32, webp::Mode::Lossless { effort: 4 })?)
             .map_err(|_| Error::new(tr!("无法写入输出文件"), 0)),

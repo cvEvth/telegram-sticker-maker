@@ -53,7 +53,7 @@ fn main() {
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
                 .set_title("Telegram Sticker Maker")
-                .set_description(tr!("界面启动失败，请更新显卡驱动后再试。\n{error}", error = e))
+                .set_description(tr!("界面启动失败，请更新显卡驱动后重试。\n{error}", error = e))
                 .show();
             return;
         }

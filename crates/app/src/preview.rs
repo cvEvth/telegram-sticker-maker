@@ -269,13 +269,13 @@ impl App {
         ui.set_tile_cols(tiling.map_or(0, |m| m.cols));
         ui.set_tile_rows(tiling.map_or(0, |m| m.rows));
 
-        let title = if many { tr!("选中了 {n} 张", n = tasks.len()) } else { t.info.file_name.clone() };
+        let title = if many { tr!("已选中 {n} 张", n = tasks.len()) } else { t.info.file_name.clone() };
         ui.set_title(title.into());
-        ui.set_spec(if many { tr!("在这里的改动对选中的每一张都生效") } else { spec_text(&t) }.into());
+        ui.set_spec(if many { tr!("更改将应用于全部选中项") } else { spec_text(&t) }.into());
 
         let emoji = if tasks.iter().all(|x| x.emoji == t.emoji) { t.emoji.clone() } else { String::new() };
         let mixed = emoji.is_empty() && !t.emoji.is_empty() || tasks.iter().any(|x| x.emoji != t.emoji);
-        ui.set_emoji_hint(if mixed { tr!("各不相同，选了会统一") } else { tr!("点这里选一个") }.into());
+        ui.set_emoji_hint(if mixed { tr!("各不相同") } else { tr!("选择表情") }.into());
         ui.set_emoji(emoji.as_str().into());
         self.sync_picked(&emoji);
 

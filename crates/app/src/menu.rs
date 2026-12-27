@@ -88,17 +88,17 @@ impl App {
             items.push(Item { enabled: !missing, ..item(Action::Edit, icons.get_scissors(), tr!("剪辑与裁切"), "Enter") });
         }
         items.push(item(Action::Emoji, icons.get_smile(), tr!("选表情"), "E"));
-        items.push(item(Action::Ai, icons.get_sparkles(), tr!("让 AI 选表情"), ""));
+        items.push(item(Action::Ai, icons.get_sparkles(), tr!("AI 选表情"), ""));
         items.push(line());
-        let convert = if n == 1 { tr!("只转换并输出这一张") } else { tr!("只转换并输出选中的 {n} 张", n = n) };
+        let convert = if n == 1 { tr!("仅转换并输出此贴纸") } else { tr!("仅转换并输出选中的 {n} 张", n = n) };
         items.push(Item { enabled: !self.converter.is_busy(), ..item(Action::ConvertSelected, icons.get_package(), convert, "") });
-        items.push(item(Action::Duplicate, icons.get_copy(), if n == 1 { tr!("复制一份") } else { tr!("各复制一份") }, "Ctrl+D"));
+        items.push(item(Action::Duplicate, icons.get_copy(), tr!("复制一份"), "Ctrl+D"));
         if !missing {
             let cut = if t.mosaic.is_some() { tr!("修改表情拼图…") } else { tr!("切成表情拼图…") };
             items.push(item(Action::Mosaic, icons.get_grid(), cut, ""));
         }
         if n == 1 && !missing {
-            items.push(item(Action::ShowSource, icons.get_folder(), tr!("找到原文件"), ""));
+            items.push(item(Action::ShowSource, icons.get_folder(), tr!("定位原文件"), ""));
         }
         items.push(line());
         items.push(item(Action::SelectAll, icons.get_grid(), tr!("全选"), "Ctrl+A"));
@@ -124,7 +124,7 @@ impl App {
         let icons = self.ui.global::<Icons>();
         let items = vec![
             Item { enabled: some, ..item(Action::ExportSources, icons.get_export(), tr!("导出原片和编辑记录…"), "") },
-            Item { enabled: some, ..item(Action::ExportTrimmed, icons.get_scissors(), tr!("导出切好的原画质片段"), "") },
+            Item { enabled: some, ..item(Action::ExportTrimmed, icons.get_scissors(), tr!("导出原画质片段"), "") },
             line(),
             item(Action::OpenOutput, icons.get_folder(), tr!("打开输出文件夹"), ""),
             item(Action::Site, icons.get_external(), tr!("在线创建贴纸包"), ""),

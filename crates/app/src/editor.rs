@@ -346,7 +346,7 @@ impl App {
 
     fn editor_failed(&mut self, error: String) {
         if self.editor.is_open() {
-            self.ed().set_problem(tr!("放不出画面：{error}", error = error).into());
+            self.ed().set_problem(tr!("无法显示画面：{error}", error = error).into());
         }
     }
 
@@ -469,9 +469,9 @@ impl App {
         ui.set_too_long(length > CLIP_LENGTH + 1e-3);
         ui.set_length_hint(
             if length > CLIP_LENGTH + 1e-3 {
-                tr!("这一段 {length}，超过 3 秒也能用，但越长画质越低", length = length_text(length))
+                tr!("当前片段 {length}，超过 3 秒会降低画质", length = length_text(length))
             } else {
-                tr!("这一段 {length}", length = length_text(length))
+                tr!("当前片段 {length}", length = length_text(length))
             }
             .into(),
         );
@@ -809,9 +809,9 @@ impl App {
         });
         if done {
             self.changed();
-            self.undoable(tr!("{n} 个片段的裁切大小和圆角已统一", n = ids.len()));
+            self.undoable(tr!("已统一 {n} 个片段的裁切大小和圆角", n = ids.len()));
         } else {
-            self.toast(tr!("所有片段的裁切已经一样了"));
+            self.toast(tr!("全部片段的裁切已一致"));
         }
         self.focus();
     }
@@ -981,15 +981,15 @@ impl App {
         let (start, end) = span_of(&t);
         let duration = self.editor.line.duration();
         match parse_timecode(text) {
-            None => self.warn(tr!("看不懂“{text}”，可以写成 1:23.5 或 83.5", text = text)),
-            Some(v) if v > duration + 1e-3 => self.warn(tr!("视频只有 {length}", length = length_text(duration))),
+            None => self.warn(tr!("无法识别“{text}”，格式示例：1:23.5 或 83.5", text = text)),
+            Some(v) if v > duration + 1e-3 => self.warn(tr!("视频时长为 {length}", length = length_text(duration))),
             Some(v) if is_start => {
                 let v = ms(v).min(duration - MIN_CLIP).max(0.0);
                 let end = if end - v < MIN_CLIP { ms((v + CLIP_LENGTH).min(duration)) } else { end };
                 self.set_span(v, end, "type");
                 self.scrub(v);
             }
-            Some(v) if v < start + MIN_CLIP => self.warn(tr!("终点要在起点后面")),
+            Some(v) if v < start + MIN_CLIP => self.warn(tr!("终点必须晚于起点")),
             Some(v) => self.set_span(start, ms(v).min(duration), "type"),
         }
         self.doc.end_group();
@@ -1055,7 +1055,7 @@ impl App {
         };
         let id = new.id.clone();
         let after = self.editor.ids.last().cloned().unwrap_or_else(|| base.id.clone());
-        self.doc.edit(tr!("新加片段"), None, |tasks| {
+        self.doc.edit(tr!("新增片段"), None, |tasks| {
             for t in tasks.iter_mut().filter(|t| t.id == base.id && t.clip_group_id.is_empty()) {
                 let t = Arc::make_mut(t);
                 t.clip_group_id = group.clone();
@@ -1074,7 +1074,7 @@ impl App {
 
     fn remove_clip(&mut self, index: usize) {
         if self.editor.ids.len() < 2 {
-            self.toast(tr!("至少要留一段。不要这张贴纸的话，返回列表再移除"));
+            self.toast(tr!("至少需保留一个片段"));
             return;
         }
         let Some(id) = self.editor.ids.get(index).cloned() else { return };
@@ -1082,7 +1082,7 @@ impl App {
         self.doc.edit(tr!("移除片段"), None, |tasks| tasks.retain(|t| t.id != id));
         self.editor.ids.remove(index);
         self.changed();
-        self.undoable(tr!("已移除第 {n} 段", n = index + 1));
+        self.undoable(tr!("已移除片段 {n}", n = index + 1));
         if was_current {
             self.select_clip(index.min(self.editor.ids.len() - 1));
         } else {

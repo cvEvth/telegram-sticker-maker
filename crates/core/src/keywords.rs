@@ -49,13 +49,13 @@ pub fn add(keywords: &mut Vec<String>, input: &str) -> AddResult {
         }
         let used = total_chars(keywords);
         if used >= MAX_KEYWORD_CHARS {
-            fail(&mut result.error, tr!("总长度已满 {max} 字符", max = MAX_KEYWORD_CHARS));
+            fail(&mut result.error, tr!("总长度已达 {max} 字符上限", max = MAX_KEYWORD_CHARS));
             break;
         }
         let remaining = MAX_KEYWORD_CHARS - used;
         let need = char_count(&word);
         if need > remaining {
-            fail(&mut result.error, tr!("「{word}」需要 {need} 字符，还剩 {left}", word = word, need = need, left = remaining));
+            fail(&mut result.error, tr!("「{word}」需 {need} 字符，剩余 {left}", word = word, need = need, left = remaining));
             continue; // 后面更短的词也许还放得下
         }
         keywords.push(word.clone());
@@ -97,11 +97,11 @@ mod tests {
 
         let mut long = vec!["a".repeat(60)];
         let r = add(&mut long, "bbbbb cc");
-        assert_eq!(r.error, "「bbbbb」需要 5 字符，还剩 4");
+        assert_eq!(r.error, "「bbbbb」需 5 字符，剩余 4");
         assert_eq!(r.added, list(&["cc"]));
         let r = add(&mut long, "dd ee");
         assert_eq!(r.added, list(&["dd"]));
-        assert_eq!(r.error, "总长度已满 64 字符");
+        assert_eq!(r.error, "总长度已达 64 字符上限");
         assert!(is_full(&long));
 
         let mut many: Vec<String> = (0..20).map(|i| i.to_string()).collect();

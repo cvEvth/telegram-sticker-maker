@@ -137,7 +137,7 @@ fn package_zip(items: &[Item], zip_dir: &Path, stamp: &str, options: &Options, p
             result.locations.push(zip_path);
         }
         Err(error) => {
-            result.log_lines.push(tr!("打包失败（{error}），改为直接写出单个文件", error = error));
+            result.log_lines.push(tr!("打包失败（{error}），已改为输出单个文件", error = error));
             write_loose(items, result);
         }
     }

@@ -31,8 +31,8 @@ component Welcome {
                 }
             }
             Rectangle { height: 2px; }
-            Text { text: T.t("把视频、动图或图片拖到这里"); color: Theme.ink; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
-            Text { text: T.t("也可以拖整个文件夹，或者之前导出的 zip / json"); color: Theme.muted; font-size: Theme.f-md; horizontal-alignment: center; }
+            Text { text: T.t("拖入视频、动图或图片"); color: Theme.ink; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: T.t("支持文件夹及导出的 zip / json"); color: Theme.muted; font-size: Theme.f-md; horizontal-alignment: center; }
             Rectangle { height: 4px; }
             HorizontalLayout {
                 alignment: center;
@@ -51,7 +51,7 @@ component NothingHere {
         alignment: center;
         spacing: 10px;
         HorizontalLayout { alignment: center; Icon { source: Icons.done; size: 40px; color: Theme.ok; } }
-        Text { text: Main.filter == 1 ? T.t("都转换好了") : T.t("没有失败的贴纸"); color: Theme.ink; font-size: Theme.f-lg; horizontal-alignment: center; }
+        Text { text: Main.filter == 1 ? T.t("没有待转换的贴纸") : T.t("没有失败的贴纸"); color: Theme.ink; font-size: Theme.f-lg; horizontal-alignment: center; }
         HorizontalLayout { alignment: center; Button { text: T.t("查看全部"); clicked => { Main.set-filter(0); } } }
     }
 }
@@ -77,11 +77,11 @@ component TopBar {
         if Main.update-text != "": Button { text: Main.update-text; icon: Icons.download; has-icon: true; checked: true; tip: T.t("打开下载页面"); clicked => { Main.open-update(); } }
         Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
         Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
-        Button { icon: Grid.list ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: Grid.list ? T.t("换成网格") : T.t("换成列表"); clicked => { Grid.list = !Grid.list; } }
+        Button { icon: Grid.list ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: Grid.list ? T.t("网格视图") : T.t("列表视图"); clicked => { Grid.list = !Grid.list; } }
         Button { icon: Icons.settings; has-icon: true; kind: ButtonKind.ghost; tip: T.t("设置"); clicked => { Main.open-settings(); } }
         more := Button { icon: Icons.more; has-icon: true; kind: ButtonKind.ghost; tip: T.t("更多"); clicked => { Main.more-menu(more.absolute-position.x + more.width - 230px, more.absolute-position.y + more.height + 6px); } }
         Rectangle { width: 4px; }
-        Button { text: T.t("AI 选表情"); icon: Icons.sparkles; has-icon: true; enabled: Main.n-all > 0; tip: T.t("给还没有表情的贴纸配上表情"); clicked => { Main.ai-all(); } }
+        Button { text: T.t("AI 选表情"); icon: Icons.sparkles; has-icon: true; enabled: Main.n-all > 0; tip: T.t("为未设置表情的贴纸选择表情"); clicked => { Main.ai-all(); } }
         add := Button { text: T.t("添加"); icon: Icons.plus; has-icon: true; clicked => { Main.add-menu(add.absolute-position.x + add.width - 230px, add.absolute-position.y + add.height + 6px); } }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
@@ -107,7 +107,7 @@ component BottomBar {
             spacing: 10px;
             Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
             Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
-            Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出成什么、放在哪里"); clicked => { Main.layer = Layer.output; } }
+            Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出方式和位置"); clicked => { Main.layer = Layer.output; } }
             if Main.count-text != "": Text {
                 text: Main.count-text;
                 color: Main.count-over ? Theme.warn : Theme.muted;

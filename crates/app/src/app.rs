@@ -225,7 +225,7 @@ impl App {
         } else {
             spawn("会话保存", move || {
                 if let Some(e) = save() {
-                    post(move |a| a.warn(tr!("列表没能自动保存: {error}", error = e)));
+                    post(move |a| a.warn(tr!("无法自动保存列表: {error}", error = e)));
                 }
             });
         }
@@ -384,7 +384,7 @@ impl App {
         m.set_quality(self.settings.encode_preset as i32);
         let output = match (self.settings.output_as_zip, self.settings.save_beside_source) {
             (true, _) => tr!("压缩包"),
-            (false, true) => tr!("原文件旁边"),
+            (false, true) => tr!("原文件位置"),
             (false, false) => tr!("文件夹"),
         };
         m.set_output_text(output.into());
@@ -399,8 +399,8 @@ impl App {
             match batch {
                 Some(b) => b.text,
                 None if self.converter.packaging => tr!("正在打包…"),
-                None if failed > 0 => tr!("{n} 张有问题，右侧可以看原因", n = failed),
-                None if todo > 0 && ready > 0 => tr!("{ready} 张已就绪，没改动的不会重新转换", ready = ready),
+                None if failed > 0 => tr!("{n} 张失败", n = failed),
+                None if todo > 0 && ready > 0 => tr!("{ready} 张已就绪", ready = ready),
                 None if todo > 0 => String::new(),
                 None => tr!("全部就绪，共 {size}", size = tsm_core::format::format_bytes(self.ready_bytes())),
             }
@@ -411,7 +411,7 @@ impl App {
         let (total, limit) = (sizes.iter().sum::<usize>(), self.settings.output_mode.set_limit());
         let over = total > limit && self.one_place();
         let count = match over {
-            true => tr!("{n} 个，会分成 {sets} 包", n = total, sets = split_into_sets(&sizes, limit).len()),
+            true => tr!("{n} 个，将拆分为 {sets} 包", n = total, sets = split_into_sets(&sizes, limit).len()),
             false if total == 0 || !self.one_place() => String::new(),
             false => format!("{total} / {limit}"),
         };
@@ -419,8 +419,8 @@ impl App {
         m.set_count_over(over);
         m.set_count_tip(
             match self.settings.output_mode {
-                OutputMode::Sticker => tr!("一个贴纸包最多放 {max} 个贴纸", max = limit),
-                OutputMode::Emoji => tr!("一个表情包最多放 {max} 个表情，拼图的每一格都算一个", max = limit),
+                OutputMode::Sticker => tr!("单个贴纸包上限 {max} 张", max = limit),
+                OutputMode::Emoji => tr!("单个表情包上限 {max} 个，拼图每格计为一个", max = limit),
             }
             .into(),
         );
@@ -580,13 +580,13 @@ impl App {
             return;
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.warn(tr!("这个文件夹用不了: {error}", error = e));
+            self.warn(tr!("无法使用该文件夹: {error}", error = e));
             return;
         }
         self.save_session(true);
         let moved = self.session.lock().move_to(paths::session_file(&dir));
         if let Err(e) = moved {
-            self.warn(tr!("列表没能复制到新目录: {error}", error = e));
+            self.warn(tr!("无法将列表复制到新目录: {error}", error = e));
         }
         self.results.save();
         self.results = ResultCache::open(dir.join("results"));

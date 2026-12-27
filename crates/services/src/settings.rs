@@ -127,7 +127,7 @@ impl Settings {
         if let (Some(bytes), Some(key)) = (&ini, ini_values.get("ai/api_key"))
             && let Err(e) = migrate_key(&ini_path, bytes, key, secrets)
         {
-            notices.push(tr!("AI 密钥未能移到系统凭据库，仍保留在旧设置文件中: {error}", error = e));
+            notices.push(tr!("无法将 AI 密钥迁移至系统凭据库，仍保留在旧设置文件中: {error}", error = e));
         }
         Loaded { settings, notices }
     }
@@ -267,7 +267,7 @@ fn migrate_key(ini_path: &Path, bytes: &[u8], key: &str, secrets: &dyn SecretSto
     if !key.is_empty() && secrets.get()?.is_none() {
         secrets.set(key)?;
         if secrets.get()?.as_deref() != Some(key) {
-            return Err(tr!("写入后无法读回"));
+            return Err(tr!("写入后读取验证失败"));
         }
     }
     crate::atomic_write(ini_path, &remove_ini_key(bytes, "ai/api_key")).map_err(|e| e.to_string())

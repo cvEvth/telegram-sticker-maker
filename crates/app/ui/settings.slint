@@ -70,7 +70,7 @@ component LookPage {
                     for name[i] in Prefs.languages: Chip { text: i == 0 ? T.t("跟随系统") : name; active: i == Prefs.language; clicked => { Prefs.set-language(i); } }
                 }
             }
-            Toggle { text: T.t("转换完成后弹出提示"); hint: T.t("关掉后只在窗口下方提示一行"); checked: Prefs.show-done; toggled(v) => { Prefs.set-show-done(v); } }
+            Toggle { text: T.t("转换完成后显示结果窗口"); checked: Prefs.show-done; toggled(v) => { Prefs.set-show-done(v); } }
         }
     }
 }
@@ -94,8 +94,7 @@ component EditPage {
         height: 100%;
         Page {
             Group {
-                title: T.t("默认裁切");
-                hint: T.t("在剪辑页开启裁切（快捷键 C）时，先用这里的比例和圆角");
+                title: T.t("默认裁切比例");
                 FlexboxLayout {
                     spacing: 4px;
                     for name[i] in Prefs.aspects: Chip { text: name; active: i == Prefs.aspect; clicked => { Prefs.set-aspect(i); } }
@@ -111,15 +110,22 @@ component EditPage {
             }
             Group {
                 title: T.t("方向键步长（秒）");
-                hint: T.t("左右方向键跳一小步，按住 Shift 跳一大步，按住 Ctrl 逐帧移动");
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: 18px;
                     alignment: start;
-                    small := TextField { width: 110px; label: T.t("小步"); text: Prefs.small-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
-                    big := TextField { width: 110px; label: T.t("大步"); text: Prefs.big-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Hint { text: T.t("小步（← / →）"); }
+                        small := TextField { width: 110px; label: T.t("小步（← / →）"); text: Prefs.small-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Hint { text: T.t("大步（Shift+← / →）"); }
+                        big := TextField { width: 110px; label: T.t("大步（Shift+← / →）"); text: Prefs.big-step; accepted => { Prefs.set-steps(small.text, big.text); } left => { Prefs.set-steps(small.text, big.text); } }
+                    }
                 }
             }
-            Toggle { text: T.t("显示整段视频的缩略时间轴"); hint: T.t("放大时间轴后，用它看清自己在整段视频的哪里"); checked: Prefs.overview; toggled(v) => { Prefs.set-overview(v); } }
+            Toggle { text: T.t("显示缩略时间轴"); checked: Prefs.overview; toggled(v) => { Prefs.set-overview(v); } }
         }
     }
 }
@@ -136,20 +142,20 @@ component AiPage {
         width: 100%;
         height: 100%;
         Page {
-            Hint { text: T.t("AI 会看贴纸画面，替你选一个合适的表情。兼容 OpenAI 格式、并且能看图的接口都可以用。"); wrap: word-wrap; }
             Group {
                 title: T.t("接口地址");
+                hint: T.t("需兼容 OpenAI 格式。");
                 url := TextField { label: "Base URL"; text: Prefs.ai-url; accepted => { save(); } left => { save(); } }
             }
             Group {
                 title: T.t("模型名称");
-                hint: T.t("要选能看图的模型。填 gemini-decision-2 时会自动换用它的决策接口，从约 250 个常用表情里挑。");
+                hint: T.t("需支持图像输入。");
                 model := TextField {
                     label: T.t("模型名称");
                     text: Prefs.ai-model;
                     more: true;
                     more-open: root.listing;
-                    more-tip: T.t("从列表里选");
+                    more-tip: T.t("从列表选择");
                     more-clicked => {
                         if (root.listing) { root.listing = false; } else { model.focus(); root.expand(""); }
                     }
@@ -171,7 +177,7 @@ component AiPage {
             }
             Group {
                 title: "API Key";
-                hint: T.t("保存在系统的凭据管理器里，不会写进任何文件。接口在本机时可以不填。");
+                hint: T.t("存储于系统凭据管理器。本机接口可留空。");
                 key := TextField { label: "API Key"; secret: true; text: Prefs.ai-key; accepted => { save(); } left => { save(); } }
             }
             if Prefs.ai-note != "": HorizontalLayout {
@@ -240,7 +246,7 @@ component AiPage {
                 overflow: elide;
                 text: Prefs.ai-models-busy ? T.t("正在获取模型列表…")
                     : Prefs.ai-models-error != "" ? Prefs.ai-models-error
-                    : T.t("没有匹配的模型，将直接使用你输入的名称");
+                    : T.t("无匹配模型，将使用输入的名称");
             }
             if Prefs.ai-models-error != "" && !Prefs.ai-models-busy: VerticalLayout {
                 alignment: center;
@@ -272,7 +278,7 @@ component StoragePage {
         Page {
             Group {
                 title: T.t("数据目录");
-                hint: T.t("保存上次的列表、转换结果和导入缓存。空间紧张时可以挪到别的盘。");
+                hint: T.t("存放列表、转换结果和导入缓存。");
                 Text { text: Prefs.data-dir; color: Theme.ink; wrap: char-wrap; }
                 HorizontalLayout {
                     spacing: 8px;
@@ -284,7 +290,7 @@ component StoragePage {
             }
             Group {
                 title: T.t("缓存");
-                hint: T.t("转换结果会留着，没改过的贴纸不用重新转换。清掉不影响你的列表和原文件。");
+                hint: T.t("清除后需重新转换，列表和原文件不受影响。");
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
@@ -322,14 +328,13 @@ component AboutPage {
                 }
             }
             Group {
-                title: T.t("遇到问题");
-                hint: T.t("反馈时附上日志会更快解决");
+                title: T.t("故障排查");
                 HorizontalLayout {
                     alignment: start;
                     Button { text: T.t("查看运行日志"); clicked => { Prefs.open-log(); } }
                 }
             }
-            Hint { text: T.t("GPL-3.0 开源。使用了 FFmpeg（LGPL）、Slint（GPL）、libwebp、Lucide 图标（ISC）和 Unicode CLDR 数据。"); wrap: word-wrap; }
+            Hint { text: T.t("以 GPL-3.0 许可证发布。包含 FFmpeg（LGPL）、Slint（GPL）、libwebp、Lucide 图标（ISC）和 Unicode CLDR 数据。"); wrap: word-wrap; }
         }
     }
 }

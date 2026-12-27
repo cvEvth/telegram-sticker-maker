@@ -266,7 +266,7 @@ pub enum Verdict {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Decision {
     pub verdict: Verdict,
-    /// 状态提示，如 "体积 301.2KB 超限，码率 420k→340k..."
+    /// 状态提示，如 "体积 301.2KB 超限，码率 420k→340k…"
     pub note: String,
 }
 
@@ -287,11 +287,11 @@ pub fn evaluate(plan: &Plan, state: &mut RetryState, actual: u64) -> Decision {
         let scaled = f64::from(old_rate) * (plan.limit_bytes as f64 / actual as f64) * 0.97;
         let new_rate = (scaled.floor() as i32).min(old_rate - 1).max(MIN_BITRATE_KBPS);
         let note = if state.overshoots == 0 {
-            tr!("体积 {size} 超限，码率 {old}k→{new}k...", size = kb(actual), old = old_rate, new = new_rate)
+            tr!("体积 {size} 超限，码率 {old}k→{new}k…", size = kb(actual), old = old_rate, new = new_rate)
         } else {
             let old_fps = state.fps;
             state.fps = next_lower_fps(old_fps);
-            tr!("体积 {size} 超限，{old}→{new}fps 重压...", size = kb(actual), old = format_fps(old_fps), new = format_fps(state.fps))
+            tr!("体积 {size} 超限，帧率 {old}→{new}fps…", size = kb(actual), old = format_fps(old_fps), new = format_fps(state.fps))
         };
         state.bitrate_kbps = new_rate;
         state.overshoots += 1;
@@ -308,7 +308,7 @@ pub fn evaluate(plan: &Plan, state: &mut RetryState, actual: u64) -> Decision {
             state.bitrate_kbps = new_rate;
             state.raised = true;
             state.retries += 1;
-            return retry(tr!("体积 {size} 偏低，上调码率 {old}k→{new}k...", size = kb(actual), old = old_rate, new = new_rate));
+            return retry(tr!("体积 {size} 偏低，码率 {old}k→{new}k…", size = kb(actual), old = old_rate, new = new_rate));
         }
     }
     Decision::default()
@@ -446,7 +446,7 @@ mod tests {
         // 420 × 256/301 × 0.97 = 346.5
         assert_eq!(s.bitrate_kbps, 346);
         assert_eq!(s.fps, p.fps);
-        assert_eq!(d.note, "体积 301.0KB 超限，码率 420k→346k...");
+        assert_eq!(d.note, "体积 301.0KB 超限，码率 420k→346k…");
     }
 
     #[test]
@@ -457,7 +457,7 @@ mod tests {
         assert_eq!(d.verdict, Verdict::Retry);
         assert_eq!(s.fps, 20.0);
         assert!(s.bitrate_kbps < 340);
-        assert!(d.note.starts_with("体积 270.1KB 超限，24→20fps 重压"), "{}", d.note);
+        assert!(d.note.starts_with("体积 270.1KB 超限，帧率 24→20fps"), "{}", d.note);
     }
 
     #[test]
@@ -478,7 +478,7 @@ mod tests {
         assert!(s.raised);
         assert!(s.bitrate_kbps <= (f64::from(p.theoretical_kbps) * 1.08) as i32);
         assert!(s.bitrate_kbps >= (220.0 * 1.05) as i32);
-        assert!(d.note.contains("偏低，上调码率 220k→"));
+        assert!(d.note.contains("偏低，码率 220k→"));
         // 只上调一次
         assert_eq!(evaluate(&p, &mut s, 180 * 1024).verdict, Verdict::Accept);
     }
