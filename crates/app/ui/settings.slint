@@ -1,7 +1,7 @@
 // 设置。所有改动立即生效，没有“保存”按钮。
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner, OptionList, OptionStyle } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner, OptionList, OptionStyle, TextArea } from "widgets.slint";
 import { Prefs, Main } from "api.slint";
 import { Dialog, OutputForm } from "layers.slint";
 
@@ -31,12 +31,21 @@ component NavItem {
 component Group {
     in property <string> title;
     in property <string> hint;
+    in property <string> action;          // 标题右侧的按钮，空 = 没有
+    callback acted();
     VerticalLayout {
         spacing: 9px;
-        VerticalLayout {
-            spacing: 2px;
-            Label { text: root.title; font-weight: 600; }
-            if root.hint != "": Hint { text: root.hint; wrap: word-wrap; }
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Label { text: root.title; font-weight: 600; }
+                if root.hint != "": Hint { text: root.hint; wrap: word-wrap; }
+            }
+            if root.action != "": VerticalLayout {
+                alignment: end;
+                Button { height: 30px; text: root.action; kind: ButtonKind.ghost; clicked => { root.acted(); } }
+            }
         }
         @children
     }
@@ -183,6 +192,20 @@ component AiPage {
                 spacing: 7px;
                 VerticalLayout { alignment: center; Icon { source: Prefs.ai-ok ? Icons.done : Icons.alert; color: Prefs.ai-ok ? Theme.ok : Theme.warn; } }
                 Text { text: Prefs.ai-note; color: Prefs.ai-ok ? Theme.ok : Theme.warn; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            Group {
+                title: T.t("提示词");
+                hint: T.t("选择表情的标准。回复格式由软件自动附加。");
+                action: Prefs.ai-prompt-custom ? T.t("恢复默认") : "";
+                acted => { Prefs.set-ai-prompt(""); prompt.text = Prefs.ai-prompt; }
+                prompt := TextArea {
+                    height: 190px;
+                    label: T.t("提示词");
+                    text: Prefs.ai-prompt;
+                    // 边改边存，直接关掉窗口也不会丢
+                    edited(t) => { Prefs.set-ai-prompt(t); }
+                    left => { if (self.text == "") { self.text = Prefs.ai-prompt; } }
+                }
             }
         }
     }

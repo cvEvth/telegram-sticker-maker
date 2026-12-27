@@ -255,6 +255,8 @@ export global Prefs {
     in property <bool> show-done;
     in property <string> ai-url;
     in property <string> ai-model;
+    in property <string> ai-prompt;       // 没有自定义时是默认的
+    in property <bool> ai-prompt-custom;
     in property <string> ai-key;
     in property <string> ai-note;
     in property <bool> ai-ok;
@@ -266,6 +268,7 @@ export global Prefs {
     in property <string> cache-text;
     in property <string> version;
     in property <string> update-note;
+    callback set-ai-prompt(string);       // 留空恢复默认
     callback set-theme(int);
     callback set-language(int);
     callback set-zip(bool);

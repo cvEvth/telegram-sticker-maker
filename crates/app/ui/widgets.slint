@@ -598,6 +598,64 @@ export component Scrollbar {
     }
 }
 
+// 多行输入
+export component TextArea {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback left();
+    min-width: 60px;
+    horizontal-stretch: 1;
+    forward-focus: input;
+    private property <length> line: 20px;
+    Rectangle {
+        border-radius: Theme.r-md;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.accent : hover.has-hover ? Theme.muted : Theme.line-strong;
+        background: Theme.raised;
+        animate border-color { duration: Theme.quick; }
+        hover := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+        flick := Flickable {
+            x: 11px;
+            y: 9px;
+            width: parent.width - 28px;
+            height: parent.height - 18px;
+            interactive: false;
+            content-width: self.width;
+            content-height: max(self.height, input.preferred-height);
+            input := TextInput {
+                width: parent.width;
+                height: max(flick.height, self.preferred-height);
+                color: Theme.ink;
+                font-size: Theme.f-md;
+                single-line: false;
+                wrap: word-wrap;
+                page-height: flick.height;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                accessible-label: root.label;
+                edited => { root.edited(self.text); }
+                changed has-focus => { if (!self.has-focus) { root.left(); } }
+                // 光标移出可见范围时跟着滚动
+                cursor-position-changed(at) => {
+                    flick.content-y = clamp(flick.content-y, flick.height - at.y - root.line, -at.y);
+                    flick.content-y = clamp(flick.content-y, flick.height - flick.content-height, 0px);
+                }
+            }
+        }
+        Scrollbar {
+            x: parent.width - self.width;
+            y: 4px;
+            height: parent.height - 8px;
+            content: flick.content-height;
+            page: flick.height;
+            at: -flick.content-y;
+            to(v) => { flick.content-y = -v; }
+        }
+    }
+}
+
 // 普通滚动区
 export component Scroll {
     in property <length> pad: 0px;

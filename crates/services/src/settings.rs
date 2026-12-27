@@ -39,6 +39,8 @@ pub struct Settings {
     pub editor_sound: bool,
     pub ai_base_url: String,
     pub ai_model: String,
+    /// 自定义的 AI 提示词；空 = 用默认的，以后默认的改进了也会跟着变
+    pub ai_prompt: String,
     pub show_done_dialog: bool,
     /// "zh_CN" / "en" / "ru"；空 = 跟随系统
     pub language: String,
@@ -73,6 +75,7 @@ impl Default for Settings {
             editor_sound: false,
             ai_base_url: DEFAULT_AI_URL.into(),
             ai_model: DEFAULT_AI_MODEL.into(),
+            ai_prompt: String::new(),
             show_done_dialog: true,
             language: String::new(),
             theme: "system".into(),

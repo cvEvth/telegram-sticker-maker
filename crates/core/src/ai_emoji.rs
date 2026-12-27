@@ -57,18 +57,27 @@ fn choice_key(emoji: &str) -> String {
     emoji.replace('\u{200D}', "")
 }
 
-/// 默认提示词：只要表情 / 反应类 Emoji
-pub fn default_prompt(api: Api) -> &'static str {
-    if api == Api::Decision {
-        return "这是一张聊天贴纸；如果是横向排列的几帧，表示同一段动画的先后时刻，以最后的情绪为准。\
-                哪个表情最能代表它想表达的意思？有文字时以文字的意思为主；\
-                有角色时看角色的情绪或动作，不看它是什么动物；画面里没有角色时才按画的东西选。";
+/// 默认提示词：按什么标准选表情。用户能看到，也能改成自己的
+pub fn default_prompt() -> String {
+    tr!("按以下顺序判断它想表达的意思：\n\
+         1. 文字：画面里有文字时（任何语言），以文字的意思为主。\n\
+         2. 动作和手势：如挥手 👋、竖拇指 👍、吃东西 😋、睡觉 😴。\n\
+         3. 表情：判断角色的情绪和强烈程度，如 😂 😭 😡 🥺 😳 😱 🤔。腮红是常见画法，单凭腮红不算害羞；不看角色是什么动物。\n\
+         4. 画面里没有角色时，按画的东西选。\n\
+         不要使用 ✨ 🌟 💫 🎀 💖 这类装饰性符号。")
+}
+
+/// 实际发送的提示词。图片的拼法和回复格式由程序决定，固定加在前后，自定义的部分写成什么样都能用
+pub fn full_prompt(api: Api, custom: &str) -> String {
+    let custom = custom.trim();
+    let rules = if custom.is_empty() { default_prompt() } else { custom.to_owned() };
+    let intro = "为这张聊天贴纸选择 Emoji。如果是横向排列的多帧，表示同一段动画的先后时刻，以最后的情绪为准。";
+    match api {
+        Api::Decision => format!("{intro}\n{rules}"),
+        Api::Chat => {
+            format!("{intro}\n{rules}\n只回复 Emoji，最多 3 个，最贴切的放在第一个，不确定的不写。不要输出任何文字或解释。")
+        }
     }
-    "这是一张贴纸（如果是横向排列的多帧，表示同一段动画的先后时刻，以最后一帧的情绪为准）。\
-     请结合画面里的文字，判断角色想表达的情绪或反应，只回复 1~3 个表情 / 反应类 Emoji，\
-     最贴切的放在第一个，例如 😂 😭 😡 🥺 😴 🤔 👍。\
-     不要使用 ✨ 🌟 💫 🎀 💖 这类装饰性符号，除非画面里真的是星星或魔法光效。\
-     不要输出任何文字、标点或解释。"
 }
 
 /// 片段内的取帧时刻（相对片段起点，秒）：≥1.5s 取 20%/50%/80%；0.6~1.5s 取 0.1s 与 60%；更短取一帧
@@ -103,7 +112,7 @@ fn is_decorative(cluster: &str) -> bool {
 }
 
 /// 只提取 Emoji（最多 12 个字符，不截断组合 Emoji）。
-/// `drop_decorative`：AI 回复里同时有表情和 ✨🌟💫 时去掉装饰符号；手动输入时传 false
+/// `drop_decorative`：AI 回复里同时有表情和 ✨🌟💫 时去掉装饰符号；手动输入或用了自定义提示词时传 false
 pub fn extract_emoji(reply: &str, drop_decorative: bool) -> String {
     let mut clusters: Vec<&str> = reply.graphemes(true).filter(|c| is_emoji_cluster(c)).collect();
     if drop_decorative && clusters.iter().any(|c| !is_decorative(c)) {
@@ -380,6 +389,17 @@ mod tests {
         assert_eq!(filter_models(&names, "GPT open"), ["openai/gpt-6"]);
         assert_eq!(filter_models(&names, "claude"), ["Claude-5"]);
         assert!(filter_models(&names, "gpt claude").is_empty());
+    }
+
+    #[test]
+    fn prompts() {
+        let chat = full_prompt(Api::Chat, " \n");
+        assert_eq!(chat, full_prompt(Api::Chat, &default_prompt()));
+        assert_eq!(chat.lines().count(), default_prompt().lines().count() + 2);
+        let mine = full_prompt(Api::Chat, " 只用猫的表情 ");
+        assert!(mine.contains("\n只用猫的表情\n只回复") && !mine.contains(&default_prompt()));
+        // 决策模型不写文字，不需要说明回复格式
+        assert!(full_prompt(Api::Decision, "只用猫的表情").ends_with("只用猫的表情"));
     }
 
     #[test]
