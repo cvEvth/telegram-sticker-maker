@@ -359,13 +359,14 @@ fn present_loop(shared: &Shared, sink: &Sink) {
                 wait = Some((s.frames[i + 1].due() - now) / s.clock.speed);
             } else if s.ended {
                 let end = s.frames[i].end + s.frames[i].lap;
-                if now >= end {
+                if now < end {
+                    wait = Some((end - now) / s.clock.speed);
+                } else if s.current == Some(i) && !s.refresh {
                     s.clock.running = false;
                     s.clock.base = end;
                     stopped = true;
-                } else {
-                    wait = Some((end - now) / s.clock.speed);
                 }
+                // 最后一帧还没显示时先显示，下一轮再停，否则“停下”的通知会丢
             } else {
                 // 解码跟不上：时钟停在这一帧末尾等，恢复后不会快进
                 let end = s.frames[i].end + s.frames[i].lap;

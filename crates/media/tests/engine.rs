@@ -1,72 +1,23 @@
-//! 用真实文件检查引擎。素材的第 n 帧亮度是 20 + n % 25 * 8，看亮度就知道取到了哪一帧。
+//! 用真实文件检查引擎。播放器在 player.rs 里单独测：它看重时机，不能和这里的编码抢 CPU。
+
+mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+use common::{file, luma_index};
 use tsm_core::model::{Rect, Size, StickerTask};
 use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_core::webm_duration;
 use tsm_media::encoder::{Request, encode};
-use tsm_media::player::{Player, Update};
 use tsm_media::reader::{Options, Reader};
 use tsm_media::sheet::{Shared, Tile};
 use tsm_media::{cancel_flag, export, probe::probe, stills};
 
-const PATTERN: &str = "geq=lum='20+mod(N,25)*8':cb=128:cr=128";
-
-struct Media {
-    dir: tempfile::TempDir,
-}
-
-fn ffmpeg(dir: &Path, args: &str, output: &str) {
-    // 随程序分发的 ffmpeg 没有生成素材要用的编码器
-    let full = std::env::var_os("TSM_TEST_FFMPEG").map(PathBuf::from).filter(|p| p.is_file());
-    let status = Command::new(full.unwrap_or_else(export::ffmpeg_path))
-        .current_dir(dir)
-        .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args(args.split('|').map(str::trim))
-        .arg(output)
-        .status()
-        .expect("需要 ffmpeg");
-    assert!(status.success(), "生成 {output} 失败");
-}
-
-static MEDIA: LazyLock<Media> = LazyLock::new(|| {
-    tsm_media::av::init();
-    let dir = tempfile::tempdir().unwrap();
-    let d = dir.path();
-    let video = |size: &str, rate: u32| format!("-f|lavfi|-i|nullsrc=s={size}:r={rate},{PATTERN}");
-    // 关键帧隔 2 秒，带 B 帧
-    ffmpeg(d, &format!("{}|-f|lavfi|-i|sine=f=440:r=48000|-t|6|-c:v|mpeg4|-q:v|2|-g|60|-bf|2|-c:a|aac", video("320x180", 30)), "main.mp4");
-    ffmpeg(d, "-i|main.mp4|-c|copy|-an", "silent.mkv");
-    ffmpeg(d, "-display_rotation:v:0|90|-i|main.mp4|-c|copy|-t|1", "rotated.mp4");
-    // 左半边透明
-    let alpha = "format=yuva420p,geq=lum='20+mod(N,25)*8':cb=128:cr=128:a='if(lt(X,W/2),0,255)'";
-    ffmpeg(d, &format!("-f|lavfi|-i|nullsrc=s=200x100:r=20,{alpha}|-t|1|-c:v|libvpx-vp9|-pix_fmt|yuva420p|-crf|10|-b:v|0"), "alpha.webm");
-    ffmpeg(d, "-f|lavfi|-i|testsrc2=s=300x200:r=25|-t|2", "anim.gif");
-    ffmpeg(d, "-f|lavfi|-i|testsrc2=s=300x200:r=10|-t|1|-c:v|libwebp_anim|-lossless|1", "anim.webp");
-    ffmpeg(d, "-f|lavfi|-i|mandelbrot=s=1200x800|-frames:v|1", "still.png");
-    ffmpeg(d, "-f|lavfi|-i|testsrc2=s=1200x800|-frames:v|1|-q:v|2", "still.jpg");
-    Media { dir }
-});
-
-fn file(name: &str) -> PathBuf {
-    MEDIA.dir.path().join(name)
-}
-
 fn task(name: &str) -> StickerTask {
     let path = file(name);
     StickerTask::from_media(path.to_string_lossy(), probe(&path).unwrap())
-}
-
-fn luma_index(rgba: &[u8], pixel: usize) -> i32 {
-    // 限制范围的亮度 16~235 换算成 0~255 的 RGB
-    let v = f64::from(rgba[pixel * 4]) * 219.0 / 255.0 + 16.0;
-    ((v - 20.0) / 8.0).round() as i32
 }
 
 #[test]
@@ -364,93 +315,6 @@ fn export_trims_source_files() {
     let mut p = task("still.jpg");
     p.crop = Some(Rect::new(0, 0, 300, 200));
     assert_eq!(probe(&run(&p, "pic").file).unwrap().size(), Size::new(300, 200));
-}
-
-// ------------------------------------------------------------------ 播放器
-
-struct Watch {
-    player: Player,
-    frames: Receiver<(f64, i32, Instant)>,
-    stopped: Arc<Mutex<u32>>,
-}
-
-fn watch(name: &str, at: f64, range: Option<(f64, f64)>) -> Watch {
-    let (tx, frames) = channel();
-    let stopped = Arc::new(Mutex::new(0));
-    let count = stopped.clone();
-    let player = Player::new(true, move |u| match u {
-        Update::Frame(f, at, _) => {
-            let row = f.rows(4).nth(f.height() as usize / 2).unwrap();
-            let _ = tx.send((at, luma_index(row, f.width() as usize / 2), Instant::now()));
-        }
-        Update::Stopped => *count.lock().unwrap() += 1,
-        Update::Failed(e) => panic!("{e}"),
-    });
-    player.set_volume(0.0);
-    player.set_bounds(Size::new(160, 160));
-    player.open(&file(name), probe(&file(name)).unwrap().size(), at, range);
-    Watch { player, frames, stopped }
-}
-
-impl Watch {
-    fn next(&self) -> (f64, i32, Instant) {
-        self.frames.recv_timeout(Duration::from_secs(5)).expect("等不到画面")
-    }
-}
-
-#[test]
-fn player_seeks_steps_and_stays_paused() {
-    let w = watch("main.mp4", 1.0, None);
-    assert_eq!(w.next().1, 30 % 25);
-    for (t, frame) in [(3.0, 90), (3.2, 96), (3.0, 90), (0.0, 0), (5.99, 179)] {
-        w.player.seek(t + 0.001);
-        assert_eq!(w.next().1, frame % 25, "{t}");
-        assert!((w.player.position() - t).abs() < 0.01);
-    }
-    w.player.seek(2.0);
-    w.next();
-    for (step, frame) in [(1, 61), (1, 62), (-1, 61), (-1, 60), (-1, 59)] {
-        w.player.step(step);
-        assert_eq!(w.next().1, frame % 25);
-    }
-    assert!(w.frames.recv_timeout(Duration::from_millis(200)).is_err(), "暂停时画面不动");
-}
-
-#[test]
-fn player_keeps_time_and_loops_without_a_gap() {
-    let w = watch("main.mp4", 1.0, Some((1.0, 1.5)));
-    w.next();
-    w.player.set_playing(true);
-    let started = Instant::now();
-    let mut shown = Vec::new();
-    while started.elapsed() < Duration::from_millis(2300) {
-        if let Ok(f) = w.frames.recv_timeout(Duration::from_millis(300)) {
-            shown.push(f);
-        }
-    }
-    w.player.set_playing(false);
-    assert!(shown.iter().all(|f| (0.999..1.5).contains(&f.0)), "只播区间内的画面");
-    let laps = shown.windows(2).filter(|p| p[1].0 < p[0].0).count();
-    assert_eq!(laps, 4, "2.3 秒里 0.5 秒的片段应循环 4 次");
-    let gaps: Vec<_> = shown.windows(2).skip(3).map(|p| (p[1].2 - p[0].2).as_millis()).collect();
-    println!("画面 {} 张，最长间隔 {:?} 毫秒", shown.len(), gaps.iter().max());
-    assert!(shown.len() >= 60, "{}", shown.len());
-    assert!(gaps.iter().filter(|g| **g > 75).count() <= 2, "衔接处有停顿 {gaps:?}");
-}
-
-#[test]
-fn player_stops_at_the_end_and_restarts() {
-    let w = watch("anim.gif", 1.6, None);
-    w.next();
-    w.player.set_speed(2.0);
-    w.next();
-    w.player.set_playing(true);
-    std::thread::sleep(Duration::from_millis(700));
-    assert_eq!(*w.stopped.lock().unwrap(), 1);
-    assert!(!w.player.is_playing());
-    while w.frames.try_recv().is_ok() {}
-    w.player.set_playing(true);
-    assert!(w.next().0 < 0.1, "再按播放从头开始");
 }
 
 /// 样本按 iPhone 照片的结构做成：4 个 HEVC 小块拼成 500×400，四角依次是红、绿、蓝、白，再顺时针转 90°
