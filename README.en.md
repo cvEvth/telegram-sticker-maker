@@ -98,7 +98,7 @@ Common shortcuts:
 
 ### 🎉 Create a sticker pack
 
-After converting, create your Telegram sticker pack at **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)**, or send the zip to the Telegram bot **@cvEvthBot**.
+After converting, create your Telegram sticker pack at **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)**, or send the zip to the Telegram bot **@cvEvth_sticker_bot**.
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Conversion finished"></p>
 

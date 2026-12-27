@@ -28,7 +28,7 @@ use crate::results::ResultCache;
 use crate::*;
 
 pub const SITE_URL: &str = "https://sticker.cvevth.top/new";
-pub const BOT_URL: &str = "https://t.me/cvEvthBot";
+pub const BOT_URL: &str = "https://t.me/cvEvth_sticker_bot";
 
 /// 导入、导出、AI 识别这类一次只跑一件的后台事项
 pub struct Activity {

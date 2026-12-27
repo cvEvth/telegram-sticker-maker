@@ -98,7 +98,7 @@
 
 ### 🎉 Создание набора стикеров
 
-После конвертации создайте набор стикеров Telegram на **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** или отправьте архив Telegram-боту **@cvEvthBot**.
+После конвертации создайте набор стикеров Telegram на **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** или отправьте архив Telegram-боту **@cvEvth_sticker_bot**.
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Конвертация завершена"></p>
 

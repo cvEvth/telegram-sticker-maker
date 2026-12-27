@@ -188,12 +188,12 @@ component DoneLayer {
                     padding: 14px;
                     spacing: 10px;
                     Text { text: T.t("下一步：做成 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
-                    Text { text: Main.done-zip ? T.t("在网站上传这个压缩包就行，也可以直接把它发给机器人 @cvEvthBot。") : T.t("在网站上传这些文件就行。输出成压缩包的话，还能直接发给机器人 @cvEvthBot。"); color: Theme.accent-fg; wrap: word-wrap; }
+                    Text { text: Main.done-zip ? T.t("在网站上传这个压缩包就行，也可以直接把它发给机器人 @cvEvth_sticker_bot。") : T.t("在网站上传这些文件就行。输出成压缩包的话，还能直接发给机器人 @cvEvth_sticker_bot。"); color: Theme.accent-fg; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
                         Button { text: T.t("去网站创建"); icon: Icons.external; has-icon: true; kind: ButtonKind.primary; clicked => { Main.open-site(); } }
-                        Button { text: "@cvEvthBot"; clicked => { Main.open-bot(); } }
+                        Button { text: "@cvEvth_sticker_bot"; clicked => { Main.open-bot(); } }
                     }
                 }
             }

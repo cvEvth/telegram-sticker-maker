@@ -98,7 +98,7 @@
 
 ### 🎉 创建贴纸包
 
-转换完成后，在 **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** 创建 Telegram 贴纸包，或将压缩包发送给 Telegram 机器人 **@cvEvthBot**。
+转换完成后，在 **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)** 创建 Telegram 贴纸包，或将压缩包发送给 Telegram 机器人 **@cvEvth_sticker_bot**。
 
 <p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="转换成功"></p>
 
