@@ -330,10 +330,17 @@ export component TextField {
     in property <bool> secret: false;
     in property <bool> enabled: true;
     in property <string> label;
+    // 右侧带一个展开列表的箭头
+    in property <bool> more: false;
+    in property <bool> more-open: false;
+    in property <string> more-tip;
+    callback more-clicked();
     out property <bool> has-focus: input.has-focus;
     callback accepted(string);
     callback edited(string);
     callback left();
+    // 先于输入框处理按键；返回 true 表示已经处理
+    callback key(string) -> bool;
     height: 36px;
     min-width: 60px;
     horizontal-stretch: 1;
@@ -353,7 +360,7 @@ export component TextField {
         }
         HorizontalLayout {
             padding-left: 11px;
-            padding-right: secret ? 4px : 11px;
+            padding-right: secret || root.more ? 4px : 11px;
             spacing: 8px;
             if has-icon: VerticalLayout {
                 alignment: center;
@@ -376,6 +383,7 @@ export component TextField {
                     accessible-label: root.label != "" ? root.label : root.placeholder;
                     accepted => { root.accepted(self.text); }
                     edited => { root.edited(self.text); }
+                    key-pressed(e) => { return root.key(e.text) ? accept : reject; }
                     changed has-focus => { if (!self.has-focus) { root.left(); } }
                 }
                 if input.text == "": Text {
@@ -391,6 +399,10 @@ export component TextField {
             if secret: VerticalLayout {
                 alignment: center;
                 Button { height: 28px; min-width: 28px; pad: 6px; icon: Icons.eye; has-icon: true; kind: ButtonKind.ghost; checked: root.shown; tip: T.t("显示 / 隐藏"); clicked => { root.shown = !root.shown; } }
+            }
+            if root.more: VerticalLayout {
+                alignment: center;
+                Button { height: 28px; min-width: 28px; pad: 6px; icon: Icons.chevron-down; has-icon: true; kind: ButtonKind.ghost; checked: root.more-open; tip: root.more-tip; clicked => { root.more-clicked(); } }
             }
         }
     }

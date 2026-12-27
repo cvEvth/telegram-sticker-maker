@@ -1,11 +1,12 @@
 //! 设置页。改动立即生效并保存。
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use tsm_core::ai_emoji::filter_models;
 use tsm_core::crop_math::aspect_label;
 use tsm_core::format::{format_bytes, parse_timecode};
 use tsm_core::spec::{CropAspect, EncodePreset, OutputMode};
 use tsm_core::tr;
-use tsm_services::ai::{AiConfig, validate};
+use tsm_services::ai::{AiConfig, list_models, validate};
 use tsm_services::paths;
 
 use crate::app::{App, post, spawn, with};
@@ -15,6 +16,15 @@ const LANGUAGES: [(&str, &str); 4] = [("", ""), ("zh_CN", "简体中文"), ("en"
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 /// 数据目录里存放粘贴图片的文件夹
 pub const PASTED_DIR: &str = "pasted";
+
+/// 接口提供的模型；地址或密钥变了才重新获取
+#[derive(Default)]
+pub struct ModelList {
+    /// 正在获取或已经取到的那一份用的地址和密钥
+    source: Option<(String, String)>,
+    names: Vec<String>,
+    query: String,
+}
 
 fn number(v: f64) -> SharedString {
     format!("{v}").into()
@@ -81,7 +91,52 @@ impl App {
         });
     }
 
-    /// 旧版的预览副本、导入时解压的素材、转换结果
+    fn load_models(&mut self, url: String, key: String, again: bool) {
+        let source = (url.trim().to_owned(), key.trim().to_owned());
+        if !again && self.models.source.as_ref() == Some(&source) {
+            return;
+        }
+        self.models.source = Some(source.clone());
+        self.models.names.clear();
+        let p = self.ui.global::<Prefs>();
+        p.set_ai_models_busy(true);
+        p.set_ai_models_error("".into());
+        self.show_models();
+        spawn("获取模型列表", move || {
+            let result = list_models(&source.0, &source.1);
+            post(move |a| {
+                // 等待期间又换了地址或密钥
+                if a.models.source.as_ref() != Some(&source) {
+                    return;
+                }
+                let p = a.ui.global::<Prefs>();
+                p.set_ai_models_busy(false);
+                match result {
+                    Ok(names) => a.models.names = names,
+                    Err(e) => {
+                        p.set_ai_models_error(e.into());
+                        // 下次展开时再试
+                        a.models.source = None;
+                    }
+                }
+                a.show_models();
+            });
+        });
+    }
+
+    fn filter_models(&mut self, query: String) {
+        self.models.query = query;
+        self.show_models();
+    }
+
+    fn show_models(&self) {
+        let names: Vec<SharedString> = filter_models(&self.models.names, &self.models.query).into_iter().map(Into::into).collect();
+        let at = names.iter().position(|n| *n == self.settings.ai_model);
+        let p = self.ui.global::<Prefs>();
+        p.set_ai_model_at(at.map_or(-1, |i| i as i32));
+        p.set_ai_models(ModelRc::new(VecModel::from(names)));
+    }
+
     /// 旧版的预览副本、导入的素材、粘贴的图片、转换结果
     fn cache_dirs(&self) -> [std::path::PathBuf; 4] {
         let data = &self.data_dir;
@@ -174,6 +229,8 @@ pub fn connect(ui: &AppWindow) {
     p.on_set_overview(|on| with(move |a| a.set(|s| s.show_timeline_overview = on)));
     p.on_set_show_done(|on| with(move |a| a.set(|s| s.show_done_dialog = on)));
     p.on_save_ai(|url, model, key| with(move |a| a.save_ai(url.into(), model.into(), key.into())));
+    p.on_load_models(|url, key, again| with(move |a| a.load_models(url.into(), key.into(), again)));
+    p.on_filter_models(|query| with(move |a| a.filter_models(query.into())));
     p.on_pick_data(|| {
         with(|a| {
             let dir = a.data_dir.clone();

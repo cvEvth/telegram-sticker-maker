@@ -129,6 +129,7 @@ The macOS version is not notarized by Apple and is blocked on first launch. In S
 
 Open "Settings" → "AI emoji" and enter the API address, API Key and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays. The API Key is stored in the system's credential manager.
 
+- Pick the model from the list your API provides (arrow on the right of the field), type to filter it, or just enter a name
 - An empty model name uses `gemini-3.5-flash-lite`
 - An empty API address uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
 - With `gemini-decision-2` as the model (relays may call it `google/gemini-decision-2`) the app switches to Gemini’s decision API and chooses from about 250 common emoji. The API address stays the same; a relay must support `/v1/decisions`

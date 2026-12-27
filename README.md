@@ -129,6 +129,7 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 
 打开「设置 → AI 选表情」，填写接口地址、API Key 和模型名称。支持兼容 OpenAI Chat Completions 格式的视觉模型，如 OpenAI、Gemini、Moonshot，或 OneAPI 等中转。API Key 保存在系统的凭据管理器中。
 
+- 模型名称可以点右侧箭头从接口提供的列表里选，打字即可筛选，也可以直接输入
 - 模型名称留空时使用 `gemini-3.5-flash-lite`
 - 接口地址留空时使用 OpenAI 官方地址；使用 Gemini 时填 `https://generativelanguage.googleapis.com/v1beta/openai/`
 - 模型填 `gemini-decision-2`（中转站可能写作 `google/gemini-decision-2`）时，会自动换用 Gemini 的决策接口，从约 250 个常用表情里挑；接口地址照常填写，中转站需要支持 `/v1/decisions`

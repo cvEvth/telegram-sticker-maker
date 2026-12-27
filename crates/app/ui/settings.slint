@@ -1,6 +1,7 @@
 // 设置。所有改动立即生效，没有“保存”按钮。
+import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner } from "widgets.slint";
 import { Prefs, Main } from "api.slint";
 import { Dialog, OutputForm } from "layers.slint";
 
@@ -124,6 +125,13 @@ component EditPage {
 }
 
 component AiPage {
+    private property <bool> listing;
+    private property <int> cursor: -1;
+    private property <length> line: 32px;
+    // 列表浮在页面上，紧贴输入框下沿
+    private property <length> field-y: model.absolute-position.y - root.absolute-position.y;
+    private property <length> field-end: field-y + model.height;
+
     Scroll {
         width: 100%;
         height: 100%;
@@ -136,7 +144,30 @@ component AiPage {
             Group {
                 title: T.t("模型名称");
                 hint: T.t("要选能看图的模型。填 gemini-decision-2 时会自动换用它的决策接口，从约 250 个常用表情里挑。");
-                model := TextField { label: T.t("模型名称"); text: Prefs.ai-model; accepted => { save(); } left => { save(); } }
+                model := TextField {
+                    label: T.t("模型名称");
+                    text: Prefs.ai-model;
+                    more: true;
+                    more-open: root.listing;
+                    more-tip: T.t("从列表里选");
+                    more-clicked => {
+                        if (root.listing) { root.listing = false; } else { model.focus(); root.expand(""); }
+                    }
+                    edited(t) => { root.expand(t); }
+                    accepted => {
+                        if (root.listing && root.cursor >= 0) { root.pick(Prefs.ai-models[root.cursor]); } else { root.listing = false; save(); }
+                    }
+                    left => { root.listing = false; save(); }
+                    key(k) => {
+                        if (k == Key.DownArrow) {
+                            if (root.listing) { root.step(1); } else { root.expand(""); }
+                            return true;
+                        }
+                        if (k == Key.UpArrow && root.listing) { root.step(-1); return true; }
+                        if (k == Key.Escape && root.listing) { root.listing = false; return true; }
+                        return false;
+                    }
+                }
             }
             Group {
                 title: "API Key";
@@ -149,6 +180,87 @@ component AiPage {
                 Text { text: Prefs.ai-note; color: Prefs.ai-ok ? Theme.ok : Theme.warn; wrap: word-wrap; horizontal-stretch: 1; }
             }
         }
+    }
+    // 点列表以外的地方收起；输入框那一行留着，方便继续打字
+    if root.listing: TouchArea { y: 0; height: max(0px, root.field-y); clicked => { root.listing = false; } }
+    if root.listing: TouchArea { y: root.field-end; height: max(0px, root.height - self.y); clicked => { root.listing = false; } }
+    if root.listing: Rectangle {
+        private property <bool> ready: !Prefs.ai-models-busy && Prefs.ai-models-error == "";
+        x: 0;
+        y: root.field-end + 5px;
+        width: model.width;
+        height: self.ready && Prefs.ai-models.length > 0 ? min(root.height - self.y - 4px, min(8, Prefs.ai-models.length) * root.line + 12px) : 52px;
+        border-radius: Theme.r-md;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 7px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }
+        if self.ready && Prefs.ai-models.length > 0: list := ListView {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            // 展开时露出当前用的模型，前面留两行；筛选结果变了就回到开头
+            init => { self.content-y = -clamp((Prefs.ai-model-at - 2) * root.line, 0px, max(0px, Prefs.ai-models.length * root.line - self.height)); }
+            private property <int> count: Prefs.ai-models.length;
+            changed count => { self.content-y = 0px; }
+            private property <int> cursor: root.cursor;
+            changed cursor => {
+                if (self.cursor >= 0) {
+                    self.content-y = -clamp(-self.content-y, (self.cursor + 1) * root.line - self.visible-height, self.cursor * root.line);
+                }
+            }
+            for name[i] in Prefs.ai-models: Rectangle {
+                height: root.line;
+                border-radius: Theme.r-md - 3px;
+                background: i == root.cursor ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: name;
+                accessible-action-default => { root.pick(name); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    Text { text: name; color: i == root.cursor ? Theme.accent-fg : Theme.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    if name == Prefs.ai-model: VerticalLayout { alignment: center; Icon { source: Icons.check; color: Theme.accent-text; } }
+                }
+                ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(name); } }
+            }
+        }
+        if !self.ready || Prefs.ai-models.length == 0: HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 9px;
+            spacing: 9px;
+            if Prefs.ai-models-busy: VerticalLayout { alignment: center; Spinner { } }
+            Hint {
+                horizontal-stretch: 1;
+                overflow: elide;
+                text: Prefs.ai-models-busy ? T.t("正在获取模型列表…")
+                    : Prefs.ai-models-error != "" ? Prefs.ai-models-error
+                    : T.t("没有匹配的模型，将直接使用你输入的名称");
+            }
+            if Prefs.ai-models-error != "" && !Prefs.ai-models-busy: VerticalLayout {
+                alignment: center;
+                Button { text: T.t("重试"); clicked => { Prefs.load-models(url.text, key.text, true); } }
+            }
+        }
+    }
+    function expand(query: string) {
+        Prefs.load-models(url.text, key.text, false);
+        Prefs.filter-models(query);
+        root.cursor = -1;
+        root.listing = true;
+    }
+    function step(by: int) {
+        if (Prefs.ai-models.length > 0) { root.cursor = clamp(root.cursor + by, 0, Prefs.ai-models.length - 1); }
+    }
+    function pick(name: string) {
+        root.listing = false;
+        model.text = name;
+        save();
     }
     function save() { Prefs.save-ai(url.text, model.text, key.text); }
 }

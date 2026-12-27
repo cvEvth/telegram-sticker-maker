@@ -60,20 +60,50 @@ pub enum AiEvent {
 /// 取图闭包：返回该贴纸最终画面的 JPEG
 pub type GrabFn<'a> = dyn Fn(&StickerTask) -> Result<Vec<u8>, String> + Sync + 'a;
 
-/// 检查配置；不可用时返回原因
-pub fn validate(config: &AiConfig) -> Result<(), String> {
-    let url = config.base_url.trim();
+fn validate_url(url: &str) -> Result<(), String> {
+    let url = url.trim();
     let http = url.split_once("://").is_some_and(|(s, _)| s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https"));
     if !http || core::url_host(url).is_empty() || url.contains(char::is_whitespace) {
         return Err(tr!("Base URL 无效，请在 AI 设置中检查"));
     }
-    if config.model.trim().is_empty() {
-        return Err(tr!("请先在 AI 设置中填写模型名称"));
-    }
-    if config.api_key.trim().is_empty() && !core::is_local_base_url(url) {
+    Ok(())
+}
+
+fn validate_key(url: &str, key: &str) -> Result<(), String> {
+    if key.trim().is_empty() && !core::is_local_base_url(url) {
         return Err(tr!("请先在 AI 设置中填写 API Key"));
     }
     Ok(())
+}
+
+/// 检查配置；不可用时返回原因
+pub fn validate(config: &AiConfig) -> Result<(), String> {
+    validate_url(&config.base_url)?;
+    if config.model.trim().is_empty() {
+        return Err(tr!("请先在 AI 设置中填写模型名称"));
+    }
+    validate_key(&config.base_url, &config.api_key)
+}
+
+/// 向接口要它提供的全部模型名称；失败时返回原因
+pub fn list_models(base_url: &str, api_key: &str) -> Result<Vec<String>, String> {
+    validate_url(base_url)?;
+    validate_key(base_url, api_key)?;
+    let endpoint = core::models_endpoint(base_url);
+    let mut request = crate::net::agent(&endpoint, Duration::from_millis(core::TIMEOUT_MS)).get(&endpoint);
+    let key = api_key.trim();
+    if !key.is_empty() {
+        let (name, value) = core::auth_header(core::Api::Chat, &endpoint, key);
+        request = request.header(name, value);
+    }
+    let reply = Reply::from(request.call());
+    match (reply.error, core::parse_models(&reply.body)) {
+        (Some(error), _) => Err(error),
+        (None, Ok(names)) if (200..300).contains(&reply.status) => Ok(names),
+        (None, Err(message)) if message != core::invalid_reply_text() => Err(format!("HTTP {}: {message}", reply.status)),
+        (None, _) if (200..300).contains(&reply.status) => Err(core::invalid_reply_text()),
+        (None, _) => Err(format!("HTTP {}", reply.status)),
+    }
 }
 
 struct Shared<'a> {
@@ -92,20 +122,27 @@ struct Reply {
     error: Option<String>,
 }
 
+impl From<Result<ureq::http::Response<ureq::Body>, ureq::Error>> for Reply {
+    fn from(outcome: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Self {
+        match outcome.and_then(|mut r| Ok((r.status().as_u16(), r.body_mut().read_to_vec()?))) {
+            Ok((status, body)) => Reply { status, body, error: None },
+            Err(ureq::Error::Timeout(_)) => {
+                Reply {
+                    status: 0, body: Vec::new(), error: Some(tr!("请求超时（{seconds} 秒）", seconds = core::TIMEOUT_MS / 1000))
+                }
+            }
+            Err(e) => Reply { status: 0, body: Vec::new(), error: Some(e.to_string()) },
+        }
+    }
+}
+
 fn send_once(agent: &ureq::Agent, api: core::Api, endpoint: &str, key: &str, body: &[u8]) -> Reply {
     let mut request = agent.post(endpoint).header("Content-Type", "application/json");
     if !key.is_empty() {
         let (name, value) = core::auth_header(api, endpoint, key);
         request = request.header(name, value);
     }
-    let outcome = request.send(body).and_then(|mut r| Ok((r.status().as_u16(), r.body_mut().read_to_vec()?)));
-    match outcome {
-        Ok((status, body)) => Reply { status, body, error: None },
-        Err(ureq::Error::Timeout(_)) => {
-            Reply { status: 0, body: Vec::new(), error: Some(tr!("请求超时（{seconds} 秒）", seconds = core::TIMEOUT_MS / 1000)) }
-        }
-        Err(e) => Reply { status: 0, body: Vec::new(), error: Some(e.to_string()) },
-    }
+    Reply::from(request.send(body))
 }
 
 impl Shared<'_> {
@@ -390,6 +427,27 @@ mod tests {
         assert!(requests[0].head.contains("Bearer sk-test"));
         let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["questions"]["mood"]["type"], "choice");
+    }
+
+    #[test]
+    fn lists_models() {
+        let api = FakeApi::start(vec![
+            (200, r#"{"object":"list","data":[{"id":"b"},{"id":"a"}]}"#.into()),
+            (401, r#"{"error":{"message":"bad key"}}"#.into()),
+            (404, "<html>".into()),
+            (200, "<html>".into()),
+        ]);
+        let url = format!("{}/v1/", api.url);
+        assert_eq!(list_models(&url, " sk-test "), Ok(vec!["a".to_owned(), "b".to_owned()]));
+        assert_eq!(list_models(&url, "x"), Err("HTTP 401: bad key".to_owned()));
+        assert_eq!(list_models(&url, ""), Err("HTTP 404".to_owned()));
+        assert_eq!(list_models(&url, ""), Err("接口返回格式无效".to_owned()));
+        let requests = api.requests.lock().unwrap();
+        assert!(requests[0].head.starts_with("GET /v1/models "));
+        assert!(requests[0].head.contains("Bearer sk-test"));
+        assert!(!requests[2].head.to_lowercase().contains("authorization"));
+        assert!(list_models("https://example.com/v1", "").unwrap_err().contains("API Key"));
+        assert!(list_models("example.com", "k").unwrap_err().contains("Base URL"));
     }
 
     #[test]

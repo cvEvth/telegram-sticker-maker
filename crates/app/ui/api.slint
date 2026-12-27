@@ -209,6 +209,10 @@ export global Prefs {
     in property <string> ai-key;
     in property <string> ai-note;
     in property <bool> ai-ok;
+    in property <[string]> ai-models;     // 筛选后的
+    in property <int> ai-model-at;        // 当前模型在其中的位置，没有时为 -1
+    in property <bool> ai-models-busy;
+    in property <string> ai-models-error;
     in property <string> data-dir;
     in property <string> cache-text;
     in property <string> version;
@@ -225,6 +229,8 @@ export global Prefs {
     callback set-overview(bool);
     callback set-show-done(bool);
     callback save-ai(string, string, string);
+    callback load-models(string, string, bool);   // 地址、密钥、是否强制重新获取
+    callback filter-models(string);
     callback pick-data();
     callback reset-data();
     callback open-data();

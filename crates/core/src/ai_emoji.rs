@@ -211,6 +211,40 @@ pub fn endpoint_for(api: Api, base_url: &str) -> String {
     }
 }
 
+/// 列出可用模型的地址
+pub fn models_endpoint(base_url: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    let base = base.trim_end_matches("/chat/completions").trim_end_matches("/decisions");
+    // Gemini 官方只有 OpenAI 兼容的那一层才用同样的格式
+    let layer = if url_host(base) == GEMINI_HOST && !base.ends_with("/openai") { "/openai" } else { "" };
+    format!("{base}{layer}/models")
+}
+
+/// 模型列表的回复 → 排好序的模型名称；格式不对时返回原因
+pub fn parse_models(body: &[u8]) -> Result<Vec<String>, String> {
+    let doc: Value = serde_json::from_slice(body).map_err(|_| invalid_reply_text())?;
+    let Some(items) = doc["data"].as_array() else {
+        return Err(doc["error"]["message"].as_str().filter(|m| !m.is_empty()).map_or_else(invalid_reply_text, str::to_owned));
+    };
+    // Gemini 官方返回的名称带 "models/" 前缀，调用时可以不写
+    let ids = items.iter().filter_map(|m| m["id"].as_str()).map(|id| id.trim_start_matches("models/").to_owned());
+    let mut names: Vec<String> = ids.filter(|id| !id.is_empty()).collect();
+    names.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
+    names.dedup();
+    Ok(names)
+}
+
+/// 按输入筛选模型：空格隔开的每一段都要出现，不分大小写
+pub fn filter_models<'a>(names: &'a [String], query: &str) -> Vec<&'a str> {
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let hit = |name: &str| {
+        let name = name.to_lowercase();
+        words.iter().all(|w| name.contains(w))
+    };
+    names.iter().map(String::as_str).filter(|n| hit(n)).collect()
+}
+
 /// 放密钥的请求头；Gemini 官方的决策接口不用 Bearer
 pub fn auth_header(api: Api, endpoint: &str, key: &str) -> (&'static str, String) {
     if api == Api::Decision && url_host(endpoint) == GEMINI_HOST {
@@ -307,6 +341,28 @@ mod tests {
         assert_eq!(parse_reply(Api::Chat, ok), Ok("😂".to_owned()));
         assert_eq!(parse_reply(Api::Chat, br#"{"error":{"message":"bad key"}}"#), Err("bad key".to_owned()));
         assert_eq!(parse_reply(Api::Chat, b"{}"), Err("接口返回格式无效".to_owned()));
+    }
+
+    #[test]
+    fn model_list() {
+        assert_eq!(models_endpoint(" https://x/v1/ "), "https://x/v1/models");
+        assert_eq!(models_endpoint("https://x/v1/chat/completions"), "https://x/v1/models");
+        assert_eq!(models_endpoint("https://x/v1/decisions"), "https://x/v1/models");
+        let official = "https://generativelanguage.googleapis.com/v1beta/openai/models";
+        assert_eq!(models_endpoint("https://generativelanguage.googleapis.com/v1beta/openai/"), official);
+        assert_eq!(models_endpoint("https://generativelanguage.googleapis.com/v1beta"), official);
+
+        let body = br#"{"data":[{"id":"openai/gpt-6"},{"id":"models/gemini-3"},{"id":"Claude-5"},{"id":"openai/gpt-6"},{"x":1}]}"#;
+        let names = parse_models(body).unwrap();
+        assert_eq!(names, ["Claude-5", "gemini-3", "openai/gpt-6"]);
+        assert_eq!(parse_models(br#"{"data":[]}"#), Ok(Vec::new()));
+        assert_eq!(parse_models(br#"{"error":{"message":"bad key"}}"#), Err("bad key".to_owned()));
+        assert_eq!(parse_models(b"<html>"), Err("接口返回格式无效".to_owned()));
+
+        assert_eq!(filter_models(&names, " "), ["Claude-5", "gemini-3", "openai/gpt-6"]);
+        assert_eq!(filter_models(&names, "GPT open"), ["openai/gpt-6"]);
+        assert_eq!(filter_models(&names, "claude"), ["Claude-5"]);
+        assert!(filter_models(&names, "gpt claude").is_empty());
     }
 
     #[test]

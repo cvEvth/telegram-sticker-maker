@@ -88,6 +88,7 @@ pub struct App {
     pub last_output: Option<PathBuf>,
     pub last_dir: Option<PathBuf>,
     pub update_url: String,
+    pub models: prefs::ModelList,
     dirty: bool,
 }
 
@@ -162,6 +163,7 @@ impl App {
             last_output: None,
             last_dir: None,
             update_url: String::new(),
+            models: prefs::ModelList::default(),
             dirty: false,
             ui,
             settings,
