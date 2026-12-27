@@ -2,14 +2,18 @@
 
 use std::path::Path;
 
+use tsm_core::encode_plan;
 use tsm_core::filter_graph::{self, Spec};
+use tsm_core::look::{BASE, fit_inside};
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::EncodePreset;
+use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
 use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Graph, Pull, Result, Rotation, Source, q2d};
+use crate::decor::Decorator;
 use crate::ffi::{AV_PIX_FMT_GRAY8, TIME_BASE_Q};
 use crate::reader::{Options, Reader};
+use crate::stills::fit_within;
 
 /// 裁切后的画面尺寸
 pub fn content_size(task: &StickerTask) -> Size {
@@ -17,7 +21,36 @@ pub fn content_size(task: &StickerTask) -> Size {
     task.crop.map_or(frame, |c| filter_graph::even_crop(c, frame).size())
 }
 
-/// 按任务的镜像、裁切、圆角填好变换参数，画面缩放到 `scale`
+/// 成品缩到 `max` 以内时，画面和成品各多大。不放大。带 `mosaic` 的按拼好的整张来算
+pub fn preview_sizes(task: &StickerTask, max: Size) -> (Size, Size) {
+    let source = content_size(task);
+    if task.look.margin(BASE as i32) == 0 {
+        let size = fit_within(source, max);
+        return (size, size);
+    }
+    let full = match task.mosaic {
+        Some((cols, rows)) => Size::new(cols * EMOJI_SIDE, rows * EMOJI_SIDE),
+        None => encode_plan::layout(source, OutputMode::Sticker, false, task.look.margin(BASE as i32)).1,
+    };
+    let canvas = fit_within(full, max);
+    (fit_inside(source, canvas, task.look.margin(canvas.w.max(canvas.h))), canvas)
+}
+
+/// 保持原片清晰度时，画面和成品各多大。都是偶数
+pub fn full_sizes(task: &StickerTask) -> (Size, Size) {
+    let even = |s: Size| Size::new((s.w & !1).max(2), (s.h & !1).max(2));
+    let content = content_size(task);
+    let margin = task.look.margin(BASE as i32);
+    if margin == 0 {
+        return (even(content), even(content));
+    }
+    let (small, canvas) = encode_plan::layout(content, OutputMode::Sticker, false, margin);
+    let k = f64::from(content.w.max(content.h)) / f64::from(small.w.max(small.h));
+    let grown = |v: i32| (f64::from(v) * k).ceil() as i32 + 1;
+    (even(content), even(Size::new(grown(canvas.w), grown(canvas.h))))
+}
+
+/// 按任务的镜像、裁切、圆角和外观填好变换参数，画面缩放到 `scale`，放在 `canvas` 正中
 pub fn spec_for(task: &StickerTask, scale: Size, canvas: Size, preset: EncodePreset, rgba: bool) -> Spec {
     Spec {
         mirror: task.mirror,
@@ -29,6 +62,7 @@ pub fn spec_for(task: &StickerTask, scale: Size, canvas: Size, preset: EncodePre
         source_alpha: task.info.has_alpha,
         alpha_output: task.info.has_alpha || task.crop_radius > 0.0 || scale != canvas,
         canvas,
+        decorated: !task.look.is_plain(),
         rgba_output: rgba,
     }
 }
@@ -94,6 +128,46 @@ pub struct Renderer {
     mask: Option<Frame>,
     threads: i32,
     graph: Option<(Graph, Frame)>,
+    finish: Option<Finish>,
+}
+
+/// 滤镜之后的外观处理
+struct Finish {
+    decor: Decorator,
+    /// 转成视频编码用的格式；输出 RGBA 时不用转
+    convert: Option<Graph>,
+    format: &'static str,
+}
+
+impl Finish {
+    fn new(spec: &Spec, task: &StickerTask) -> Self {
+        let format = match (spec.rgba_output, spec.alpha_output) {
+            (true, _) => "",
+            (false, true) => "yuva420p",
+            (false, false) => "yuv420p",
+        };
+        Self { decor: Decorator::new(&task.look, spec.canvas), convert: None, format }
+    }
+
+    fn apply(&mut self, frame: &Frame) -> Result<Frame> {
+        let mut done = self.decor.apply(frame);
+        done.set_pts(0);
+        if self.format.is_empty() {
+            return Ok(done);
+        }
+        if self.convert.is_none() {
+            let chain =
+                format!("[in0]scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format={}[out]", self.format);
+            self.convert = Some(Graph::new(&chain, &[Source::Video { like: &done, time_base: TIME_BASE_Q }], 1)?);
+        }
+        let graph = self.convert.as_mut().unwrap();
+        graph.push(0, Some(&done))?;
+        let mut out = Frame::new();
+        match graph.pull(&mut out)? {
+            Pull::Got => Ok(out),
+            _ => Err(Error::new(tr!("无法读取画面"), 0)),
+        }
+    }
 }
 
 impl Renderer {
@@ -112,7 +186,8 @@ impl Renderer {
             f.set_pts(0);
             f
         });
-        Self { description, mask, threads, graph: None }
+        let finish = spec.decorated.then(|| Finish::new(spec, task));
+        Self { description, mask, threads, graph: None, finish }
     }
 
     /// 只摆正、缩放，输出 RGBA，给预览用
@@ -120,7 +195,7 @@ impl Renderer {
         let upright = rotation.filter();
         let head = if upright.is_empty() { String::new() } else { format!("{upright},") };
         let description = format!("[in0]{head}scale={}:{}:flags=bilinear,format=rgba[out]", scale.w, scale.h);
-        Self { description, mask: None, threads, graph: None }
+        Self { description, mask: None, threads, graph: None, finish: None }
     }
 
     /// 送入一帧，`at` 为相对片段开头的秒数
@@ -153,6 +228,10 @@ impl Renderer {
         match graph.pull(&mut out)? {
             Pull::Got => {
                 let at = out.pts() as f64 * q2d(graph.time_base());
+                let out = match &mut self.finish {
+                    Some(finish) => finish.apply(&out)?,
+                    None => out,
+                };
                 Ok(Some((out, at)))
             }
             _ => Ok(None),

@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use tsm_core::look::Look;
 use tsm_core::model::{Rect, Size, StickerTask};
 use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::{EncodePreset, OutputMode};
@@ -239,11 +240,18 @@ fn emoji_and_alpha_outputs_are_transparent() {
 #[test]
 fn mosaic_tiles_join_into_the_rounded_whole() {
     // 10×10 的圆形连角上整块透明的格子都有
-    for (name, (cols, rows), radius, solid) in
-        [("still.png", (6, 4), 0.5, 20), ("anim.gif", (3, 2), 0.5, 2), ("anim.gif", (3, 2), 0.0, 6), ("still.png", (10, 10), 1.0, 60)]
-    {
+    // 最后两组加白边：范围缩进去一点，阴影在边上那一圈里
+    for (name, (cols, rows), radius, outline, solid) in [
+        ("still.png", (6, 4), 0.5, 0, 20),
+        ("anim.gif", (3, 2), 0.5, 0, 2),
+        ("anim.gif", (3, 2), 0.0, 0, 6),
+        ("still.png", (10, 10), 1.0, 0, 60),
+        ("still.png", (6, 4), 0.5, 16, 8),
+        ("anim.gif", (3, 2), 0.5, 16, 0),
+    ] {
         let mut t = task(name);
         (t.mirror, t.crop_radius, t.mosaic) = (true, radius, Some((cols, rows)));
+        t.look = Look { outline, shadow: outline > 0 };
         if name == "anim.gif" {
             t.end_time = Some(0.4);
         }
@@ -256,7 +264,7 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
         let (mut alpha_error, mut color_error, mut opaque) = (0.0, 0.0, 0);
         for i in 0..m.count() {
             let tile = Tile { shared: &shared, cols, rows, index: i };
-            let output = format!("tile-{name}-{radius}-{cols}-{i}.{}", t.output_extension());
+            let output = format!("tile-{name}-{radius}-{outline}-{cols}-{i}.{}", t.output_extension());
             let (path, done) = convert_part(&all, OutputMode::Emoji, EncodePreset::Fast, &output, Some(tile));
             assert!(done.size <= 64 * 1024 && done.canvas == Size::new(100, 100));
             let tile = StickerTask::from_media(path.to_string_lossy(), probe(&path).unwrap());
@@ -273,7 +281,7 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
             }
         }
         let pixels = f64::from(whole.width * whole.height);
-        println!("{name} {cols}x{rows} {radius}: {:.2} {:.2} {opaque}", alpha_error / pixels, color_error / pixels);
+        println!("{name} {cols}x{rows} {radius} {outline}: {:.2} {:.2} {opaque}", alpha_error / pixels, color_error / pixels);
         assert_eq!(opaque, solid, "{name} {cols}x{rows} {radius}");
         assert!(alpha_error / pixels < 2.0 && color_error / pixels < 8.0);
     }
@@ -301,6 +309,30 @@ fn long_mosaic_keeps_every_frame_in_order() {
             }
         }
         assert_eq!(times, 180);
+    }
+}
+
+#[test]
+fn outline_and_shadow_fit_the_limits() {
+    let look = Look { outline: 16, shadow: true };
+    let margin = look.margin(512);
+    for name in ["main.mp4", "alpha.webm", "still.png"] {
+        let mut t = StickerTask { look: look.clone(), ..task(name) };
+        if name == "main.mp4" {
+            t.end_time = Some(1.0);
+        }
+        let (path, done) = convert(&t, OutputMode::Sticker, EncodePreset::Quality, &format!("look-{name}.{}", t.output_extension()));
+        let i = probe(&path).unwrap();
+        assert!(i.has_alpha && i.width == 512 && (!i.is_video || i.height % 16 == 0), "{name} {:?}", i.size());
+        assert!(done.size <= if i.is_video { 256 * 1024 } else { 512 * 1024 });
+        let p = stills::thumbnail(&StickerTask::from_media(path.to_string_lossy(), i), 512, &cancel_flag()).unwrap();
+        let at = |x: i32, y: i32| p.rgba.as_chunks::<4>().0[(y * p.width as i32 + x) as usize];
+        // 带透明的素材左半边是空的，白边沿着看得见的那一半
+        let edge = if name == "alpha.webm" { 256 } else { margin };
+        let (white, inside) = (at(edge - 8, p.height as i32 / 2), at(edge + 8, p.height as i32 / 2));
+        assert!(white[..3].iter().all(|c| *c > 235) && white[3] > 240, "{name} {white:?}");
+        assert!(inside[0] < 235 && inside[3] > 240, "{name} {inside:?}");
+        assert!(at(0, 0)[3] < 12, "{name} {:?}", at(0, 0));
     }
 }
 
@@ -359,7 +391,16 @@ fn export_trims_source_files() {
     let mut w = task("anim.webp");
     w.end_time = Some(0.5);
     assert!((probe(&run(&w, "webp").file).unwrap().duration - 0.5).abs() < 0.11);
+    // 加了外观：画面变大一圈，带透明，声音还在
+    t.look = Look { outline: 10, shadow: false };
+    let made = run(&t, "outlined").file;
+    let i = probe(&made).unwrap();
+    assert!(i.has_alpha && i.width > 100 && i.width < 110 && (i.duration - 2.0).abs() < 0.1, "{:?} {}", i.size(), i.duration);
+    assert!(Reader::open(&made, Options { audio: true, ..Default::default() }, &cancel_flag()).unwrap().has_audio());
     let mut p = task("still.jpg");
+    p.look.outline = 10;
+    assert_eq!(run(&p, "framed").extension, "png");
+    p.look.outline = 0;
     p.crop = Some(Rect::new(0, 0, 300, 200));
     assert_eq!(probe(&run(&p, "pic").file).unwrap().size(), Size::new(300, 200));
 }

@@ -229,7 +229,8 @@ export component Chip {
 // 两三个互斥选项
 export component Segmented {
     in property <[string]> options;
-    in-out property <int> current;
+    // 只由外面决定，点击时不自己改，否则绑定就断了
+    in property <int> current;
     in property <bool> enabled: true;
     callback selected(int);
 
@@ -252,6 +253,7 @@ export component Segmented {
             y: 3px;
             width: root.cell;
             height: parent.height - 6px;
+            visible: root.current >= 0;
             border-radius: Theme.r-md - 3px;
             background: Theme.raised;
             drop-shadow-blur: 4px;
@@ -279,10 +281,7 @@ export component Segmented {
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
-                    if (root.current != i) {
-                        root.current = i;
-                        root.selected(i);
-                    }
+                    if (root.current != i) { root.selected(i); }
                 }
             }
         }

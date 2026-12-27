@@ -128,7 +128,9 @@ impl Thumbs {
     }
 
     pub fn get(&mut self, t: &Arc<StickerTask>, stamp: (i64, u64), side: i32) -> Option<Image> {
-        let key = format!("{}|{stamp:?}|{:.3}|{:?}|{:.3}|{}", t.input_path, t.start(), t.crop, t.crop_radius, t.mirror);
+        let look = t.look.key();
+        let key =
+            format!("{}|{stamp:?}|{:.3}|{:?}|{:.3}|{}{look}|{:?}", t.input_path, t.start(), t.crop, t.crop_radius, t.mirror, t.mosaic);
         self.clock += 1;
         if let Some((image, used)) = self.ready.get_mut(&key) {
             *used = self.clock;
@@ -206,6 +208,7 @@ impl App {
         }
         self.sync_grid();
         self.sync_inspector();
+        self.editor_thumb_ready();
     }
 
     pub fn thumb_of(&mut self, t: &Arc<StickerTask>) -> Option<Image> {
@@ -213,6 +216,7 @@ impl App {
         let side = (232.0 * self.ui.window().scale_factor()).clamp(200.0, 480.0) as i32;
         match self.tiling(t) {
             Some(m) => self.thumbs.get(&Arc::new(m.whole(t)), stamp, side),
+            None if t.mosaic.is_some() => self.thumbs.get(&Arc::new(StickerTask { mosaic: None, ..(**t).clone() }), stamp, side),
             None => self.thumbs.get(t, stamp, side),
         }
     }

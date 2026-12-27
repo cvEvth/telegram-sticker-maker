@@ -8,6 +8,7 @@ pub mod format;
 pub mod i18n;
 pub mod image_headers;
 pub mod keywords;
+pub mod look;
 pub mod media_kinds;
 pub mod model;
 pub mod mosaic;

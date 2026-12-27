@@ -26,7 +26,7 @@ impl App {
         }
         self.mosaic = Some(t.id.clone());
         // 圆角由对话框按拼图的范围来画
-        let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, ..(*t).clone() });
+        let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, look: Default::default(), ..(*t).clone() });
         let rough = self.thumb_of(&whole).unwrap_or_default();
         let ui = self.ui.global::<MosaicView>();
         ui.set_picture(rough);

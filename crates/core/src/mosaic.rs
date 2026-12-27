@@ -65,9 +65,9 @@ impl Mosaic {
         Rect::new(self.x, self.y, self.side * self.cols, self.side * self.rows)
     }
 
-    /// 拼好的样子：整个拼图范围作为一张
+    /// 拼好的样子：整个拼图范围作为一张。留着 `mosaic`，加了白边时成品仍按“列:行”的比例
     pub fn whole(&self, t: &StickerTask) -> StickerTask {
-        StickerTask { crop: Some(self.bounds()), mosaic: None, ..t.clone() }
+        StickerTask { crop: Some(self.bounds()), mosaic: Some((self.cols, self.rows)), ..t.clone() }
     }
 
     pub fn count(&self) -> usize {
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(m.bounds(), Rect::new(0, 0, 600, 400));
         // 圆角、镜像、时间段都照旧，只是范围收到正好切得开
         let whole = m.whole(&t);
-        assert_eq!((whole.crop, whole.mosaic), (Some(m.bounds()), None));
+        assert_eq!((whole.crop, whole.mosaic), (Some(m.bounds()), Some((3, 2))));
         assert_eq!((whole.crop_radius, whole.mirror, whole.start_time), (0.5, true, Some(1.0)));
         // 改了裁切，切法跟着走
         t.crop = Some(Rect::new(100, 100, 300, 200));

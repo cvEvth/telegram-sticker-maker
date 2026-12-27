@@ -3,6 +3,7 @@ import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot } from "widgets.slint";
 import { Main, Inspector } from "api.slint";
 import { EmojiPage, EmojiField, KeywordField } from "inspector.slint";
+import { LookFields } from "look.slint";
 
 export struct Clip {
     label: string,       // 片段序号
@@ -43,6 +44,8 @@ export global Editor {
     in property <string> crop-text;
     in property <string> radius-text;
     in property <int> clip-count;
+    in property <image> result;          // 成品的样子
+    in property <bool> has-result;
 
     in property <[Clip]> clips;
     in property <[Tile]> tiles;
@@ -564,6 +567,13 @@ component Side {
             pad: 16px;
             VerticalLayout {
                 spacing: 18px;
+                Rectangle {
+                    height: 132px;
+                    border-radius: Theme.r-lg;
+                    background: Theme.canvas;
+                    if Editor.has-result: Image { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; source: Editor.result; image-fit: contain; }
+                    Hint { x: 10px; y: 7px; text: T.t("成品"); }
+                }
                 VerticalLayout {
                     spacing: 9px;
                     HorizontalLayout {
@@ -608,7 +618,8 @@ component Side {
                     spacing: 6px;
                     Button { text: T.t("左右镜像"); icon: Icons.flip; has-icon: true; checked: Editor.mirror; horizontal-stretch: 1; tip: T.t("镜像 (M)"); clicked => { Editor.toggle-mirror(); } }
                 }
-                if Editor.clip-count > 1: Button { text: T.t("裁切大小和圆角用到所有片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
+                LookFields { }
+                if Editor.clip-count > 1: Button { text: T.t("裁切大小和外观用到所有片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
                 Rectangle { height: 1px; background: Theme.line; }
                 EmojiField { }
                 KeywordField { }

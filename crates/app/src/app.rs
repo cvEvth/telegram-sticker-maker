@@ -467,7 +467,7 @@ impl App {
             } else if self.ui.global::<Grid>().get_dragging() {
                 self.ui.global::<Grid>().set_cancelled(true);
                 self.ui.global::<Grid>().set_dragging(false);
-            } else if self.ui.global::<Inspector>().get_page() == 1 {
+            } else if self.ui.global::<Inspector>().get_page() != 0 {
                 self.ui.global::<Inspector>().set_page(0);
                 self.focus();
             } else {

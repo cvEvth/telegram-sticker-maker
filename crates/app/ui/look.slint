@@ -1,0 +1,36 @@
+// 外观：白边、阴影。选中一张或多张都能改，剪辑页里也用同一套
+import { Theme, Icons, T } from "theme.slint";
+import { Label, Hint, Segmented, Toggle } from "widgets.slint";
+
+export global LookView {
+    in property <int> outline;           // 0 无 1 细 2 中 3 粗；-1 各不相同
+    in property <bool> shadow;
+    in property <bool> shadow-mixed;
+    callback open();
+    callback set-outline(int);
+    callback set-shadow(bool);
+}
+
+export component LookFields {
+    VerticalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 7px;
+            HorizontalLayout {
+                Label { text: T.t("白边"); font-weight: 600; horizontal-stretch: 1; }
+                if LookView.outline < 0: Hint { text: T.t("各不相同"); }
+            }
+            Segmented {
+                options: [T.t("无"), T.t("细"), T.t("中"), T.t("粗")];
+                current: LookView.outline;
+                selected(i) => { LookView.set-outline(i); }
+            }
+        }
+        Toggle {
+            text: T.t("阴影");
+            hint: LookView.shadow-mixed ? T.t("各不相同") : "";
+            checked: LookView.shadow;
+            toggled(v) => { LookView.set-shadow(v); }
+        }
+    }
+}

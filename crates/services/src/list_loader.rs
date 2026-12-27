@@ -64,6 +64,7 @@ pub fn load(entry: &Entry, base_dir: Option<&Path>, probe: &dyn Fn(&Path) -> Res
     task.crop = saved.crop;
     task.crop_radius = saved.crop_radius;
     task.mirror = saved.mirror;
+    task.look = saved.look.clone();
     task.mosaic = saved.mosaic;
     task.clip_group_id = saved.clip_group_id.clone();
     task.clip_id = saved.clip_id.clone();

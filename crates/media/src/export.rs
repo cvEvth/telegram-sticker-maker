@@ -1,9 +1,9 @@
 //! 导出“已裁切的源文件”：按片段剪切并应用裁切、圆角、镜像，保持高画质，不压到贴纸体积。
 //! 要混流声音、处理各种容器，用随程序附带的 ffmpeg 命令行最稳妥。
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::Ordering;
 
 use tsm_core::filter_graph::{build, round_mask};
@@ -13,7 +13,7 @@ use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Result};
 use crate::reader::{Options, Reader};
-use crate::render::{Renderer, content_size, spec_for};
+use crate::render::{Renderer, content_size, full_sizes, render_clip, spec_for};
 use crate::webp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub struct Trimmed {
 /// 按素材类型和改动决定导出方式与扩展名
 pub fn decide(task: &StickerTask) -> (Method, String) {
     let ext = Path::new(&task.input_path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let changed = task.crop.is_some() || task.crop_radius > 0.0 || task.mirror;
+    let changed = task.crop.is_some() || task.crop_radius > 0.0 || task.mirror || !task.look.is_plain();
     if task.info.is_video {
         return match (changed, task.is_trimmed()) {
             (true, _) => (Method::Reencode, "webm".into()),
@@ -54,7 +54,8 @@ pub fn decide(task: &StickerTask) -> (Method, String) {
     if !changed {
         return (Method::CopyWhole, ext);
     }
-    let keep = task.crop_radius <= 0.0 && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
+    let solid = task.crop_radius <= 0.0 && task.look.margin(512) == 0;
+    let keep = solid && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
     (Method::RenderImage, if keep { ext } else { "png".into() })
 }
 
@@ -68,11 +69,18 @@ pub fn ffmpeg_path() -> PathBuf {
 
 /// 运行 ffmpeg；进度按输出时长换算成 0~1
 fn run_ffmpeg(args: &[String], duration: f64, cancel: &Cancel, progress: &mut dyn FnMut(f64)) -> Result<()> {
+    run_ffmpeg_fed(args, duration, cancel, progress, None)
+}
+
+/// 往 ffmpeg 的标准输入写画面
+type Feed<'a> = &'a mut (dyn FnMut(ChildStdin) -> Result<()> + Send);
+
+fn run_ffmpeg_fed(args: &[String], duration: f64, cancel: &Cancel, progress: &mut dyn FnMut(f64), feed: Option<Feed<'_>>) -> Result<()> {
     let mut command = Command::new(ffmpeg_path());
     command
         .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "0.1"])
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(if feed.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -88,21 +96,28 @@ fn run_ffmpeg(args: &[String], duration: f64, cancel: &Cancel, progress: &mut dy
         let _ = stderr.read_to_end(&mut text);
         String::from_utf8_lossy(&text).into_owned()
     });
-    for line in BufReader::new(child.stdout.take().expect("已设为管道")).lines().map_while(|l| l.ok()) {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(Error::cancelled());
+    let (stdin, stdout) = (child.stdin.take(), child.stdout.take().expect("已设为管道"));
+    let fed = std::thread::scope(|scope| {
+        let feeding = feed.zip(stdin).map(|(feed, stdin)| scope.spawn(move || feed(stdin)));
+        for line in BufReader::new(stdout).lines().map_while(|l| l.ok()) {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = child.kill();
+                break;
+            }
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok())
+                && duration > 0.0
+            {
+                progress((us / 1e6 / duration).clamp(0.0, 1.0));
+            }
         }
-        if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok())
-            && duration > 0.0
-        {
-            progress((us / 1e6 / duration).clamp(0.0, 1.0));
-        }
-    }
+        feeding.map_or(Ok(()), |f| f.join().unwrap_or_else(|_| Err(Error::new("ffmpeg", 0))))
+    });
     let status = child.wait().map_err(|e| Error::new(e.to_string(), 0))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::cancelled());
+    }
     if status.success() {
-        return Ok(());
+        return fed;
     }
     let text = errors.join().unwrap_or_default();
     let last = text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("ffmpeg").trim().to_owned();
@@ -205,7 +220,69 @@ fn webp_frames(task: &StickerTask, work_dir: &Path, cancel: &Cancel) -> Result<P
     Ok(path)
 }
 
+/// 加了白边、阴影这些外观的，滤镜做不出来：自己画好每一帧交给 ffmpeg 编码，声音仍取自原片
+fn reencode_decorated(task: &StickerTask, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<()> {
+    let (start, duration) = (task.start(), task.effective_duration());
+    let fps = if task.info.fps > 0.0 { task.info.fps.min(60.0) } else { 30.0 };
+    let (content, canvas) = full_sizes(task);
+    let spec = spec_for(task, content, canvas, EncodePreset::Fast, true);
+    let label = tr!("高画质编码...");
+    progress(5, &label);
+
+    let mut args = ["-f", "rawvideo", "-pix_fmt", "rgba"].map(text).to_vec();
+    args.extend([
+        text("-video_size"),
+        format!("{}x{}", canvas.w, canvas.h),
+        text("-framerate"),
+        format!("{fps:.3}"),
+        text("-i"),
+        text("pipe:0"),
+    ]);
+    let sound = !task.info.is_animated_image;
+    if sound {
+        args.extend([text("-ss"), seconds(start), text("-t"), seconds(duration), text("-i"), task.input_path.clone()]);
+    }
+    let format = if spec.alpha_output { "yuva420p" } else { "yuv420p" };
+    args.extend([text("-vf"), format!("scale=out_color_matrix=bt709:out_range=tv,format={format}"), text("-map"), text("0:v")]);
+    if sound {
+        args.extend([text("-map"), text("1:a:0?")]);
+    }
+    args.extend(ENCODING.map(text));
+    args.push(output.to_string_lossy().into_owned());
+    let mut feed = |mut stdin: ChildStdin| {
+        let mut raw = Vec::new();
+        render_clip(task, &spec, duration, fps, 4, cancel, &mut |_| {}, &mut |f| {
+            f.write_raw(&mut raw);
+            // ffmpeg 提前退出时，原因看它自己的报错
+            stdin.write_all(&raw).map_err(|e| Error::new(e.to_string(), 0))
+        })
+    };
+    run_ffmpeg_fed(&args, duration, cancel, &mut |f| progress(5 + (f * 90.0) as u8, &label), Some(&mut feed))
+}
+
+const ENCODING: [&str; 16] = [
+    "-c:v",
+    "libvpx-vp9",
+    "-crf",
+    "18",
+    "-b:v",
+    "0",
+    "-deadline",
+    "good",
+    "-cpu-used",
+    "2",
+    "-row-mt",
+    "1",
+    "-c:a",
+    "libopus",
+    "-b:a",
+    "128k",
+];
+
 fn reencode(task: &StickerTask, work_dir: &Path, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<()> {
+    if !task.look.is_plain() {
+        return reencode_decorated(task, output, cancel, progress);
+    }
     let (start, duration) = (task.start(), task.effective_duration());
     let size = content_size(task);
     let content = Size::new(size.w & !1, size.h & !1);
@@ -241,19 +318,18 @@ fn reencode(task: &StickerTask, work_dir: &Path, output: &Path, cancel: &Cancel,
         args.extend([text("-ss"), seconds(start)]);
     }
     args.extend([text("-t"), seconds(duration)]);
-    args.extend(["-c:v", "libvpx-vp9", "-crf", "18", "-b:v", "0", "-deadline", "good", "-cpu-used", "2", "-row-mt", "1"].map(text));
+    args.extend(ENCODING.map(text));
     args.extend([text("-pix_fmt"), text(if spec.alpha_output { "yuva420p" } else { "yuv420p" })]);
-    args.extend(["-c:a", "libopus", "-b:a", "128k", "-f", "webm"].map(text));
     args.push(output.to_string_lossy().into_owned());
     run_ffmpeg(&args, duration, cancel, &mut |f| progress(5 + (f * 90.0) as u8, &label))
 }
 
 fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<()> {
     progress(10, &tr!("处理画面..."));
-    let content = content_size(task);
+    let (content, canvas) = if task.look.is_plain() { (content_size(task), content_size(task)) } else { full_sizes(task) };
     let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
     let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
-    let spec = spec_for(task, content, content, EncodePreset::Fast, true);
+    let spec = spec_for(task, content, canvas, EncodePreset::Fast, true);
     let frame = Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?;
     let (w, h, rgba) = (frame.width() as u32, frame.height() as u32, frame.packed(4));
     let failed = |_| Error::new(tr!("无法写入输出文件"), 0);

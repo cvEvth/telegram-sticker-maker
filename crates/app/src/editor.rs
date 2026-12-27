@@ -419,6 +419,8 @@ impl App {
             };
         }
 
+        self.sync_result(&base);
+        self.sync_look();
         let ui = self.ed();
         let r = crop_of(&base);
         ui.set_crop_x(r.x as f32);
@@ -456,6 +458,21 @@ impl App {
         }
         self.sync_clips(&clips);
         self.sync_line();
+    }
+
+    /// 旁边那张小图：成品的样子
+    fn sync_result(&mut self, t: &Arc<StickerTask>) {
+        let picture = self.thumb_of(t);
+        let ui = self.ed();
+        ui.set_has_result(picture.is_some());
+        ui.set_result(picture.unwrap_or_default());
+    }
+
+    /// 缩略图出来了
+    pub fn editor_thumb_ready(&mut self) {
+        if let Some(t) = self.clip() {
+            self.sync_result(&t);
+        }
     }
 
     fn sync_clips(&mut self, clips: &[Arc<StickerTask>]) {
@@ -728,16 +745,16 @@ impl App {
         self.focus();
     }
 
-    /// 当前片段的裁切大小和圆角用到其余片段，各片段的位置不变
+    /// 当前片段的裁切大小和外观用到其余片段，各片段的位置不变
     fn sync_shape(&mut self) {
         let Some(from) = self.clip() else { return };
         let frame = self.editor.size;
         let ids = self.editor.ids.clone();
-        let done = self.doc.update(tr!("统一裁切大小"), None, &ids, |t| {
+        let done = self.doc.update(tr!("统一裁切大小和外观"), None, &ids, |t| {
             if t.id == from.id {
                 return;
             }
-            t.crop_radius = from.crop_radius;
+            (t.crop_radius, t.look) = (from.crop_radius, from.look.clone());
             t.crop = from.crop.map(|c| {
                 let base = t.crop.unwrap_or(Rect::new((frame.w - c.w) / 2, (frame.h - c.h) / 2, 0, 0));
                 crop_math::with_size(base, c.size(), frame)
@@ -745,9 +762,9 @@ impl App {
         });
         if done {
             self.changed();
-            self.undoable(tr!("{n} 个片段的裁切大小和圆角已统一", n = ids.len()));
+            self.undoable(tr!("{n} 个片段的裁切大小和外观已统一", n = ids.len()));
         } else {
-            self.toast(tr!("所有片段的裁切已经一样了"));
+            self.toast(tr!("所有片段已经一样了"));
         }
         self.focus();
     }
@@ -1123,7 +1140,7 @@ impl App {
         use slint::platform::Key;
         let is = |k: Key| key == SharedString::from(k).as_str();
         if is(Key::Escape) {
-            if self.ui.global::<Inspector>().get_page() == 1 {
+            if self.ui.global::<Inspector>().get_page() != 0 {
                 self.ui.global::<Inspector>().set_page(0);
                 self.focus();
             } else {
