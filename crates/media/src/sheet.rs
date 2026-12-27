@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use tsm_core::encode_plan::Plan;
-use tsm_core::look::fit_inside;
 use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
 use tsm_core::tr;
@@ -16,7 +15,7 @@ use crate::av::{Cancel, Error, Frame, Result};
 use crate::encoder::{plan_for, plan_preset};
 use crate::ffi::*;
 use crate::reader::{Options, Reader};
-use crate::render::{Renderer, content_size, render_clip, spec_for};
+use crate::render::{Renderer, render_clip, spec_for};
 
 /// 整张画面放在内存里的上限，再多就写临时文件
 const MEMORY_LIMIT: usize = 256 << 20;
@@ -81,10 +80,7 @@ impl Sheet {
         let video = task.info.is_video;
         let plan =
             if video { Some(plan_for(task, Size::new(EMOJI_SIDE, EMOJI_SIDE), OutputMode::Emoji, preset, threads, cancel)?) } else { None };
-        // 没留边时整个范围正好铺满；留了边就保持比例放在正中
-        let margin = task.look.margin(size.w.max(size.h));
-        let content = if margin > 0 { fit_inside(content_size(task), size, margin) } else { size };
-        let spec = spec_for(task, content, size, plan.as_ref().map_or(preset, plan_preset), !video);
+        let spec = spec_for(task, size, size, plan.as_ref().map_or(preset, plan_preset), !video);
         let format = match (video, spec.alpha_output) {
             (false, _) => AV_PIX_FMT_RGBA,
             (true, true) => AV_PIX_FMT_YUVA420P,

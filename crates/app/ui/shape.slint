@@ -1,0 +1,51 @@
+// 裁切比例、圆角、镜像：选中多张时一起改
+import { T } from "theme.slint";
+import { Label, Hint, Toggle, Slider, Choices } from "widgets.slint";
+
+export global ShapeView {
+    in property <[string]> aspects;      // 最后一个是“不裁切”
+    in property <int> aspect;            // -1 自由比例，或者各不相同
+    in property <string> aspect-note;
+    in property <float> radius;
+    in property <string> radius-note;
+    in property <bool> mirror;
+    in property <bool> mirror-mixed;
+    callback open();
+    callback set-aspect(int);
+    callback set-radius(float);
+    callback end-radius();
+    callback set-mirror(bool);
+}
+
+export component ShapeFields {
+    VerticalLayout {
+        spacing: 18px;
+        VerticalLayout {
+            spacing: 9px;
+            HorizontalLayout {
+                Label { text: T.t("裁切"); font-weight: 600; horizontal-stretch: 1; }
+                Hint { text: ShapeView.aspect-note; }
+            }
+            Choices { options: ShapeView.aspects; current: ShapeView.aspect; selected(i) => { ShapeView.set-aspect(i); } }
+            Hint { text: T.t("按每张自己的画面居中裁切；要挪位置，双击那张单独调"); wrap: word-wrap; }
+        }
+        VerticalLayout {
+            spacing: 7px;
+            HorizontalLayout {
+                Label { text: T.t("圆角"); font-weight: 600; horizontal-stretch: 1; }
+                Hint { text: ShapeView.radius-note; }
+            }
+            Slider { label: T.t("圆角"); value: ShapeView.radius; moved(v) => { ShapeView.set-radius(v); } released => { ShapeView.end-radius(); } }
+            HorizontalLayout {
+                Hint { text: T.t("直角"); horizontal-stretch: 1; }
+                Hint { text: T.t("圆形"); }
+            }
+        }
+        Toggle {
+            text: T.t("左右镜像");
+            hint: ShapeView.mirror-mixed ? T.t("各不相同") : "";
+            checked: ShapeView.mirror;
+            toggled(v) => { ShapeView.set-mirror(v); }
+        }
+    }
+}

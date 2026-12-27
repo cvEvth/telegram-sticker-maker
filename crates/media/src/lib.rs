@@ -2,7 +2,6 @@
 
 mod audio;
 pub mod av;
-pub mod decor;
 pub mod encoder;
 pub mod export;
 pub mod ffi;

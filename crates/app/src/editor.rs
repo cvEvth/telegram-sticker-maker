@@ -13,7 +13,6 @@ use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tsm_core::crop_math::{self, Handle};
 use tsm_core::format::{format_bytes, format_fps, format_seconds_short, format_timecode, parse_timecode};
-use tsm_core::look::Caption;
 use tsm_core::model::{Rect, RectF, Size, StickerTask, shape_label};
 use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::CropAspect;
@@ -94,7 +93,6 @@ pub struct Editor {
     crop_drag: Option<CropDrag>,
     /// 裁切框锁定成拼图的“列:行”，拖动时正好容下整数块
     tile_lock: bool,
-    pub overlay: crate::look::Overlay,
 
     line: TimelineState,
     strip: (f64, f64),
@@ -108,11 +106,6 @@ pub struct Editor {
 impl Editor {
     pub fn is_open(&self) -> bool {
         self.current.is_some()
-    }
-
-    /// 画面区域有多大，屏幕像素
-    pub fn canvas_size(&self) -> Size {
-        self.canvas
     }
 
     fn player(&mut self) -> &Player {
@@ -222,11 +215,6 @@ impl App {
 
     fn ed(&self) -> crate::Editor<'_> {
         self.ui.global::<crate::Editor>()
-    }
-
-    /// 正在剪辑的那一张
-    pub fn editing(&self) -> Option<Arc<StickerTask>> {
-        self.clip()
     }
 
     fn clip(&self) -> Option<Arc<StickerTask>> {
@@ -369,9 +357,6 @@ impl App {
         if !self.editor.is_open() {
             return;
         }
-        if let Some(t) = self.clip() {
-            self.sync_caption(&t);
-        }
         if self.ed().get_is_video() {
             self.editor.player().set_bounds(size);
         } else {
@@ -445,9 +430,6 @@ impl App {
             self.editor.tile_lock = exact && (self.editor.tile_lock || switched);
         }
 
-        self.sync_result(&base);
-        self.sync_look();
-        self.sync_caption(&base);
         let ui = self.ed();
         let r = crop_of(&base);
         ui.set_crop_x(r.x as f32);
@@ -502,18 +484,9 @@ impl App {
         self.sync_line();
     }
 
-    /// 旁边那张小图：成品的样子
-    fn sync_result(&mut self, t: &Arc<StickerTask>) {
-        let picture = self.thumb_of(t);
-        let ui = self.ed();
-        ui.set_has_result(picture.is_some());
-        ui.set_result(picture.unwrap_or_default());
-    }
-
-    /// 缩略图出来了
+    /// 缩略图出来了，片段条上的小图跟着换
     pub fn editor_thumb_ready(&mut self) {
-        if let Some(t) = self.clip() {
-            self.sync_result(&t);
+        if self.editor.current.is_some() {
             let clips: Vec<_> = self.editor.ids.iter().filter_map(|id| self.doc.get(id)).cloned().collect();
             self.sync_clips(&clips);
         }
@@ -819,22 +792,16 @@ impl App {
         self.focus();
     }
 
-    /// 当前片段的裁切大小和外观用到其余片段，各片段的位置不变
+    /// 当前片段的裁切大小和圆角用到其余片段，各片段的位置不变
     fn sync_shape(&mut self) {
         let Some(from) = self.clip() else { return };
         let frame = self.editor.size;
         let ids = self.editor.ids.clone();
-        let done = self.doc.update(tr!("统一裁切大小和外观"), None, &ids, |t| {
+        let done = self.doc.update(tr!("统一裁切大小"), None, &ids, |t| {
             if t.id == from.id {
                 return;
             }
-            // 各段写的字不一样，只统一样式
-            let old = t.look.caption.take();
-            (t.crop_radius, t.look) = (from.crop_radius, from.look.clone());
-            t.look.caption = match (old, t.look.caption.take()) {
-                (Some(old), Some(style)) => Some(Caption { text: old.text, ..style }),
-                (old, style) => old.or(style),
-            };
+            t.crop_radius = from.crop_radius;
             t.crop = from.crop.map(|c| {
                 let base = t.crop.unwrap_or(Rect::new((frame.w - c.w) / 2, (frame.h - c.h) / 2, 0, 0));
                 crop_math::with_size(base, c.size(), frame)
@@ -842,9 +809,9 @@ impl App {
         });
         if done {
             self.changed();
-            self.undoable(tr!("{n} 个片段的裁切大小和外观已统一", n = ids.len()));
+            self.undoable(tr!("{n} 个片段的裁切大小和圆角已统一", n = ids.len()));
         } else {
-            self.toast(tr!("所有片段已经一样了"));
+            self.toast(tr!("所有片段的裁切已经一样了"));
         }
         self.focus();
     }

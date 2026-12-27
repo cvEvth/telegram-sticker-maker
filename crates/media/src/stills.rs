@@ -10,7 +10,7 @@ use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Result};
 use crate::reader::{Options, Reader, Timed};
-use crate::render::{Renderer, content_size, preview_sizes, spec_for};
+use crate::render::{Renderer, content_size, spec_for};
 
 /// 紧密排列的 RGBA 图片
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -41,11 +41,11 @@ pub fn fit_within(size: Size, max: Size) -> Size {
 
 /// 贴纸成品的样子（已裁切、镜像、圆角），取片段第一帧
 pub fn thumbnail(task: &StickerTask, max_side: i32, cancel: &Cancel) -> Result<Picture> {
-    let (scale, canvas) = preview_sizes(task, Size::new(max_side, max_side));
+    let scale = fit_within(content_size(task), Size::new(max_side, max_side));
     let mut reader = Reader::open(Path::new(&task.input_path), Options { threads: 2, audio: false }, cancel)?;
     let start = if task.info.is_video { task.start() } else { 0.0 };
     let shot = reader.frame_at(start, None)?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
-    let spec = spec_for(task, scale, canvas, EncodePreset::Fast, true);
+    let spec = spec_for(task, scale, scale, EncodePreset::Fast, true);
     let out = Renderer::new(&spec, task, reader.rotation, 1).once(&shot.frame)?;
     Ok(Picture::from_frame(&out))
 }
@@ -95,12 +95,12 @@ pub fn ai_image(task: &StickerTask, cancel: &Cancel) -> Result<Vec<u8>> {
     }
     let video = task.info.is_video;
     let max = if video { Size::new(STRIP_MAX_WIDTH, FRAME_HEIGHT) } else { Size::new(STATIC_MAX_SIDE, STATIC_MAX_SIDE) };
-    let (scale, canvas) = preview_sizes(task, max);
+    let scale = fit_within(content, max);
     let times: Vec<f64> =
         if video { ai_emoji::sample_times(task.effective_duration()).into_iter().map(|t| task.start() + t).collect() } else { vec![0.0] };
 
     let mut reader = Reader::open(Path::new(&task.input_path), Options { threads: 2, audio: false }, cancel)?;
-    let spec = spec_for(task, scale, canvas, EncodePreset::Fast, true);
+    let spec = spec_for(task, scale, scale, EncodePreset::Fast, true);
     let mut shots: Vec<image::RgbImage> = Vec::new();
     let mut last: Option<Timed> = None;
     for t in times {

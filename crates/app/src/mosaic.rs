@@ -51,7 +51,7 @@ impl App {
             rows: (rows > 0 && rows != natural).then_some(rows),
         };
         // 圆角由对话框按拼图的范围来画
-        let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, look: Default::default(), ..(*t).clone() });
+        let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, ..(*t).clone() });
         let rough = self.thumb_of(&whole).unwrap_or_default();
         let area = area_of(&t);
         let ui = self.ui.global::<MosaicView>();

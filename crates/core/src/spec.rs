@@ -13,14 +13,6 @@ pub enum OutputMode {
 }
 
 impl OutputMode {
-    /// 成品长边
-    pub fn long_side(self) -> i32 {
-        match self {
-            OutputMode::Sticker => STICKER_SIDE,
-            OutputMode::Emoji => EMOJI_SIDE,
-        }
-    }
-
     /// 一个包最多放多少个
     pub fn set_limit(self) -> usize {
         match self {

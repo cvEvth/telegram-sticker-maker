@@ -8,8 +8,6 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::process::CommandExt;
 
-    use windows_sys::Win32::Foundation::LPARAM;
-    use windows_sys::Win32::Graphics::Gdi;
     use windows_sys::Win32::System::{Power, Registry, Threading};
     use windows_sys::Win32::UI::{Shell, WindowsAndMessaging as Wm};
 
@@ -71,30 +69,6 @@ mod imp {
         unsafe { Threading::SetThreadPriority(Threading::GetCurrentThread(), Threading::THREAD_PRIORITY_ABOVE_NORMAL) };
     }
 
-    /// 字体名用系统语言来显示，例如“微软雅黑”
-    pub fn font_families() -> Vec<String> {
-        unsafe extern "system" fn each(font: *const Gdi::LOGFONTW, _: *const Gdi::TEXTMETRICW, _: u32, to: LPARAM) -> i32 {
-            // SAFETY: 系统在回调期间保证 font 有效；to 是下面那个 Vec
-            let (font, names) = unsafe { (&*font, &mut *(to as *mut Vec<String>)) };
-            let end = font.lfFaceName.iter().position(|c| *c == 0).unwrap_or(font.lfFaceName.len());
-            let name = String::from_utf16_lossy(&font.lfFaceName[..end]);
-            // @ 开头的是竖排用的；符号字体写不了字
-            if !name.starts_with('@') && font.lfCharSet != Gdi::SYMBOL_CHARSET {
-                names.push(name);
-            }
-            1
-        }
-        let mut names: Vec<String> = Vec::new();
-        // SAFETY: 画布用完就还；回调只在这次调用期间使用 names
-        unsafe {
-            let dc = Gdi::GetDC(std::ptr::null_mut());
-            let any = Gdi::LOGFONTW { lfCharSet: Gdi::DEFAULT_CHARSET, ..std::mem::zeroed() };
-            Gdi::EnumFontFamiliesExW(dc, &any, Some(each), (&raw mut names) as LPARAM, 0);
-            Gdi::ReleaseDC(std::ptr::null_mut(), dc);
-        }
-        names
-    }
-
     pub fn keep_awake(on: bool) {
         let flags = if on { Power::ES_CONTINUOUS | Power::ES_SYSTEM_REQUIRED } else { Power::ES_CONTINUOUS };
         // SAFETY: 无指针参数
@@ -123,9 +97,6 @@ mod imp {
     }
     pub fn prefer_ui_thread() {}
     pub fn keep_awake(_: bool) {}
-    pub fn font_families() -> Vec<String> {
-        Vec::new()
-    }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -148,9 +119,6 @@ mod imp {
     }
     pub fn prefer_ui_thread() {}
     pub fn keep_awake(_: bool) {}
-    pub fn font_families() -> Vec<String> {
-        Vec::new()
-    }
 }
 
 pub use imp::{keep_awake, prefer_ui_thread, reveal, system_is_dark, wants_motion};
@@ -162,10 +130,6 @@ pub fn open_path(path: &Path) {
 
 pub fn open_url(url: &str) {
     imp::open(url.as_ref());
-}
-
-pub fn font_families() -> Vec<String> {
-    imp::font_families()
 }
 
 pub fn system_language() -> tsm_core::i18n::Lang {

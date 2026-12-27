@@ -12,13 +12,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::EncodePreset;
+use tsm_core::model::Size;
 
 use crate::audio::{Clock, Speaker};
-use crate::av::{Cancel, Frame, Graph, Pull, Result, Rotation, Source};
+use crate::av::{Cancel, Frame, Graph, Pull, Result, Source};
 use crate::reader::{Event, Options, Reader};
-use crate::render::{Renderer, preview_sizes, spec_for};
+use crate::render::Renderer;
 use crate::stills::fit_within;
 
 pub enum Update {
@@ -60,8 +59,6 @@ struct State {
     audio: bool,
     path: Option<PathBuf>,
     source: Size,
-    /// 照它成品的样子显示；None 时显示整幅原片
-    look: Option<Arc<StickerTask>>,
     bounds: Size,
     target: f64,
     range: Option<(f64, f64)>,
@@ -116,7 +113,6 @@ impl Player {
                 audio,
                 path: None,
                 source: Size::default(),
-                look: None,
                 bounds: Size::new(640, 640),
                 target: 0.0,
                 range: None,
@@ -144,22 +140,11 @@ impl Player {
 
     /// 打开素材并显示 `at` 处的画面。`source` 为摆正后的画面尺寸
     pub fn open(&self, path: &Path, source: Size, at: f64, range: Option<(f64, f64)>) -> u64 {
-        self.begin(path, source, at, range, None)
-    }
-
-    /// 打开素材，照这张贴纸成品的样子显示
-    pub fn open_finished(&self, task: &Arc<StickerTask>, at: f64, range: Option<(f64, f64)>) -> u64 {
-        let (_, canvas) = preview_sizes(task, Size::new(i32::MAX, i32::MAX));
-        self.begin(Path::new(&task.input_path), canvas, at, range, Some(task.clone()))
-    }
-
-    fn begin(&self, path: &Path, source: Size, at: f64, range: Option<(f64, f64)>, look: Option<Arc<StickerTask>>) -> u64 {
         let mut s = self.shared.state.lock();
         s.opened += 1;
         let opened = s.opened;
         s.path = Some(path.to_path_buf());
         s.source = source;
-        s.look = look;
         s.range = range;
         s.clock.running = false;
         self.jump(s, at);
@@ -431,7 +416,6 @@ struct Session {
     reader: Reader,
     renderer: Renderer,
     scale: Size,
-    look: Option<Arc<StickerTask>>,
     tone: Option<Tone>,
     lap: f64,
     lap_frames: usize,
@@ -462,7 +446,7 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
             continue;
         };
         let (range, target, speed) = (s.range, s.target, s.clock.speed);
-        let (scale, look) = (fit_within(s.source, s.bounds), s.look.clone());
+        let scale = fit_within(s.source, s.bounds);
         if restart {
             s.cancel.store(false, Ordering::Relaxed);
         }
@@ -479,13 +463,12 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
                     if tone.is_none() {
                         *shared.speaker.lock() = None;
                     }
-                    let renderer = renderer_for(look.as_deref(), scale, reader.rotation);
+                    let renderer = Renderer::preview(scale, reader.rotation, 4);
                     session = Some(Session {
                         path,
                         reader,
                         renderer,
                         scale,
-                        look: look.clone(),
                         tone,
                         lap: 0.0,
                         lap_frames: 0,
@@ -494,9 +477,9 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
                     });
                 }
                 let x = session.as_mut().unwrap();
-                if x.scale != scale || x.look != look {
-                    x.renderer = renderer_for(look.as_deref(), scale, x.reader.rotation);
-                    (x.scale, x.look) = (scale, look);
+                if x.scale != scale {
+                    x.renderer = Renderer::preview(scale, x.reader.rotation, 4);
+                    x.scale = scale;
                 }
                 x.begin_lap(target, speed)?;
                 x.lap = 0.0;
@@ -535,12 +518,6 @@ fn decode_loop(shared: &Shared, sink: &Sink) {
             }
         }
     }
-}
-
-fn renderer_for(look: Option<&StickerTask>, scale: Size, rotation: Rotation) -> Renderer {
-    let Some(task) = look else { return Renderer::preview(scale, rotation, 4) };
-    let (content, canvas) = preview_sizes(task, scale);
-    Renderer::new(&spec_for(task, content, canvas, EncodePreset::Fast, true), task, rotation, 4)
 }
 
 fn enough(shared: &Shared, s: &State) -> bool {

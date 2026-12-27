@@ -3,14 +3,12 @@
 slint::include_modules!();
 
 mod app;
-mod caption;
 mod convert;
 mod doc;
 mod editor;
 mod emoji;
 mod grid;
 mod jobs;
-mod look;
 mod menu;
 mod mosaic;
 mod platform;
@@ -63,7 +61,6 @@ fn main() {
     ui.global::<T>().on_lookup(|text, _| tsm_core::i18n::translate(&text, &[]).into());
     ui.global::<Theme>().set_motion(platform::wants_motion());
     connect(&ui);
-    tsm_media::decor::set_caption_painter(caption::paint);
 
     let mut app = App::new(ui.clone_strong(), loaded.settings, config_dir, secrets);
     app.apply_language();
@@ -106,7 +103,6 @@ fn connect(ui: &AppWindow) {
     emoji::connect(ui);
     menu::connect(ui);
     mosaic::connect(ui);
-    look::connect(ui);
     shape::connect(ui);
     prefs::connect(ui);
     editor::connect(ui);

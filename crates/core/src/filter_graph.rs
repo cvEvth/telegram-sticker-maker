@@ -29,8 +29,6 @@ pub struct Spec {
     pub alpha_output: bool,
     /// 与 `scale` 不同时四周透明填充
     pub canvas: Size,
-    /// 之后还要加外观：先按 `scale` 输出 RGBA，填充和转色都留到后面
-    pub decorated: bool,
     /// 静态图输出 RGBA，否则输出 BT.709 TV range 的 YUV 4:2:0
     pub rgba_output: bool,
 }
@@ -92,7 +90,7 @@ pub fn build(spec: &Spec) -> String {
     if spec.fps > 0.0 {
         chain.push(format!("fps={}", trim_zeros(fixed(spec.fps, 3))));
     }
-    if spec.rgba_output || spec.decorated {
+    if spec.rgba_output {
         chain.push("format=rgba".into());
     } else {
         // 色彩统一 BT.709、TV range
@@ -117,7 +115,7 @@ pub fn build(spec: &Spec) -> String {
         current = "[shaped]";
     }
 
-    if spec.canvas.is_valid() && spec.canvas != spec.scale && !spec.decorated {
+    if spec.canvas.is_valid() && spec.canvas != spec.scale {
         let Size { w, h } = spec.canvas;
         graph.push(format!("{current}pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black@0[padded]"));
         current = "[padded]";

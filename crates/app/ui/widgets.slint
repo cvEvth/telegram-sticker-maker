@@ -235,8 +235,7 @@ export component Segmented {
     callback selected(int);
 
     height: 34px;
-    min-width: 6px + options.length * (sizes.preferred-width + 6px);
-    preferred-width: 6px + options.length * (sizes.preferred-width + 20px);
+    min-width: 6px + options.length * (sizes.preferred-width + 20px);
     private property <length> cell: (self.width - 6px) / max(1, options.length);
 
     // 每格一样宽，以最长的文字为准
@@ -254,7 +253,6 @@ export component Segmented {
             y: 3px;
             width: root.cell;
             height: parent.height - 6px;
-            visible: root.current >= 0;
             border-radius: Theme.r-md - 3px;
             background: Theme.raised;
             drop-shadow-blur: 4px;
@@ -346,59 +344,6 @@ export component Choices {
                 Text { width: parent.width - 8px; text: root.options[parent.n]; color: root.current == parent.n ? Theme.accent-fg : Theme.ink; font-size: Theme.f-sm; horizontal-alignment: center; overflow: elide; }
                 ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected(parent.n); } }
             }
-        }
-    }
-}
-
-// 多行输入框，跟着内容变高
-export component TextBox {
-    in property <string> live;           // 外面的内容；变了就跟着换
-    in property <string> placeholder;
-    in property <string> label;
-    callback edited(string);
-    callback left();
-    callback done();
-    // 用户输入会断开绑定，所以手动跟着更新
-    changed live => { if (input.text != self.live) { input.text = self.live; } }
-    init => { input.text = self.live; }
-    height: max(38px, input.preferred-height + 18px);
-    min-width: 60px;
-    horizontal-stretch: 1;
-    forward-focus: input;
-    Rectangle {
-        border-radius: Theme.r-md;
-        border-width: input.has-focus ? 2px : 1px;
-        border-color: input.has-focus ? Theme.accent : hover.has-hover ? Theme.muted : Theme.line-strong;
-        background: Theme.raised;
-        animate border-color { duration: Theme.quick; }
-        hover := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
-        input := TextInput {
-            x: 11px;
-            y: 9px;
-            width: parent.width - 22px;
-            height: parent.height - 18px;
-            single-line: false;
-            wrap: word-wrap;
-            color: Theme.ink;
-            font-size: Theme.f-md;
-            selection-background-color: Theme.accent;
-            selection-foreground-color: Theme.on-accent;
-            accessible-label: root.label;
-            edited => { root.edited(self.text); }
-            key-pressed(e) => {
-                if (e.text == Key.Escape) { root.done(); return accept; }
-                return reject;
-            }
-            changed has-focus => { if (!self.has-focus) { root.left(); } }
-        }
-        if input.text == "": Text {
-            x: 11px;
-            y: 9px;
-            width: parent.width - 22px;
-            text: root.placeholder;
-            color: Theme.muted;
-            font-size: Theme.f-md;
-            overflow: elide;
         }
     }
 }

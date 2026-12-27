@@ -90,17 +90,8 @@ pub(crate) fn plan_for(
     cancel: &Cancel,
 ) -> Result<Plan> {
     let duration = task.effective_duration();
-    let margin = task.look.margin(mode.long_side());
     let motion = if duration > encode_plan::SHORT_CLIP_SECONDS { measure_motion(task, threads, cancel)? } else { None };
-    Ok(encode_plan::plan(&encode_plan::Input {
-        margin,
-        source,
-        source_fps: normalize_frame_rate(task.info.fps),
-        duration,
-        mode,
-        preset,
-        motion,
-    }))
+    Ok(encode_plan::plan(&encode_plan::Input { source, source_fps: normalize_frame_rate(task.info.fps), duration, mode, preset, motion }))
 }
 
 /// 拼图共用的画面；还没有就现在准备
@@ -444,8 +435,8 @@ fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         sheet_of(request, tile, cancel, progress)?.read(tile.index, 0, &mut raw)?;
         (Size::new(spec::EMOJI_SIDE, spec::EMOJI_SIDE), raw)
     } else {
-        let margin = task.look.margin(request.mode.long_side());
-        let (content, canvas) = encode_plan::layout(content_size(task), request.mode, false, margin);
+        let content = encode_plan::static_content_size(content_size(task), request.mode);
+        let canvas = encode_plan::canvas_size(content, request.mode);
         let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
         let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
         let spec = spec_for(task, content, canvas, request.preset, true);

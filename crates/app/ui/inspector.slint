@@ -3,7 +3,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines } from "widgets.slint";
 import { Inspector, EmojiRow, Main, MosaicView } from "api.slint";
-import { LookView, LookFields, ShapeView, ShapeFields } from "look.slint";
+import { ShapeView, ShapeFields } from "shape.slint";
 
 component Field {
     in property <string> label;
@@ -225,12 +225,8 @@ component Details {
                 if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
                 if Inspector.count == 1: Button { icon: Icons.trash; has-icon: true; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Button { text: T.t("外观和文字…"); icon: Icons.palette; has-icon: true; horizontal-stretch: 1; tip: T.t("加文字、白边、阴影"); clicked => { LookView.open(); } }
-                if Inspector.count == 1 && !Inspector.missing: MosaicButton { }
-                if Inspector.count > 1: Button { text: T.t("移除"); icon: Icons.trash; has-icon: true; horizontal-stretch: 1; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
-            }
+            if Inspector.count == 1 && !Inspector.missing: MosaicButton { }
+            if Inspector.count > 1: Button { text: T.t("移除"); icon: Icons.trash; has-icon: true; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
         }
     }
 }
@@ -284,11 +280,6 @@ component SubPage {
             }
         }
     }
-}
-
-component LookPage inherits SubPage {
-    title: T.t("外观和文字");
-    LookFields { }
 }
 
 component ShapePage inherits SubPage {
@@ -418,8 +409,7 @@ export component InspectorPanel {
         Rectangle { x: 0; width: 1px; background: Theme.line; }
         if Inspector.count == 0: Idle { width: 100%; height: 100%; }
         if Inspector.count > 0 && Inspector.page == 0: Details { width: 100%; height: 100%; }
-        if Inspector.count > 0 && Inspector.page == 2: LookPage { width: 100%; height: 100%; }
-        if Inspector.count > 0 && Inspector.page == 3: ShapePage { width: 100%; height: 100%; }
+        if Inspector.count > 0 && Inspector.page == 2: ShapePage { width: 100%; height: 100%; }
         // 剪辑页有自己的一份，两份同时在会抢键盘焦点
         if Inspector.count > 0 && Inspector.page == 1 && Main.page == 0: EmojiPage { width: 100%; height: 100%; }
     }

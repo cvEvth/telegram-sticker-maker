@@ -8,7 +8,6 @@ use tsm_core::tr;
 
 use crate::app::{App, with};
 use crate::editor::is_aspect;
-use crate::look::common;
 use crate::*;
 
 /// 最后一格是“不裁切”
@@ -20,6 +19,12 @@ const CHOICES: [Option<CropAspect>; 6] = [
     Some(CropAspect::Portrait9x16),
     None,
 ];
+
+/// 每一张都一样时给出这个值
+fn common<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
+    let first = values.next()?;
+    values.all(|v| v == first).then_some(first)
+}
 
 /// 现在就是这个比例。原片本身是 4:3 时，“原比例”和“4:3”都算
 fn fits(t: &StickerTask, aspect: Option<CropAspect>) -> bool {
@@ -49,6 +54,14 @@ impl App {
     pub fn translate_shape(&self) {
         let names = ["1:1".to_owned(), tr!("原比例"), "16:9".to_owned(), "4:3".to_owned(), "9:16".to_owned(), tr!("不裁切")];
         self.ui.global::<ShapeView>().set_aspects(ModelRc::new(VecModel::from(names.map(SharedString::from).to_vec())));
+    }
+
+    /// 改选中的每一张；`group` 相同的连续改动合并成一步撤销
+    fn restyle(&mut self, label: String, group: Option<&str>, change: impl Fn(&mut StickerTask)) {
+        let ids = self.selected_ids();
+        if self.doc.update(label, group, &ids, change) {
+            self.changed();
+        }
     }
 
     pub fn sync_shape_page(&self) {
@@ -82,7 +95,7 @@ pub fn connect(ui: &AppWindow) {
     let v = ui.global::<ShapeView>();
     v.on_open(|| {
         with(|a| {
-            a.ui.global::<Inspector>().set_page(3);
+            a.ui.global::<Inspector>().set_page(2);
             a.set_side(0);
         })
     });

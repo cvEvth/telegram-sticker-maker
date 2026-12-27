@@ -1,7 +1,6 @@
 //! 视频贴纸的画质规划与重试规则。纯计算，不调用 FFmpeg。
 
 use crate::format::{fixed, format_fps};
-use crate::look::fit_inside;
 use crate::model::Size;
 use crate::spec::{self, EncodePreset, OutputMode};
 use crate::tr;
@@ -53,23 +52,6 @@ pub fn canvas_size(content: Size, mode: OutputMode) -> Size {
         OutputMode::Emoji => Size::new(spec::EMOJI_SIDE, spec::EMOJI_SIDE),
         OutputMode::Sticker => content,
     }
-}
-
-/// 画面缩到多大、成品多大。`margin` 是四周给白边和阴影留的宽度，画面放在成品正中
-pub fn layout(source: Size, mode: OutputMode, video: bool, margin: i32) -> (Size, Size) {
-    if margin <= 0 {
-        let content = if video { video_content_size(source, mode) } else { static_content_size(source, mode) };
-        return (content, canvas_size(content, mode));
-    }
-    if mode == OutputMode::Emoji {
-        let canvas = Size::new(spec::EMOJI_SIDE, spec::EMOJI_SIDE);
-        return (fit_inside(source, canvas, margin), canvas);
-    }
-    let content = fit_inside(source, Size::new(spec::STICKER_SIDE, spec::STICKER_SIDE), margin);
-    // 视频的边长要是 16 的倍数，多出来的留空
-    let step = if video { 16 } else { 1 };
-    let side = |v: i32| ((v + 2 * margin + step - 1) / step * step).min(spec::STICKER_SIDE);
-    (content, Size::new(side(content.w), side(content.h)))
 }
 
 /// 视频规划目标体积：252 KB / 60 KB
@@ -144,8 +126,6 @@ pub fn next_higher_fps(fps: f64, cap: f64) -> f64 {
 pub struct Input {
     /// 裁切后的源画面尺寸
     pub source: Size,
-    /// 四周给白边和阴影留的宽度
-    pub margin: i32,
     /// 已按 29.97→30 规整
     pub source_fps: f64,
     /// 片段长度
@@ -227,7 +207,8 @@ pub fn choose_fps(input: &Input, canvas: Size, target: u64) -> f64 {
 
 /// 生成第一次编码的参数
 pub fn plan(input: &Input) -> Plan {
-    let (content, canvas) = layout(input.source, input.mode, true, input.margin);
+    let content = video_content_size(input.source, input.mode);
+    let canvas = canvas_size(content, input.mode);
     let duration = if input.duration > 0.0 { input.duration } else { spec::DEFAULT_DURATION };
     let target = target_bytes(input.mode);
     let fps = choose_fps(&Input { duration, ..*input }, canvas, target);
@@ -360,12 +341,6 @@ mod tests {
         assert_eq!(v(5000, 10, Sticker), Size::new(512, 16)); // 至少 16
         assert_eq!(v(1920, 1080, Emoji), Size::new(100, 56));
         assert_eq!(canvas_size(Size::new(100, 56), Emoji), Size::new(100, 100));
-        // 留边时画面缩小，成品仍是 512 或 100，视频仍是 16 的倍数
-        let hd = Size::new(1920, 1080);
-        assert_eq!(layout(hd, Sticker, true, 0), (Size::new(512, 288), Size::new(512, 288)));
-        assert_eq!(layout(hd, Sticker, true, 11), (Size::new(490, 276), Size::new(512, 304)));
-        assert_eq!(layout(hd, Sticker, false, 11), (Size::new(490, 276), Size::new(512, 298)));
-        assert_eq!(layout(hd, Emoji, true, 3), (Size::new(94, 53), Size::new(100, 100)));
         assert_eq!(s(800, 600), Size::new(512, 384));
         assert_eq!(s(100, 75), Size::new(512, 384)); // 小图放大
         assert_eq!(s(700, 300), Size::new(512, 219));

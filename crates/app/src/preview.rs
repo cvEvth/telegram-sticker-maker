@@ -32,8 +32,6 @@ struct Source {
     size: Size,
     bounds: Size,
     span: Option<(f64, f64)>,
-    /// 加了外观的，直接画出成品的样子
-    look: Option<Arc<StickerTask>>,
 }
 
 /// 只保留最新一帧，界面来不及画时直接跳过旧的
@@ -96,13 +94,8 @@ fn source_rect(t: &StickerTask, tiling: Option<Mosaic>) -> Rect {
 impl App {
     fn preview_frame(&mut self) {
         let Some((frame, opened)) = self.preview.latest.lock().take() else { return };
-        if opened != self.preview.opened {
-            return;
-        }
-        match &self.preview.source {
-            Some(s) if s.look.is_some() => self.placeholder(frame_to_image(&frame)),
-            Some(_) => self.show_picture(frame_to_image(&frame), frame.width()),
-            None => {}
+        if opened == self.preview.opened && self.preview.source.is_some() {
+            self.show_picture(frame_to_image(&frame), frame.width());
         }
     }
 
@@ -158,12 +151,7 @@ impl App {
             let span = t.info.is_video.then(|| (t.start(), t.start() + t.effective_duration()));
             (PathBuf::from(&t.input_path), frame, bounds, span)
         };
-        let look = (ui.get_side() == 0 && !t.look.is_plain()).then(|| {
-            let bare = StickerTask { emoji: String::new(), keywords: Vec::new(), ..(*t).clone() };
-            Arc::new(self.tiling(&t).map_or_else(|| StickerTask { mosaic: None, ..bare.clone() }, |m| m.whole(&bare)))
-        });
-        let bounds = if look.is_some() { Size::new(side as i32, side as i32) } else { bounds };
-        let source = Source { id: t.id.clone(), path, size, bounds, span, look };
+        let source = Source { id: t.id.clone(), path, size, bounds, span };
         if self.preview.source.as_ref() == Some(&source) {
             return;
         }
@@ -181,7 +169,7 @@ impl App {
         self.preview.timer.start(TimerMode::SingleShot, Duration::from_millis(if same { 30 } else { 110 }), || with(App::open_preview));
     }
 
-    /// 已经是成品的样子，按整幅显示
+    /// 缩略图已经裁好，按整幅显示
     fn placeholder(&self, thumb: Image) {
         let ui = self.ui.global::<Inspector>();
         let size = thumb.size();
@@ -203,11 +191,7 @@ impl App {
             player.set_bounds(s.bounds);
             // 成品没有区间：给一个覆盖全长的，好让它循环
             let span = s.span.or(Some((0.0, t.effective_duration().max(0.05))));
-            let at = span.map_or(0.0, |r| r.0);
-            let opened = match &s.look {
-                Some(look) => player.open_finished(look, at, span),
-                None => player.open(&s.path, s.size, at, span),
-            };
+            let opened = player.open(&s.path, s.size, span.map_or(0.0, |r| r.0), span);
             player.set_playing(true);
             self.preview.opened = opened;
             self.ui.global::<Inspector>().set_playing(true);
@@ -218,11 +202,11 @@ impl App {
         }
         self.preview.opened = 0;
         // 静态图：借缩略图的流程取整幅画面
-        let whole = s.look.as_deref().cloned().unwrap_or_else(|| StickerTask {
+        let whole = StickerTask {
             input_path: s.path.to_string_lossy().into_owned(),
             info: tsm_core::model::MediaInfo { width: s.size.w, height: s.size.h, has_alpha: true, ..t.info.clone() },
             ..Default::default()
-        });
+        };
         let side = s.bounds.w.max(s.bounds.h);
         spawn("静态预览", move || {
             let picture = stills::thumbnail(&whole, side, &cancel_flag());
@@ -230,10 +214,7 @@ impl App {
                 if a.preview.source.as_ref() == Some(&s)
                     && let Ok(p) = picture
                 {
-                    match s.look {
-                        Some(_) => a.placeholder(to_image(&p)),
-                        None => a.show_picture(to_image(&p), p.width as i32),
-                    }
+                    a.show_picture(to_image(&p), p.width as i32);
                 }
             });
         });
@@ -335,7 +316,6 @@ impl App {
                 self.want_result(&t.id);
             }
         }
-        self.sync_look();
         self.sync_shape_page();
         self.sync_preview();
     }
@@ -405,15 +385,6 @@ fn spec_text(t: &StickerTask) -> String {
     }
     if t.mirror {
         parts.push(tr!("镜像"));
-    }
-    if t.look.outline > 0 {
-        parts.push(tr!("白边"));
-    }
-    if t.look.shadow {
-        parts.push(tr!("阴影"));
-    }
-    if t.look.caption.is_some() {
-        parts.push(tr!("文字"));
     }
     parts.join(" · ")
 }

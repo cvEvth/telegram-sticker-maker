@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
-use tsm_core::look::{Caption, Look};
 use tsm_core::model::{Rect, StickerTask};
 use tsm_core::{keywords, tr};
 
@@ -80,23 +79,6 @@ pub fn write(tasks: &[StickerTask], options: &WriteOptions) -> Vec<u8> {
             }
             if t.mirror {
                 put("mirror", true.into());
-            }
-            if t.look.outline > 0 {
-                put("outline", t.look.outline.into());
-            }
-            if t.look.shadow {
-                put("shadow", true.into());
-            }
-            if let Some(c) = &t.look.caption {
-                let [r, g, b] = c.color;
-                let short = |v: f64| (v * 1000.0).round() / 1000.0;
-                put(
-                    "caption",
-                    json!({
-                        "text": c.text, "font": c.font, "size": short(c.size), "color": format!("#{r:02x}{g:02x}{b:02x}"),
-                        "stroke": c.stroke, "x": short(c.x), "y": short(c.y),
-                    }),
-                );
             }
             if let Some((cols, rows)) = t.mosaic {
                 put("mosaic", json!([cols, rows]));
@@ -186,24 +168,6 @@ fn read_mosaic(v: &Value) -> Option<(i32, i32)> {
     (cols > 0 && rows > 0).then_some((cols, rows))
 }
 
-fn read_caption(v: &Value) -> Option<Caption> {
-    if !v.is_object() {
-        return None;
-    }
-    let base = Caption::default();
-    let number = |key: &str, default: f64| v[key].as_f64().unwrap_or(default);
-    let hex = v["color"].as_str().and_then(|c| u32::from_str_radix(c.strip_prefix('#')?, 16).ok());
-    Some(Caption {
-        text: text(v, "text"),
-        font: text(v, "font"),
-        size: number("size", base.size),
-        color: hex.map_or(base.color, |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]),
-        stroke: number("stroke", f64::from(base.stroke)) as i32,
-        x: number("x", base.x),
-        y: number("y", base.y),
-    })
-}
-
 fn read_media(media: &Value, e: &mut Entry) {
     let m = &mut e.task.info;
     m.width = int(&media["width"]);
@@ -252,7 +216,6 @@ pub fn parse(json: &[u8]) -> Result<ParsedList, String> {
             t.end_time = o.get("end_time").map(float);
             t.crop = read_crop(&o["crop"]);
             t.mirror = flag(&o["mirror"]);
-            t.look = Look { outline: int(&o["outline"]), shadow: flag(&o["shadow"]), caption: read_caption(&o["caption"]) }.sane();
             t.mosaic = read_mosaic(&o["mosaic"]);
             t.clip_group_id = text(o, "clip_group_id");
             t.clip_id = text(o, "clip_id");
@@ -283,9 +246,6 @@ mod tests {
         video.crop = Some(Rect::new(100, 0, 512, 512));
         video.crop_radius = 0.3;
         video.mirror = true;
-        let caption =
-            Caption { text: "晚安\n\"zzz\"".into(), font: "楷体".into(), size: 0.2, color: [255, 217, 61], stroke: 2, x: 0.25, y: 0.1 };
-        video.look = Look { outline: 10, shadow: true, caption: Some(caption) };
         video.mosaic = Some((6, 4));
         video.clip_group_id = "clipgrp-3".into();
         video.clip_id = "clip-1700000000000".into();
@@ -311,20 +271,7 @@ mod tests {
         assert_eq!(first["keywords"], "哈哈, 笑死");
         assert_eq!(first["crop"], json!([100, 0, 512, 512]));
         assert_eq!(first["clip_label"], "[1.200s - 3.700s]");
-        for key in [
-            "emoji",
-            "keywords",
-            "start_time",
-            "crop",
-            "crop_radius",
-            "mirror",
-            "outline",
-            "shadow",
-            "caption",
-            "mosaic",
-            "clip_group_id",
-            "media",
-        ] {
+        for key in ["emoji", "keywords", "start_time", "crop", "crop_radius", "mirror", "mosaic", "clip_group_id", "media"] {
             assert!(root["stickers"][1].get(key).is_none(), "{key}");
         }
 
@@ -335,7 +282,7 @@ mod tests {
         assert_eq!(t.input_path, "sources/clip.mp4");
         assert_eq!((&t.emoji, &t.keywords), (&video.emoji, &video.keywords));
         assert_eq!((t.start_time, t.end_time), (Some(1.2), Some(3.7)));
-        assert_eq!((t.crop, t.crop_radius, t.mirror, &t.look), (video.crop, 0.3, true, &video.look));
+        assert_eq!((t.crop, t.crop_radius, t.mirror), (video.crop, 0.3, true));
         assert_eq!(t.mosaic, Some((6, 4)));
         assert_eq!((&t.clip_group_id, &t.clip_id), (&video.clip_group_id, &video.clip_id));
         assert!(parsed.entries[1].task.start_time.is_none());

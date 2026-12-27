@@ -48,8 +48,7 @@
 ### 🎬 Editing
 
 - **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
-- **Text, outline and shadow**: write on stickers with any installed font, size, color and stroke, color emoji included, and drag the text into place on the picture; the white outline and shadow follow the shape of the image
-- **Bulk changes**: select several stickers to change crop ratio, corners, mirroring, text, outline, shadow and mosaic together
+- **Bulk changes**: select several stickers to change crop ratio, corners, mirroring and mosaic together
 - **Emoji and keywords**: a built-in searchable emoji panel (Chinese / English / Russian) with multi-select for bulk changes; an OpenAI-compatible vision model can pick emoji from what is on screen
 
 ### 💡 Everyday use
