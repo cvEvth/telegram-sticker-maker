@@ -1,7 +1,7 @@
 // 右侧属性栏：详情 / 选表情
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines } from "widgets.slint";
 import { Inspector, EmojiRow, Main, MosaicView } from "api.slint";
 
 component Field {
@@ -126,6 +126,7 @@ component Preview {
                 image-fit: fill;
                 transform-scale-x: Inspector.mirror ? -1 : 1;
             }
+            if Inspector.tile-cols > 0: TileLines { width: 100%; height: 100%; cols: Inspector.tile-cols; rows: Inspector.tile-rows; }
         }
         if Inspector.has-preview && Inspector.side == 1: Image {
             width: 100%;
@@ -180,7 +181,7 @@ component Details {
         pad: 16px;
         VerticalLayout {
             spacing: 14px;
-            if Inspector.count == 1: Segmented {
+            if Inspector.count == 1 && Inspector.tile-cols == 0: Segmented {
                 options: [T.t("原片"), T.t("成品")];
                 current: Inspector.side;
                 selected(i) => { Inspector.set-side(i); }
@@ -212,7 +213,7 @@ component Details {
                 if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
                 Button { text: Inspector.count > 1 ? T.t("移除") : ""; icon: Icons.trash; has-icon: true; horizontal-stretch: Inspector.count > 1 ? 1 : 0; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
-            if Inspector.count == 1 && !Inspector.missing: Button { text: T.t("切成表情拼图…"); icon: Icons.grid; has-icon: true; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
+            if Inspector.count == 1 && !Inspector.missing: Button { text: Inspector.tile-cols > 0 ? T.t("修改表情拼图…") : T.t("切成表情拼图…"); icon: Icons.grid; has-icon: true; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
         }
     }
 }

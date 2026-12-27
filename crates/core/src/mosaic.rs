@@ -1,7 +1,8 @@
 //! 把一幅画面切成表情拼图：若干个一样大、互相紧挨的正方形，按行发出来就拼回原图。
 
 use crate::crop_math::MIN_CROP_SIZE;
-use crate::model::{Rect, Size};
+use crate::filter_graph::even_crop;
+use crate::model::{Rect, Size, StickerTask};
 
 /// Telegram 一条消息最多 100 个自定义表情，再多就没法一次拼完
 pub const MAX_TILES: i32 = 100;
@@ -18,6 +19,12 @@ pub struct Mosaic {
     /// 第一块的左上角
     pub x: i32,
     pub y: i32,
+}
+
+/// 画面里要用的那一块：裁切框，没裁切就是整幅
+pub fn area_of(t: &StickerTask) -> Rect {
+    let frame = t.info.size();
+    t.crop.map_or(Rect::new(0, 0, frame.w, frame.h), |c| even_crop(c, frame))
 }
 
 pub fn max_columns(area: Size) -> i32 {
@@ -47,6 +54,22 @@ impl Mosaic {
         (cols * rows > 1).then_some(m)
     }
 
+    /// 这张贴纸设定的切法；没设或画面太小时为 None
+    pub fn of(t: &StickerTask) -> Option<Self> {
+        let (cols, rows) = t.mosaic?;
+        Self::fit(area_of(t), cols, Some(rows))
+    }
+
+    /// 所有块合起来的范围
+    pub fn bounds(&self) -> Rect {
+        Rect::new(self.x, self.y, self.side * self.cols, self.side * self.rows)
+    }
+
+    /// 只含画面中 `crop` 这一块的贴纸，其他设置照旧；拼图不带圆角
+    pub fn piece(t: &StickerTask, crop: Rect) -> StickerTask {
+        StickerTask { crop: Some(crop), crop_radius: 0.0, mosaic: None, ..t.clone() }
+    }
+
     pub fn count(&self) -> usize {
         (self.cols * self.rows) as usize
     }
@@ -61,7 +84,6 @@ impl Mosaic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter_graph::even_crop;
 
     #[test]
     fn tiles_touch_and_survive_cropping() {
@@ -81,6 +103,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn follows_the_sticker() {
+        let mut t = StickerTask { crop_radius: 0.5, mirror: true, start_time: Some(1.0), ..Default::default() };
+        (t.info.width, t.info.height) = (600, 400);
+        assert!(Mosaic::of(&t).is_none());
+        t.mosaic = Some((3, 2));
+        let m = Mosaic::of(&t).unwrap();
+        assert_eq!(m.bounds(), Rect::new(0, 0, 600, 400));
+        let tile = Mosaic::piece(&t, m.tiles().nth(4).unwrap());
+        assert_eq!(tile.crop, Some(Rect::new(200, 200, 200, 200)));
+        // 每块播放同一段，动起来才对得上
+        assert_eq!((tile.start_time, tile.mirror, tile.crop_radius, tile.mosaic), (Some(1.0), true, 0.0, None));
+        // 改了裁切，切法跟着走
+        t.crop = Some(Rect::new(100, 100, 300, 200));
+        assert_eq!(Mosaic::of(&t).unwrap().bounds(), Rect::new(100, 100, 300, 200));
     }
 
     #[test]

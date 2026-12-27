@@ -1,6 +1,6 @@
 // 贴纸网格 / 列表。只渲染可见卡片，几百张也不卡。
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Bar, Spinner, Scrollbar, TipSpot } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Bar, Spinner, Scrollbar, TipSpot, TileLines } from "widgets.slint";
 import { Card, CardState, Grid } from "api.slint";
 
 component CardTouch inherits TouchArea {
@@ -83,6 +83,7 @@ component Thumb inherits Rectangle {
         opacity: card.state == CardState.running ? 0.35 : 1;
         animate opacity { duration: Theme.move; }
     }
+    if card.has-thumb && card.cols > 0 && !compact: TileLines { width: 100%; height: 100%; cols: card.cols; rows: card.rows; }
     if !card.has-thumb: Icon {
         source: card.is-video ? Icons.film : Icons.image;
         size: compact ? 18px : 26px;
@@ -118,6 +119,15 @@ component StickerCard {
         y: 8px;
         width: parent.width - 16px;
         height: root.height - 72px;
+        if card.cols > 0: Rectangle {
+            x: 6px;
+            y: parent.height - self.height - 6px;
+            width: tiles.preferred-width + 12px;
+            height: 20px;
+            border-radius: Theme.r-sm;
+            background: #000000a8;
+            tiles := Text { text: T.t("拼图") + " " + card.cols + "×" + card.rows; color: white; font-size: 11px; }
+        }
         if card.length != "": Rectangle {
             x: parent.width - self.width - 6px;
             y: parent.height - self.height - 6px;
@@ -210,14 +220,14 @@ component StickerRow {
         padding-left: 10px;
         padding-right: 14px;
         spacing: 12px;
-        Text { text: card.number; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; width: 28px; }
+        Text { text: card.number; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; width: 52px; }
         Thumb { card: root.card; compact: true; width: 46px; height: 46px; }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
             Label { text: card.name; }
-            if card.keywords != "" || card.length != "": Hint { text: card.keywords != "" ? card.keywords : card.length; overflow: elide; }
+            if card.keywords != "" || card.length != "" || card.cols > 0: Hint { text: card.keywords != "" ? card.keywords : card.cols > 0 ? T.t("拼图") + " " + card.cols + "×" + card.rows + "  " + card.length : card.length; overflow: elide; }
         }
         Rectangle {
             width: 92px;

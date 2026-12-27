@@ -19,6 +19,8 @@ export struct Card {
     fill: float,         // 体积占上限的比例
     progress: float,
     selected: bool,
+    cols: int,           // 表情拼图的列数和行数；不是拼图时为 0
+    rows: int,
 }
 
 export global Grid {
@@ -62,6 +64,8 @@ export global Inspector {
     in property <int> clip-h;
     in property <float> radius;
     in property <bool> mirror;
+    in property <int> tile-cols;         // 表情拼图的列数和行数；不是拼图时为 0
+    in property <int> tile-rows;
     in property <bool> is-video;
     in property <bool> playing;
     in property <bool> has-result;
@@ -148,7 +152,9 @@ export global MosaicView {
     in property <bool> small;            // 每块不足 100 像素
     callback open();
     callback lay(int, int);              // 列数、行数；行数 0 = 按原比例
+    in property <bool> editing;          // 已经是拼图，正在改
     callback apply();
+    callback clear();
 }
 
 export enum Layer { none, settings, done, log, output, mosaic }

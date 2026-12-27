@@ -64,6 +64,7 @@ pub fn load(entry: &Entry, base_dir: Option<&Path>, probe: &dyn Fn(&Path) -> Res
     task.crop = saved.crop;
     task.crop_radius = saved.crop_radius;
     task.mirror = saved.mirror;
+    task.mosaic = saved.mosaic;
     task.clip_group_id = saved.clip_group_id.clone();
     task.clip_id = saved.clip_id.clone();
     if task.info.is_video {
@@ -133,10 +134,11 @@ mod tests {
         entry.task.end_time = Some(2.0);
         entry.task.crop = Some(Rect::new(300, 0, 100, 100));
         entry.task.mirror = true;
+        entry.task.mosaic = Some((3, 2));
         let probe = |_: &Path| Ok(video_info());
         let t = load(&entry, Some(tmp.path()), &probe).unwrap();
         assert!(!t.id.is_empty());
-        assert_eq!((t.emoji.as_str(), t.mirror), ("😂", true));
+        assert_eq!((t.emoji.as_str(), t.mirror, t.mosaic), ("😂", true, Some((3, 2))));
         assert_eq!((t.start_time, t.end_time), (Some(3.0), Some(4.0)));
         assert_eq!(t.crop, Some(Rect::new(300, 0, 20, 100)));
         entry.task.crop = Some(Rect::new(319, 0, 10, 10));

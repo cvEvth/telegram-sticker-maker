@@ -555,3 +555,16 @@ export component Scroll {
         to(v) => { flick.content-y = -v; }
     }
 }
+
+// 盖在画面上的拼图切割线；格子是正方形，画面按比例居中
+export component TileLines {
+    in property <int> cols;
+    in property <int> rows;
+    private property <length> cell: min(root.width / max(1, cols), root.height / max(1, rows));
+    Rectangle {
+        width: root.cell * root.cols;
+        height: root.cell * root.rows;
+        for i in max(0, root.cols - 1): Rectangle { x: (i + 1) * root.cell - 0.5px; width: 1px; background: Theme.accent.with-alpha(0.6); }
+        for i in max(0, root.rows - 1): Rectangle { y: (i + 1) * root.cell - 0.5px; height: 1px; background: Theme.accent.with-alpha(0.6); }
+    }
+}

@@ -105,6 +105,8 @@ pub struct StickerTask {
     /// 0 = 直角，1 = 圆形 / 胶囊
     pub crop_radius: f64,
     pub mirror: bool,
+    /// 表情拼图的列数和行数；列表里仍是一张，转换时才切开
+    pub mosaic: Option<(i32, i32)>,
     /// 同一视频截出的多个片段共享
     pub clip_group_id: String,
     pub clip_id: String,

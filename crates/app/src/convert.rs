@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, Timer, TimerMode};
 use tsm_core::format::format_bytes;
 use tsm_core::model::StickerTask;
+use tsm_core::mosaic::Mosaic;
 use tsm_core::output_naming::sticker_file_name;
 use tsm_core::spec::OutputMode;
 use tsm_core::tr;
@@ -25,7 +26,8 @@ use crate::*;
 const SETTLE: Duration = Duration::from_millis(1200);
 
 struct Job {
-    key: String,
+    /// 属于哪张贴纸
+    id: String,
     cancel: Cancel,
     progress: f32,
 }
@@ -48,6 +50,7 @@ pub struct Converter {
     pool: Pool,
     parallel: usize,
     threads: i32,
+    /// 结果 → 正在转换它的任务；拼图的每一块各是一个
     jobs: HashMap<String, Job>,
     /// 参数 → 失败原因；改了参数自然就不算失败了
     failures: HashMap<String, String>,
@@ -82,11 +85,8 @@ impl Converter {
         }
     }
 
-    pub fn progress_of(&self, id: &str, key: &str) -> Option<f32> {
-        self.jobs.get(id).filter(|j| j.key == key).map(|j| j.progress)
-    }
-    pub fn failure(&self, key: &str) -> Option<&str> {
-        self.failures.get(key).map(String::as_str)
+    pub fn failure(&self, parts: &[String]) -> Option<&str> {
+        parts.iter().find_map(|k| self.failures.get(k)).map(String::as_str)
     }
     pub fn was_done(&self, id: &str) -> bool {
         self.done_before.contains(id)
@@ -141,7 +141,7 @@ impl App {
         let batch = Batch { only, started: Instant::now(), done: 0, failed: 0, stopping: false };
         // 重新开始时，之前失败的再试一次；素材文件也重新核对
         let paths: HashSet<String> = self.doc.tasks().iter().filter(|t| batch.covers(&t.id)).map(|t| t.input_path.clone()).collect();
-        let keys: Vec<String> = self.doc.tasks().iter().filter(|t| batch.covers(&t.id)).map(|t| self.key_of(t)).collect();
+        let keys: Vec<String> = self.doc.tasks().iter().filter(|t| batch.covers(&t.id)).flat_map(|t| self.parts_of(t)).collect();
         keys.iter().for_each(|k| drop(self.converter.failures.remove(k)));
         self.converter.batch = Some(batch);
         self.converter.edits.clear();
@@ -175,74 +175,97 @@ impl App {
 
     pub fn retry(&mut self, id: &str) {
         if let Some(s) = self.status_of(id) {
-            let key = s.key.clone();
-            self.converter.failures.remove(&key);
+            let parts = s.parts.clone();
+            parts.iter().for_each(|k| drop(self.converter.failures.remove(k)));
             self.refresh_status();
             self.want_result(id);
         }
     }
 
+    /// 正在转换时的总进度；没有任何一块在转时为 None
+    pub fn progress_of(&self, parts: &[String]) -> Option<f32> {
+        let running: Vec<f32> = parts.iter().filter_map(|k| self.converter.jobs.get(k)).map(|j| j.progress).collect();
+        let done = parts.iter().filter(|k| self.results.get(k).is_some()).count();
+        (!running.is_empty()).then(|| (done as f32 + running.iter().sum::<f32>()) / parts.len() as f32)
+    }
+
     /// 给空闲的线程派活；全部做完就输出
     pub fn pump(&mut self) {
         // 参数已经变了或被移除的，不用再转下去
-        for (id, job) in &self.converter.jobs {
-            if self.doc.index_of(id).is_none_or(|i| self.status[i].key != job.key) {
+        for (key, job) in &self.converter.jobs {
+            if self.doc.index_of(&job.id).is_none_or(|i| !self.status[i].parts.contains(key)) {
                 job.cancel.store(true, Ordering::Relaxed);
             }
         }
         let mut unsettled = false;
-        let mut waiting: Vec<usize> = Vec::new();
+        // 第几张的第几块
+        let mut waiting: Vec<(usize, usize)> = Vec::new();
         for i in 0..self.status.len() {
             let (id, s) = (self.doc.tasks()[i].id.clone(), &self.status[i]);
             let asked = self.converter.wanted.as_deref() == Some(&id);
             let ready = self.converter.settled(&id, &s.key.clone());
-            if !s.is_todo() || self.converter.jobs.contains_key(&id) || !(asked || self.converter.is_queued(&id)) {
+            // 拼图有一块失败了，剩下的就先不转
+            if !s.is_todo() || self.converter.failure(&s.parts).is_some() || !(asked || self.converter.is_queued(&id)) {
+                continue;
+            }
+            let left = |k: &String| self.results.get(k).is_none() && !self.converter.jobs.contains_key(k);
+            let left: Vec<(usize, usize)> = s.parts.iter().enumerate().filter(|(_, k)| left(k)).map(|(n, _)| (i, n)).collect();
+            if left.is_empty() {
                 continue;
             }
             if !ready {
                 unsettled = true;
             } else if asked {
-                waiting.insert(0, i);
+                waiting.splice(0..0, left);
             } else {
-                waiting.push(i);
+                waiting.extend(left);
             }
         }
         let free = self.converter.parallel.saturating_sub(self.converter.jobs.len());
-        let started: Vec<usize> = waiting.iter().copied().take(free).collect();
-        for &i in &started {
-            self.launch(i);
+        let started = free.min(waiting.len());
+        for &(i, part) in &waiting[..started] {
+            self.launch(i, part);
+        }
+        // 要看的那张已经全部派出去了
+        let wanted = self.converter.wanted.as_ref().and_then(|id| self.doc.index_of(id));
+        if !unsettled && wanted.is_none_or(|w| waiting[started..].iter().all(|(i, _)| *i != w)) {
+            self.converter.wanted = None;
         }
         if unsettled {
             self.converter.retry.start(TimerMode::SingleShot, SETTLE / 2, || with(App::touch));
         }
-        if !started.is_empty() {
+        if started > 0 {
             self.touch();
         } else if waiting.is_empty() && !unsettled && self.converter.batch.is_some() {
-            let busy = self.converter.jobs.keys().any(|id| self.converter.is_queued(id));
+            let busy = self.converter.jobs.values().any(|j| self.converter.is_queued(&j.id));
             if !busy {
                 self.finish_batch();
             }
         }
     }
 
-    fn launch(&mut self, index: usize) {
-        let task = self.doc.tasks()[index].clone();
-        let key = self.status[index].key.clone();
-        if self.converter.wanted.as_deref() == Some(&task.id) {
-            self.converter.wanted = None;
+    fn launch(&mut self, index: usize, part: usize) {
+        let mut task = self.doc.tasks()[index].clone();
+        let key = self.status[index].parts[part].clone();
+        // 两张一模一样的贴纸共用一份结果
+        if self.converter.jobs.contains_key(&key) {
+            return;
+        }
+        if let Some(crop) = self.tiling(&task).and_then(|m| m.tiles().nth(part)) {
+            task = Arc::new(Mosaic::piece(&task, crop));
         }
         let cancel = cancel_flag();
         let extension = task.output_extension();
         let output = self.results.path_for(&key, extension);
         let (mode, preset, threads) = (self.settings.output_mode, self.settings.encode_preset, self.converter.threads);
         let stamp = self.stamps.get(&task.input_path).copied().flatten();
-        self.converter.jobs.insert(task.id.clone(), Job { key: key.clone(), cancel: cancel.clone(), progress: 0.0 });
+        self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0 });
         self.converter.pool.run(move || {
             let now = stamp_of(&task.input_path);
             if now != stamp {
                 // 素材被改过或删掉了：更新记录，按新的状态重新安排
                 post(move |a| {
-                    a.converter.jobs.remove(&task.id);
+                    a.converter.jobs.remove(&key);
                     a.stamps.insert(task.input_path.clone(), now);
                     a.touch();
                 });
@@ -250,12 +273,12 @@ impl App {
             }
             let _ = std::fs::create_dir_all(output.parent().unwrap());
             let mut last = Instant::now();
-            let id = task.id.clone();
+            let part = key.clone();
             let mut report = |progress: f32, _: &str| {
                 if last.elapsed() >= Duration::from_millis(90) {
                     last = Instant::now();
-                    let id = id.clone();
-                    post(move |a| a.job_progress(&id, progress));
+                    let part = part.clone();
+                    post(move |a| a.job_progress(&part, progress));
                 }
             };
             let request = Request { task: &task, mode, preset, output: &output, threads };
@@ -270,13 +293,14 @@ impl App {
         });
     }
 
-    fn job_progress(&mut self, id: &str, progress: f32) {
-        let Some(job) = self.converter.jobs.get_mut(id) else { return };
+    fn job_progress(&mut self, key: &str, progress: f32) {
+        let Some(job) = self.converter.jobs.get_mut(key) else { return };
         job.progress = progress;
-        if let Some(i) = self.doc.index_of(id)
+        if let Some(i) = self.doc.index_of(&job.id)
             && self.status[i].state == CardState::Running
+            && let Some(p) = self.progress_of(&self.status[i].parts)
         {
-            self.status[i].progress = progress;
+            self.status[i].progress = p;
         }
         // 只刷新进度，不重算整个列表
         self.sync_grid();
@@ -293,7 +317,7 @@ impl App {
 
     /// `Err(None)` 表示被取消
     fn job_done(&mut self, task: &Arc<StickerTask>, key: &str, extension: &str, result: Result<Encoded, Option<String>>) {
-        self.converter.jobs.remove(&task.id);
+        self.converter.jobs.remove(key);
         let mut in_batch = self.converter.batch.as_mut().filter(|b| b.covers(&task.id));
         match result {
             Ok(done) => {
@@ -301,7 +325,10 @@ impl App {
                     b.done += 1;
                 }
                 self.results.insert(key, extension, &done);
-                self.converter.done_before.insert(task.id.clone());
+                let complete = |s: &crate::grid::Status| s.parts.iter().all(|k| self.results.get(k).is_some());
+                if self.status_of(&task.id).is_some_and(complete) {
+                    self.converter.done_before.insert(task.id.clone());
+                }
                 self.note(tr!(
                     "{name} 转换成功（{size}，{detail}）",
                     name = task.info.file_name,
@@ -323,8 +350,9 @@ impl App {
 
     pub fn batch_progress(&self) -> Option<BatchProgress> {
         let b = self.converter.batch.as_ref()?;
-        let running: f32 = self.converter.jobs.iter().filter(|(id, _)| b.covers(id)).map(|(_, j)| j.progress).sum();
-        let left = self.doc.tasks().iter().zip(&self.status).filter(|(t, s)| b.covers(&t.id) && s.is_todo()).count();
+        let running: f32 = self.converter.jobs.values().filter(|j| b.covers(&j.id)).map(|j| j.progress).sum();
+        let todo = self.doc.tasks().iter().zip(&self.status).filter(|(t, s)| b.covers(&t.id) && s.is_todo());
+        let left: usize = todo.map(|(_, s)| s.parts.iter().filter(|k| self.results.get(k).is_none()).count()).sum();
         let finished = b.done + b.failed;
         let total = (finished + left).max(1);
         let fraction = ((finished as f32 + running) / total as f32).min(1.0);
@@ -346,18 +374,28 @@ impl App {
         platform::keep_awake(false);
         self.results.save();
         let (mut items, mut lost, mut failed) = (Vec::new(), false, 0);
-        for (i, t) in self.doc.tasks().clone().iter().enumerate().filter(|(_, t)| batch.covers(&t.id)) {
-            match self.results.verify(&self.status[i].key.clone()) {
-                Some((staged_file, _)) => items.push(Item {
+        let mut number = 0;
+        for (i, t) in self.doc.tasks().clone().iter().enumerate() {
+            let parts = self.status[i].parts.clone();
+            let first = number + 1;
+            number += parts.len();
+            if !batch.covers(&t.id) {
+                continue;
+            }
+            // 拼图缺一块就拼不起来，要么全部输出，要么算失败
+            let files: Option<Vec<_>> = parts.iter().map(|k| self.results.verify(k).map(|f| f.0)).collect();
+            let crop_radius = if parts.len() > 1 { 0.0 } else { t.crop_radius };
+            match files {
+                Some(files) => items.extend(files.into_iter().enumerate().map(|(n, staged_file)| Item {
                     task_id: t.id.clone(),
                     staged_file,
-                    file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension()),
+                    file_name: sticker_file_name(first + n, &t.emoji, t.output_extension()),
                     target_dir: self.target_dir(t),
                     emoji: t.emoji.clone(),
                     keywords: t.keywords.clone(),
-                    crop_radius: t.crop_radius,
+                    crop_radius,
                     keep_source: true,
-                }),
+                })),
                 None if self.status[i].is_failed() => failed += 1,
                 None => lost = true,
             }

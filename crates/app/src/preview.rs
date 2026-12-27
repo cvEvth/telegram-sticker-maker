@@ -7,9 +7,9 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use tsm_core::ai_emoji;
-use tsm_core::filter_graph::even_crop;
 use tsm_core::format::{format_bytes, format_fps};
 use tsm_core::model::{Rect, Size, StickerTask};
+use tsm_core::mosaic::{self, Mosaic};
 use tsm_core::spec::{MAX_KEYWORD_CHARS, MAX_KEYWORDS};
 use tsm_core::{keywords, tr};
 use tsm_media::av::Frame;
@@ -85,9 +85,9 @@ pub fn frame_to_image(f: &Frame) -> Image {
 }
 
 /// 裁切框在未镜像原片上的位置
-fn source_rect(t: &StickerTask) -> Rect {
+fn source_rect(t: &StickerTask, tiling: Option<Mosaic>) -> Rect {
     let frame = t.info.size();
-    let r = t.crop.map_or(Rect::new(0, 0, frame.w, frame.h), |c| even_crop(c, frame));
+    let r = tiling.map_or_else(|| mosaic::area_of(t), |m| m.bounds());
     if t.mirror { Rect { x: frame.w - r.x - r.w, ..r } } else { r }
 }
 
@@ -105,14 +105,15 @@ impl App {
         if ui.get_side() == 0
             && let Some(t) = self.current_task()
         {
-            let r = source_rect(&t);
+            let tiling = self.tiling(&t);
+            let r = source_rect(&t, tiling);
             let k = f64::from(width) / f64::from(t.info.width.max(1));
             let scaled = |v: i32| (f64::from(v) * k).round() as i32;
             ui.set_clip_x(scaled(r.x));
             ui.set_clip_y(scaled(r.y));
             ui.set_clip_w(scaled(r.w).max(1));
             ui.set_clip_h(scaled(r.h).max(1));
-            ui.set_radius(t.crop_radius as f32);
+            ui.set_radius(if tiling.is_some() { 0.0 } else { t.crop_radius as f32 });
             ui.set_mirror(t.mirror);
         }
         ui.set_preview(image);
@@ -144,7 +145,7 @@ impl App {
             let size = Size::new(e.width, e.height);
             (self.results.file_of(e), size, size, None)
         } else {
-            let (frame, r) = (t.info.size(), source_rect(&t));
+            let (frame, r) = (t.info.size(), source_rect(&t, self.tiling(&t)));
             let k = (f64::from(side) / f64::from(r.w.max(r.h).max(1))).min(1.0);
             let bounds = Size::new((f64::from(frame.w) * k).ceil() as i32, (f64::from(frame.h) * k).ceil() as i32);
             let span = t.info.is_video.then(|| (t.start(), t.start() + t.effective_duration()));
@@ -260,6 +261,13 @@ impl App {
             return;
         };
         let many = tasks.len() > 1;
+        // 拼图的成品是一堆小块，只看拼好的样子
+        let tiling = self.tiling(&t);
+        if tiling.is_some() && ui.get_side() != 0 {
+            ui.set_side(0);
+        }
+        ui.set_tile_cols(tiling.map_or(0, |m| m.cols));
+        ui.set_tile_rows(tiling.map_or(0, |m| m.rows));
 
         let title = if many { tr!("选中了 {n} 张", n = tasks.len()) } else { t.info.file_name.clone() };
         ui.set_title(title.into());
@@ -284,7 +292,7 @@ impl App {
         }
 
         if let Some(s) = self.status_of(&t.id).cloned() {
-            let result = self.results.get(&s.key);
+            let result = self.results.get(&s.parts[0]).filter(|_| s.state == CardState::Done);
             ui.set_has_result(result.is_some());
             ui.set_making(s.state == CardState::Running || (s.is_todo() && ui.get_side() == 1));
             ui.set_making_progress(s.progress);
@@ -296,9 +304,13 @@ impl App {
                 if t.info.is_video && e.fps > 0.0 {
                     spec.push_str(&format!(" · {} fps", format_fps(e.fps)));
                 }
+                if tiling.is_some() {
+                    spec = tr!("{n} 个 {spec}", n = s.parts.len(), spec = spec);
+                }
                 ui.set_result_spec(spec.into());
-                ui.set_size_text(format!("{} / {}", format_bytes(e.size), format_bytes(limit)).into());
-                ui.set_fill(e.size as f32 / limit as f32);
+                let size = format!("{} / {}", format_bytes(s.largest), format_bytes(limit));
+                ui.set_size_text(if tiling.is_some() { tr!("最大 {size}", size = size) } else { size }.into());
+                ui.set_fill(s.largest as f32 / limit as f32);
             }
             if ui.get_side() == 1 && !many {
                 self.want_result(&t.id);
@@ -400,7 +412,7 @@ pub fn connect(ui: &AppWindow) {
     });
     i.on_reveal(|| {
         with(|a| {
-            let key = a.select.current.as_deref().and_then(|id| a.status_of(id)).map(|s| s.key.clone());
+            let key = a.select.current.as_deref().and_then(|id| a.status_of(id)).map(|s| s.parts[0].clone());
             if let Some((file, _)) = key.and_then(|k| a.results.verify(&k)) {
                 platform::reveal(&file);
             }

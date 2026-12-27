@@ -312,8 +312,9 @@ component MosaicLayer {
         }
         HorizontalLayout {
             spacing: 8px;
-            Hint { text: T.t("会替换列表里的这一张，可以撤销"); horizontal-stretch: 1; wrap: word-wrap; }
-            Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
+            Hint { text: T.t("列表里仍是一张，转换时才切开，随时能改"); horizontal-stretch: 1; wrap: word-wrap; }
+            if MosaicView.editing: Button { text: T.t("不切了"); kind: ButtonKind.ghost; clicked => { MosaicView.clear(); } }
+            if !MosaicView.editing: Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
             Button { text: T.t("切成") + " " + MosaicView.count + " " + T.t("个表情"); kind: ButtonKind.primary; clicked => { MosaicView.apply(); } }
         }
     }

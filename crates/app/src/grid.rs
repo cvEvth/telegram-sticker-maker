@@ -8,6 +8,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 use tsm_core::format::format_bytes;
 use tsm_core::model::StickerTask;
+use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::{self, OutputMode};
 use tsm_core::tr;
 use tsm_media::cancel_flag;
@@ -22,11 +23,16 @@ use crate::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {
+    /// 参数的指纹，改了什么就会变
     pub key: String,
+    /// 每个输出文件的结果；拼图有多个，按发送顺序
+    pub parts: Vec<String>,
     pub state: CardState,
     /// 失败原因
     pub note: String,
     pub size: u64,
+    /// 最大的一个文件，看有没有接近上限
+    pub largest: u64,
     pub progress: f32,
 }
 
@@ -205,7 +211,10 @@ impl App {
     pub fn thumb_of(&mut self, t: &Arc<StickerTask>) -> Option<Image> {
         let stamp = (*self.stamps.get(&t.input_path)?)?;
         let side = (232.0 * self.ui.window().scale_factor()).clamp(200.0, 480.0) as i32;
-        self.thumbs.get(t, stamp, side)
+        match self.tiling(t) {
+            Some(m) => self.thumbs.get(&Arc::new(Mosaic::piece(t, m.bounds())), stamp, side),
+            None => self.thumbs.get(t, stamp, side),
+        }
     }
 
     pub fn viewport_changed(&mut self, top: f32, height: f32, cols: i32, row: f32) {
@@ -214,9 +223,19 @@ impl App {
         self.sync_grid();
     }
 
-    pub fn key_of(&self, t: &StickerTask) -> String {
+    /// 切成拼图时的切法。拼图要用自定义表情来拼，输出普通贴纸时不切
+    pub fn tiling(&self, t: &StickerTask) -> Option<Mosaic> {
+        Mosaic::of(t).filter(|_| self.settings.output_mode == OutputMode::Emoji)
+    }
+
+    /// 这张会输出的每个文件对应的结果
+    pub fn parts_of(&self, t: &StickerTask) -> Vec<String> {
         let stamp = self.stamps.get(&t.input_path).copied().flatten().unwrap_or_default();
-        result_key(t, stamp, self.settings.output_mode, self.settings.encode_preset)
+        let key = |t: &StickerTask| result_key(t, stamp, self.settings.output_mode, self.settings.encode_preset);
+        match self.tiling(t) {
+            Some(m) => m.tiles().map(|crop| key(&Mosaic::piece(t, crop))).collect(),
+            None => vec![key(t)],
+        }
     }
 
     pub fn refresh_status(&mut self) {
@@ -225,16 +244,22 @@ impl App {
             .tasks()
             .iter()
             .map(|t| {
-                let key = self.key_of(t);
+                let parts = self.parts_of(t);
+                let key = match self.tiling(t) {
+                    Some(m) => format!("{}*{}x{}", parts[0], m.cols, m.rows),
+                    None => parts[0].clone(),
+                };
+                let sizes: Vec<u64> = parts.iter().filter_map(|k| self.results.get(k)).map(|e| e.size).collect();
                 let missing = self.is_missing(t);
-                let mut s = Status { state: CardState::Pending, note: String::new(), size: 0, progress: 0.0, key };
-                if let Some(p) = self.converter.progress_of(&t.id, &s.key) {
+                let mut s = Status { state: CardState::Pending, note: String::new(), size: 0, largest: 0, progress: 0.0, key, parts };
+                if let Some(p) = self.progress_of(&s.parts) {
                     (s.state, s.progress) = (CardState::Running, p);
-                } else if let Some(e) = self.results.get(&s.key) {
-                    (s.state, s.size) = (CardState::Done, e.size);
+                } else if sizes.len() == s.parts.len() {
+                    (s.state, s.size) = (CardState::Done, sizes.iter().sum());
+                    s.largest = sizes.into_iter().max().unwrap_or(0);
                 } else if missing {
                     (s.state, s.note) = (CardState::Failed, tr!("找不到原文件。右键可以重新指定它的位置。"));
-                } else if let Some(error) = self.converter.failure(&s.key) {
+                } else if let Some(error) = self.converter.failure(&s.parts) {
                     (s.state, s.note) = (CardState::Failed, error.to_owned());
                 } else if self.converter.is_queued(&t.id) {
                     s.state = CardState::Queued;
@@ -280,6 +305,13 @@ impl App {
         let at = self.shown[index];
         let (t, s) = (self.doc.tasks()[at].clone(), self.status[at].clone());
         let thumb = self.thumb_of(&t);
+        let tiling = self.tiling(&t);
+        // 编号就是输出文件的编号，拼图占一段
+        let first = self.status[..at].iter().map(|s| s.parts.len()).sum::<usize>() + 1;
+        let number = match s.parts.len() {
+            1 => format!("{first:03}"),
+            n => format!("{first:03}–{:03}", first + n - 1),
+        };
         let limit = size_limit(&t, self.settings.output_mode);
         let size_text = match s.state {
             CardState::Done => format_bytes(s.size),
@@ -292,7 +324,9 @@ impl App {
         Card {
             used: true,
             index: index as i32,
-            number: format!("{:03}", at + 1).into(),
+            number: number.into(),
+            cols: tiling.map_or(0, |m| m.cols),
+            rows: tiling.map_or(0, |m| m.rows),
             name: t.info.file_name.as_str().into(),
             has_thumb: thumb.is_some(),
             thumb: thumb.unwrap_or_default(),
@@ -303,7 +337,7 @@ impl App {
             state: s.state,
             note: s.note.into(),
             size_text: size_text.into(),
-            fill: s.size as f32 / limit as f32,
+            fill: s.largest as f32 / limit as f32,
             progress: s.progress,
             selected: self.select.ids.contains(&t.id),
         }
