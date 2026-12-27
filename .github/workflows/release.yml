@@ -59,7 +59,7 @@ jobs:
 
       - name: Restore FFmpeg
         id: ffmpeg-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ffmpeg-slim
           key: ffmpeg-windows-${{ hashFiles('scripts/build-ffmpeg.sh') }}
@@ -80,6 +80,14 @@ jobs:
         run: |
           tmp=$(cygpath -u "$RUNNER_TEMP")
           bash scripts/build-ffmpeg.sh ffmpeg-slim "$tmp/ffmpeg-src" "$tmp/ffmpeg-build" || { tail -n 40 "$tmp"/ffmpeg-build/*.log; exit 1; }
+
+      # 编译完马上保存：后面的步骤失败或被取消时，下次也不用重新编译
+      - name: Save FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ffmpeg-slim
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
       - name: Set up FFmpeg
         shell: pwsh
