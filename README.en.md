@@ -38,24 +38,24 @@
 ### 🎯 Conversion
 
 - **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
-- **Within the size limit, at the highest quality**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
+- **Size control with quality priority**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
 - **Custom emoji**: 100×100 mode for making Custom Emoji sets in bulk
-- **Automatic splitting**: the bottom bar shows how close you are to the limit of one pack (120 stickers or 200 emoji); anything beyond that goes into additional zip files
-- **Fast, with no repeated work**: converts in parallel across CPU cores; finished results are kept, and later runs convert only the stickers that changed
+- **Automatic splitting**: the bottom bar shows the current count against the pack limit (120 stickers or 200 emoji); larger sets are split into several zip files
+- **Incremental conversion**: parallel processing across CPU cores; finished results are kept, and only modified stickers are converted again
 
 ### 🎬 Editing
 
 - **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
-- **Bulk changes**: select several stickers to change crop ratio, corners, mirroring and mosaic together
-- **Emoji and keywords**: a built-in searchable emoji panel (Chinese / English / Russian) with multi-select for bulk changes; an OpenAI-compatible vision model can pick emoji from what is on screen
+- **Bulk changes**: set the crop ratio, corners, mirroring and mosaic for all selected stickers
+- **Emoji and keywords**: a searchable emoji panel (Chinese / English / Russian) with bulk assignment; an OpenAI-compatible vision model can pick emoji from the picture
 
-### 💡 Everyday use
+### 💡 Other
 
-- **Undo anything**: adding, removing, reordering, cropping and emoji can all be undone with `Ctrl+Z`
+- **Undo and redo**: adding, removing, reordering, cropping and emoji changes (`Ctrl+Z`)
 - **Autosave**: the list and all edits are saved automatically and restored on restart; originals and edits can be exported to continue on another computer
-- **Language and theme**: English, Simplified Chinese and Russian; light and dark; both follow the system by default and can be changed in Settings
+- **Language and theme**: English, Simplified Chinese and Russian; light and dark; both follow the system by default
 
 ## 📦 Download
 
@@ -72,18 +72,23 @@ Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All p
 ## 🚀 Quick start
 
 1. **Drag** videos, GIFs, images or folders **into the window**, or click "Add"
-2. Click a sticker, then pick an emoji and enter keywords on the right; **double-click** it to open the trim view and trim clips or crop the frame
+2. Select a sticker and set its emoji and keywords on the right; **double-click** it to open the trim view, where you can trim clips or crop the frame
 3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip` (`TG_Emoji_<date>_<time>.zip` for custom emoji), containing the stickers and a `stickers.json` with their emoji and keywords
 
-The right-click menu has more actions, such as letting AI pick emoji, converting only the selected stickers and exporting clips in original quality.
+The right-click menu includes AI emoji and converting only the selected stickers. The More menu in the top-right corner exports originals, edits and original-quality clips.
 
 ### 🧩 Emoji mosaic
 
-Select an image, GIF or video, click "Mosaic…" on the right and choose how many per row and how many rows. It stays a single item in the list, with the cut lines shown, and you can change it any time. Converting splits it into a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up. Rounded corners or a circle set in the editor apply to the outer edge of the whole picture. The editor shows the cut lines too; click "Lock 6:4" (columns and rows) and the crop box always holds a whole number of tiles with nothing cut off.
+Select an image, GIF or video, click "Mosaic…" on the right and set the number per row and the number of rows. Converting splits the picture into a set of 100×100 custom emoji. Create an emoji pack from them and send them in Telegram row by row, in number order, to restore the picture.
+
+- A mosaic remains one item in the list, shown with its cut lines, and can be changed at any time
+- For videos, every tile plays the same segment, so the tiles stay in sync
+- Rounded corners and circles apply to the outer edge of the whole picture
+- In the editor, "Lock 6:4" (per row : rows) fixes the crop box to the mosaic ratio so that no edges are cut off
 
 ### ✂️ Trim and crop
 
-One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. On the timeline, drag either end of a clip to change its start or end, drag the middle to move the whole clip, and scroll the mouse wheel to zoom the timeline.
+One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. On the timeline, drag either end of a clip to change its start or end, drag the middle to move the whole clip, and use the mouse wheel to zoom the timeline.
 
 Common shortcuts:
 
@@ -91,10 +96,10 @@ Common shortcuts:
 |---|---|
 | `Space` | Play / pause |
 | `[` `]` | Set the start / end at the playhead |
-| `←` `→` | Step back / forward; add `Shift` for a larger step, `Ctrl` to go frame by frame |
-| `N` | Add a new clip from the playhead |
+| `←` `→` | Step back / forward; `Shift` for a big step, `Ctrl` for one frame |
+| `N` | Add a clip from the playhead |
 | `C` / `M` | Crop on or off / mirror |
-| `Esc` | Return to the list; changes are already saved |
+| `Esc` | Return to the list (changes are saved automatically) |
 
 ![Trim and crop window](docs/screenshots/editor.png)
 
@@ -102,7 +107,7 @@ Common shortcuts:
 
 After converting, create your Telegram sticker pack at **[sticker.cvevth.top/new](https://sticker.cvevth.top/new)**, or send the zip to the Telegram bot **@cvEvth_sticker_bot**.
 
-<p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Conversion finished"></p>
+<p align="center"><img src="docs/screenshots/done-dialog.png" width="540" alt="Conversion result"></p>
 
 ## 📐 Telegram sticker specs
 
@@ -131,14 +136,14 @@ The macOS version is not notarized by Apple and is blocked on first launch. In S
 </details>
 
 <details>
-<summary><b>How do I use AI emoji matching?</b></summary>
+<summary><b>Using AI emoji</b></summary>
 
 Open "Settings" → "AI emoji" and enter the API address, API Key and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays. The API Key is stored in the system's credential manager.
 
-- Pick the model from the list your API provides (arrow on the right of the field), type to filter it, or just enter a name
+- The model name can be chosen from the list provided by the API (arrow on the right of the field; type to filter) or entered directly
 - An empty model name uses `gemini-3.5-flash-lite`
 - An empty API address uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
-- With `gemini-decision-2` as the model (relays may call it `google/gemini-decision-2`) the app switches to Gemini’s decision API and chooses from about 250 common emoji. The API address stays the same; a relay must support `/v1/decisions`
+- With `gemini-decision-2` as the model (relays may call it `google/gemini-decision-2`), the Gemini decision API is used and emoji are chosen from about 250 common ones. The API address stays the same; a relay must support `/v1/decisions`
 - If the API address points to the local machine (localhost / 127.0.0.1), the key may be empty
 
 Recognition uses the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.
@@ -147,15 +152,15 @@ Recognition uses the final sticker area (with crop, rounded corners and mirrorin
 <details>
 <summary><b>Conversion fails or says the file is too large</b></summary>
 
-Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If "Fast" is selected at the bottom of the window, switch to the default "High quality" (two-pass encoding with light denoising, better quality at the same size). Failed stickers are marked red; click one to see why and retry it. The full record is under "Settings" → "About" → "View log".
+Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If "Fast" is selected in the bottom bar, switch to the default "High quality" (two-pass encoding with light denoising, better quality at the same size). Failed stickers are marked red; select one to see the reason and retry. The full record is under "Settings" → "About" → "View log".
 </details>
 
 <details>
-<summary><b>Where are settings and caches stored?</b></summary>
+<summary><b>Location of settings and caches</b></summary>
 
 On Windows, stickers are saved to `output` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\TelegramStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\TelegramStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/TelegramStickerMaker`.
 
-In the default location, stickers and custom emoji go to separate `sticker` and `emoji` folders. Change the locations or clear the cache under "Settings" → "Output" and "Storage". When replacing the portable version, run the new one once (it picks up your list) and move your stickers out of `output` before deleting the old folder. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
+In the default location, stickers and custom emoji go to separate `sticker` and `emoji` folders. Change the locations or clear the cache under "Settings" → "Output" and "Storage". To update the portable version, run the new one once to migrate the list and move your stickers out of the old `output` folder before deleting the old version. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
 </details>
 
 ## 🛠️ Development
