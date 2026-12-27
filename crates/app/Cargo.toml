@@ -14,10 +14,13 @@ arboard = { version = "3", default-features = false, features = ["image-data"] }
 chrono.workspace = true
 log.workspace = true
 parking_lot.workspace = true
+# 与 Slint 用的是同一份，只为画贴纸上的文字
+parley = "0.12"
 rfd = "0.17"
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
+skia-safe = "0.157"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06", "unstable-winit-030"] }
 tsm-core.workspace = true
 tsm-media.workspace = true
@@ -26,7 +29,7 @@ unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile.workspace = true

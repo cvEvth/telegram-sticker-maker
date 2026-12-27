@@ -411,6 +411,9 @@ fn spec_text(t: &StickerTask) -> String {
     if t.look.shadow {
         parts.push(tr!("阴影"));
     }
+    if t.look.caption.is_some() {
+        parts.push(tr!("文字"));
+    }
     parts.join(" · ")
 }
 

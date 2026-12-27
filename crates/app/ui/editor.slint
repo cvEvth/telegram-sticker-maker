@@ -83,6 +83,18 @@ export global Editor {
     callback center-crop();
     callback sync-shape();
 
+    // 画面上的文字，原片像素
+    in property <image> caption;
+    in property <bool> has-caption;
+    in property <float> caption-x;
+    in property <float> caption-y;
+    in property <float> caption-w;
+    in property <float> caption-h;
+    in property <float> caption-middle;  // 正对画面中线时画一条参考线；-1 不画
+    callback caption-press();
+    callback caption-move(float, float);
+    callback caption-release();
+
     callback strip-size(length, length);
     // 时间轴：在哪个片段的什么部位按下（0 空白 1 起点 2 终点 3 片段本身），位置 0~1
     callback strip-press(int, int, float);
@@ -236,6 +248,35 @@ component Canvas {
                     }
                     moved => {
                         Editor.crop-move((self.absolute-position.x + self.mouse-x - self.from-x) / root.px, (self.absolute-position.y + self.mouse-y - self.from-y) / root.px);
+                    }
+                }
+            }
+            if Editor.has-caption && Editor.caption-middle >= 0 && caption-held: Rectangle { x: Editor.caption-middle * root.px; y: stage.cy; width: 1px; height: stage.ch; background: Theme.accent; }
+            property <bool> caption-held;
+            if Editor.has-caption && Editor.has-picture: Rectangle {
+                x: Editor.caption-x * root.px;
+                y: Editor.caption-y * root.px;
+                width: Editor.caption-w * root.px;
+                height: Editor.caption-h * root.px;
+                border-width: ka.has-hover || ka.pressed ? 1px : 0px;
+                border-color: Theme.accent;
+                border-radius: 4px;
+                Image { width: 100%; height: 100%; source: Editor.caption; image-fit: fill; }
+                ka := TouchArea {
+                    property <length> from-x;
+                    property <length> from-y;
+                    mouse-cursor: move;
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            self.from-x = self.absolute-position.x + self.mouse-x;
+                            self.from-y = self.absolute-position.y + self.mouse-y;
+                            stage.caption-held = true;
+                            Editor.caption-press();
+                        }
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { stage.caption-held = false; Editor.caption-release(); }
+                    }
+                    moved => {
+                        Editor.caption-move((self.absolute-position.x + self.mouse-x - self.from-x) / root.px, (self.absolute-position.y + self.mouse-y - self.from-y) / root.px);
                     }
                 }
             }
@@ -618,7 +659,7 @@ component Side {
                     spacing: 6px;
                     Button { text: T.t("左右镜像"); icon: Icons.flip; has-icon: true; checked: Editor.mirror; horizontal-stretch: 1; tip: T.t("镜像 (M)"); clicked => { Editor.toggle-mirror(); } }
                 }
-                LookFields { }
+                LookFields { draggable: true; }
                 if Editor.clip-count > 1: Button { text: T.t("裁切大小和外观用到所有片段"); icon: Icons.copy; has-icon: true; clicked => { Editor.sync-shape(); } }
                 Rectangle { height: 1px; background: Theme.line; }
                 EmojiField { }

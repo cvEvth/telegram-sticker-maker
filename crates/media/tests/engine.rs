@@ -251,7 +251,7 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
     ] {
         let mut t = task(name);
         (t.mirror, t.crop_radius, t.mosaic) = (true, radius, Some((cols, rows)));
-        t.look = Look { outline, shadow: outline > 0 };
+        t.look = Look { outline, shadow: outline > 0, ..Default::default() };
         if name == "anim.gif" {
             t.end_time = Some(0.4);
         }
@@ -314,7 +314,7 @@ fn long_mosaic_keeps_every_frame_in_order() {
 
 #[test]
 fn outline_and_shadow_fit_the_limits() {
-    let look = Look { outline: 16, shadow: true };
+    let look = Look { outline: 16, shadow: true, ..Default::default() };
     let margin = look.margin(512);
     for name in ["main.mp4", "alpha.webm", "still.png"] {
         let mut t = StickerTask { look: look.clone(), ..task(name) };
@@ -392,7 +392,7 @@ fn export_trims_source_files() {
     w.end_time = Some(0.5);
     assert!((probe(&run(&w, "webp").file).unwrap().duration - 0.5).abs() < 0.11);
     // 加了外观：画面变大一圈，带透明，声音还在
-    t.look = Look { outline: 10, shadow: false };
+    t.look = Look { outline: 10, ..Default::default() };
     let made = run(&t, "outlined").file;
     let i = probe(&made).unwrap();
     assert!(i.has_alpha && i.width > 100 && i.width < 110 && (i.duration - 2.0).abs() < 0.1, "{:?} {}", i.size(), i.duration);

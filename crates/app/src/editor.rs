@@ -13,6 +13,7 @@ use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tsm_core::crop_math::{self, Handle};
 use tsm_core::format::{format_bytes, format_fps, format_seconds_short, format_timecode, parse_timecode};
+use tsm_core::look::Caption;
 use tsm_core::model::{Rect, RectF, Size, StickerTask, shape_label};
 use tsm_core::spec::CropAspect;
 use tsm_core::timeline::{TimelineState, tick_step};
@@ -90,6 +91,7 @@ pub struct Editor {
 
     aspect: CropAspect,
     crop_drag: Option<CropDrag>,
+    pub overlay: crate::look::Overlay,
 
     line: TimelineState,
     strip: (f64, f64),
@@ -103,6 +105,11 @@ pub struct Editor {
 impl Editor {
     pub fn is_open(&self) -> bool {
         self.current.is_some()
+    }
+
+    /// 画面区域有多大，屏幕像素
+    pub fn canvas_size(&self) -> Size {
+        self.canvas
     }
 
     fn player(&mut self) -> &Player {
@@ -211,6 +218,11 @@ impl App {
 
     fn ed(&self) -> crate::Editor<'_> {
         self.ui.global::<crate::Editor>()
+    }
+
+    /// 正在剪辑的那一张
+    pub fn editing(&self) -> Option<Arc<StickerTask>> {
+        self.clip()
     }
 
     fn clip(&self) -> Option<Arc<StickerTask>> {
@@ -352,6 +364,9 @@ impl App {
         if !self.editor.is_open() {
             return;
         }
+        if let Some(t) = self.clip() {
+            self.sync_caption(&t);
+        }
         if self.ed().get_is_video() {
             self.editor.player().set_bounds(size);
         } else {
@@ -421,6 +436,7 @@ impl App {
 
         self.sync_result(&base);
         self.sync_look();
+        self.sync_caption(&base);
         let ui = self.ed();
         let r = crop_of(&base);
         ui.set_crop_x(r.x as f32);
@@ -754,7 +770,13 @@ impl App {
             if t.id == from.id {
                 return;
             }
+            // 各段写的字不一样，只统一样式
+            let old = t.look.caption.take();
             (t.crop_radius, t.look) = (from.crop_radius, from.look.clone());
+            t.look.caption = match (old, t.look.caption.take()) {
+                (Some(old), Some(style)) => Some(Caption { text: old.text, ..style }),
+                (old, style) => old.or(style),
+            };
             t.crop = from.crop.map(|c| {
                 let base = t.crop.unwrap_or(Rect::new((frame.w - c.w) / 2, (frame.h - c.h) / 2, 0, 0));
                 crop_math::with_size(base, c.size(), frame)

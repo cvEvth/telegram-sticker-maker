@@ -1,6 +1,7 @@
-// 外观：白边、阴影。选中一张或多张都能改，剪辑页里也用同一套
+// 外观：白边、阴影、文字。选中一张或多张都能改，剪辑页里也用同一套
+import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Label, Hint, Segmented, Toggle } from "widgets.slint";
+import { Label, Hint, Segmented, Toggle, Slider, Icon, TextBox, TextField, Spinner } from "widgets.slint";
 
 export global LookView {
     in property <int> outline;           // 0 无 1 细 2 中 3 粗；-1 各不相同
@@ -9,11 +10,187 @@ export global LookView {
     callback open();
     callback set-outline(int);
     callback set-shadow(bool);
+
+    // 文字。选中的几张不一样时，数字是 -1
+    in property <string> text;
+    in property <bool> text-mixed;
+    in property <bool> has-text;         // 至少有一张写了字
+    in property <string> font;           // 空是默认
+    in property <bool> font-mixed;
+    in property <float> size;            // 0~1，滑块的位置
+    in property <[color]> colors;
+    in property <int> color;
+    in property <int> stroke;
+    in property <int> place;             // 0 上 1 中 2 下
+    in property <[string]> fonts;        // 第一项是空的，代表默认
+    in property <int> font-at;
+    in property <bool> fonts-busy;
+    callback set-text(string);
+    callback end-text();
+    callback leave-text();
+    callback set-font(string);
+    callback set-size(float);
+    callback end-size();
+    callback set-color(int);
+    callback set-stroke(int);
+    callback set-place(int);
+    callback load-fonts();
+    callback filter-fonts(string);
+}
+
+component FontPicker {
+    private property <bool> listing;
+    private property <length> line: 32px;
+    VerticalLayout {
+        spacing: 6px;
+        Rectangle {
+            height: 36px;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: root.listing ? Theme.accent : ta.has-hover ? Theme.muted : Theme.line-strong;
+            background: Theme.raised;
+            accessible-role: combobox;
+            accessible-label: T.t("字体");
+            accessible-value: LookView.font;
+            accessible-expanded: root.listing;
+            accessible-action-expand => { root.toggle(); }
+            HorizontalLayout {
+                padding-left: 11px;
+                padding-right: 10px;
+                spacing: 8px;
+                Text {
+                    text: LookView.font-mixed ? T.t("各不相同") : LookView.font == "" ? T.t("默认字体") : LookView.font;
+                    font-family: LookView.font-mixed ? "" : LookView.font;
+                    color: LookView.font-mixed ? Theme.muted : Theme.ink;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                VerticalLayout { alignment: center; Icon { source: Icons.chevron-down; size: 15px; color: Theme.muted; } }
+            }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle(); } }
+        }
+        if root.listing: TextField {
+            label: T.t("搜索字体");
+            placeholder: T.t("搜索字体");
+            icon: Icons.search;
+            has-icon: true;
+            edited(t) => { LookView.filter-fonts(t); }
+            key(k) => {
+                if (k == Key.Escape) { root.toggle(); LookView.leave-text(); return true; }
+                return false;
+            }
+        }
+        if root.listing: Rectangle {
+            height: 6.5 * root.line;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: Theme.line;
+            clip: true;
+            if LookView.fonts-busy: HorizontalLayout { alignment: center; Spinner { } }
+            if !LookView.fonts-busy && LookView.fonts.length == 0: Hint { text: T.t("没有这个字体"); }
+            if !LookView.fonts-busy && LookView.fonts.length > 0: list := ListView {
+                x: 4px;
+                y: 4px;
+                width: parent.width - 8px;
+                height: parent.height - 8px;
+                // 展开时露出正在用的字体；筛选变了就回到开头
+                init => { self.content-y = -clamp((LookView.font-at - 2) * root.line, 0px, max(0px, LookView.fonts.length * root.line - self.height)); }
+                private property <int> count: LookView.fonts.length;
+                changed count => { self.content-y = 0px; }
+                for name[i] in LookView.fonts: Rectangle {
+                    height: root.line;
+                    border-radius: Theme.r-md - 3px;
+                    background: i == LookView.font-at ? Theme.accent-bg : fa.has-hover ? Theme.hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: name;
+                    accessible-action-default => { LookView.set-font(name); }
+                    Text {
+                        x: 8px;
+                        width: parent.width - 18px;
+                        text: name == "" ? T.t("默认字体") : name;
+                        font-family: name;
+                        color: i == LookView.font-at ? Theme.accent-fg : Theme.ink;
+                        overflow: elide;
+                    }
+                    fa := TouchArea { mouse-cursor: pointer; clicked => { LookView.set-font(name); } }
+                }
+            }
+        }
+    }
+    function toggle() {
+        root.listing = !root.listing;
+        if (root.listing) { LookView.filter-fonts(""); LookView.load-fonts(); }
+    }
+}
+
+component CaptionFields {
+    in property <bool> draggable;
+    VerticalLayout {
+        spacing: 9px;
+        HorizontalLayout {
+            Label { text: T.t("文字"); font-weight: 600; horizontal-stretch: 1; }
+            if LookView.text-mixed: Hint { text: T.t("各不相同"); }
+        }
+        TextBox {
+            label: T.t("文字");
+            placeholder: LookView.text-mixed ? T.t("输入后会换掉每一张的文字") : T.t("写在贴纸上的字，可以换行");
+            live: LookView.text;
+            edited(t) => { LookView.set-text(t); }
+            left => { LookView.end-text(); }
+            done => { LookView.leave-text(); }
+        }
+        if LookView.has-text: VerticalLayout {
+            spacing: 11px;
+            FontPicker { }
+            HorizontalLayout {
+                spacing: 10px;
+                Hint { text: T.t("大小"); horizontal-stretch: 0; }
+                Slider { label: T.t("文字大小"); value: LookView.size; moved(v) => { LookView.set-size(v); } released => { LookView.end-size(); } }
+            }
+            HorizontalLayout {
+                alignment: space-between;
+                for c[i] in LookView.colors: Rectangle {
+                    width: 27px;
+                    height: 27px;
+                    border-radius: 14px;
+                    border-width: i == LookView.color ? 2px : 0px;
+                    border-color: Theme.accent;
+                    accessible-role: button;
+                    accessible-label: T.t("文字颜色");
+                    accessible-checked: i == LookView.color;
+                    accessible-action-default => { LookView.set-color(i); }
+                    Rectangle {
+                        width: 19px;
+                        height: 19px;
+                        border-radius: 10px;
+                        background: c;
+                        border-width: 1px;
+                        border-color: ca.has-hover ? Theme.ink-2 : Theme.line-strong;
+                    }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { LookView.set-color(i); } }
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Hint { text: T.t("描边"); }
+                Segmented { options: [T.t("无"), T.t("细"), T.t("粗")]; current: LookView.stroke; selected(i) => { LookView.set-stroke(i); } }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Hint { text: T.t("位置"); }
+                Segmented { options: [T.t("上"), T.t("居中"), T.t("下")]; current: LookView.place; selected(i) => { LookView.set-place(i); } }
+                if root.draggable: Hint { text: T.t("也可以直接在画面上拖动文字"); wrap: word-wrap; }
+            }
+        }
+    }
 }
 
 export component LookFields {
+    in property <bool> draggable;        // 旁边有能拖动文字的画面
     VerticalLayout {
-        spacing: 14px;
+        spacing: 16px;
+        CaptionFields { draggable: root.draggable; }
         VerticalLayout {
             spacing: 7px;
             HorizontalLayout {

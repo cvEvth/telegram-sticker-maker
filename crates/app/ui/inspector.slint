@@ -216,7 +216,7 @@ component Details {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Button { text: T.t("外观…"); icon: Icons.palette; has-icon: true; horizontal-stretch: 1; tip: T.t("白边、阴影"); clicked => { LookView.open(); } }
+                Button { text: T.t("外观和文字…"); icon: Icons.palette; has-icon: true; horizontal-stretch: 1; tip: T.t("加文字、白边、阴影"); clicked => { LookView.open(); } }
                 if Inspector.count == 1 && !Inspector.missing: Button { text: Inspector.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
             }
         }
@@ -250,7 +250,7 @@ component LookPage {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Label { text: T.t("外观"); font-weight: 600; font-size: Theme.f-lg; }
+                Label { text: T.t("外观和文字"); font-weight: 600; font-size: Theme.f-lg; }
                 Hint { text: Inspector.title; overflow: elide; }
             }
             if Inspector.count == 1: Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("上一张"); clicked => { Inspector.next(-1); } }

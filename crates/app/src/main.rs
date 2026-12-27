@@ -3,6 +3,7 @@
 slint::include_modules!();
 
 mod app;
+mod caption;
 mod convert;
 mod doc;
 mod editor;
@@ -61,6 +62,7 @@ fn main() {
     ui.global::<T>().on_lookup(|text, _| tsm_core::i18n::translate(&text, &[]).into());
     ui.global::<Theme>().set_motion(platform::wants_motion());
     connect(&ui);
+    tsm_media::decor::set_caption_painter(caption::paint);
 
     let mut app = App::new(ui.clone_strong(), loaded.settings, config_dir, secrets);
     app.apply_language();

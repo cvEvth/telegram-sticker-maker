@@ -1,14 +1,61 @@
-//! 给画面加上外观：沿着轮廓的白边、阴影。输入是处理好的 RGBA 画面，放到成品正中。
+//! 给画面加上外观：沿着轮廓的白边、阴影，以及文字。输入是处理好的 RGBA 画面，放到成品正中。
 
-use tsm_core::look::{BASE, Look, SHADOW_ALPHA, SHADOW_BLUR, SHADOW_DROP};
+use std::sync::OnceLock;
+
+use tsm_core::look::{BASE, Caption, Look, SHADOW_ALPHA, SHADOW_BLUR, SHADOW_DROP};
 use tsm_core::model::Size;
 
 use crate::av::Frame;
 use crate::ffi::AV_PIX_FMT_RGBA;
+use crate::stills::Picture;
 
 /// 比这更透明的像素不算画面的一部分，免得沿着看不见的杂点描边
 const FAINT: f32 = 0.2;
 const FAR: f32 = 1e12;
+
+/// 把文字画成图片：字高和最宽都是像素
+pub type Painter = fn(&Caption, f32, f32) -> Option<Picture>;
+
+static PAINTER: OnceLock<Painter> = OnceLock::new();
+
+/// 排版要用到界面那边的字体库，由程序启动时交进来；没给就不画文字
+pub fn set_caption_painter(painter: Painter) {
+    let _ = PAINTER.set(painter);
+}
+
+/// 画好的文字，带描边，四周没有空白。放在哪里看 [`Caption::place`]
+pub fn caption_image(caption: &Caption, area: Size) -> Option<Picture> {
+    let px = caption.size as f32 * area.w.max(area.h) as f32;
+    let stroke = caption.stroke_ratio() as f32 * px;
+    // 两边留出描边和一点空隙
+    let width = area.w as f32 * 0.96 - 2.0 * stroke;
+    let ink = trimmed(&PAINTER.get()?(caption, px, width)?, (stroke + 1.0).ceil() as usize)?;
+    if stroke <= 0.0 {
+        return Some(ink);
+    }
+    let pixels = ink.rgba.as_chunks::<4>().0;
+    let alpha: Vec<f32> = pixels.iter().map(|p| f32::from(p[3]) / 255.0).collect();
+    let [r, g, b] = caption.stroke_color();
+    let edge = distance(&alpha, ink.width as usize).into_iter().map(|d| [r, g, b, ((stroke + 0.5 - d).clamp(0.0, 1.0) * 255.0) as u8]);
+    let rgba = pixels.iter().zip(edge).flat_map(|(p, e)| over(*p, e)).collect();
+    Some(Picture { rgba, ..ink })
+}
+
+/// 裁到有内容的范围，四周再留 `pad` 像素
+fn trimmed(p: &Picture, pad: usize) -> Option<Picture> {
+    let (w, h) = (p.width as usize, p.height as usize);
+    let pixels = p.rgba.as_chunks::<4>().0;
+    let filled = |i: usize| pixels[i][3] > 0;
+    let (top, bottom) = ((0..h).find(|y| (0..w).any(|x| filled(y * w + x)))?, (0..h).rfind(|y| (0..w).any(|x| filled(y * w + x)))?);
+    let (left, right) = ((0..w).find(|x| (0..h).any(|y| filled(y * w + x)))?, (0..w).rfind(|x| (0..h).any(|y| filled(y * w + x)))?);
+    let (cw, ch) = (right - left + 1, bottom - top + 1);
+    let (width, height) = (cw + 2 * pad, ch + 2 * pad);
+    let mut rgba = vec![[0u8; 4]; width * height];
+    for y in 0..ch {
+        rgba[(y + pad) * width + pad..][..cw].copy_from_slice(&pixels[(top + y) * w + left..][..cw]);
+    }
+    Some(Picture { width: width as u32, height: height as u32, rgba: rgba.into_flattened() })
+}
 
 pub struct Decorator {
     look: Look,
@@ -19,12 +66,33 @@ pub struct Decorator {
     shape: Vec<u8>,
     /// 垫在画面下面的白边和阴影
     under: Vec<[u8; 4]>,
+    /// 画好的文字，以及它是按多大的画面画的
+    caption: Option<Picture>,
+    caption_area: Size,
 }
 
 impl Decorator {
     pub fn new(look: &Look, canvas: Size) -> Self {
         let unit = (f64::from(canvas.w.max(canvas.h)) / BASE) as f32;
-        Self { look: look.clone(), canvas, unit, shape: Vec::new(), under: Vec::new() }
+        Self { look: look.clone(), canvas, unit, shape: Vec::new(), under: Vec::new(), caption: None, caption_area: Size::new(0, 0) }
+    }
+
+    /// 文字跟着画面走：成品为了凑尺寸补的空白不算
+    fn draw_caption(&mut self, content: Size) {
+        let Some(c) = &self.look.caption else { return };
+        let margin = 2 * self.look.margin(self.canvas.w.max(self.canvas.h));
+        let area = Size::new((content.w + margin).min(self.canvas.w), (content.h + margin).min(self.canvas.h));
+        if self.caption_area != area {
+            self.caption = caption_image(c, area);
+            self.caption_area = area;
+        }
+    }
+
+    /// 文字的左上角在成品的哪里
+    fn caption_at(&self, ink: &Picture) -> (i32, i32) {
+        let area = self.caption_area;
+        let (x, y) = self.look.caption.as_ref().map_or((0, 0), |c| c.place(area, Size::new(ink.width as i32, ink.height as i32)));
+        (x + (self.canvas.w - area.w) / 2, y + (self.canvas.h - area.h) / 2)
     }
 
     pub fn apply(&mut self, content: &Frame) -> Frame {
@@ -47,6 +115,23 @@ impl Decorator {
         for (line, row) in out.chunks_exact_mut(w).skip(top).zip(content.rows(4)) {
             for (to, p) in line[left..left + cw].iter_mut().zip(row.as_chunks::<4>().0) {
                 *to = over(*p, *to);
+            }
+        }
+        self.draw_caption(Size::new(cw as i32, ch as i32));
+        if let Some(ink) = &self.caption {
+            let (x, y) = self.caption_at(ink);
+            for (row, line) in ink.rgba.as_chunks::<4>().0.chunks_exact(ink.width as usize).enumerate() {
+                let to_y = y + row as i32;
+                if to_y < 0 || to_y >= self.canvas.h {
+                    continue;
+                }
+                for (col, p) in line.iter().enumerate() {
+                    let to_x = x + col as i32;
+                    if p[3] > 0 && to_x >= 0 && to_x < self.canvas.w {
+                        let to = &mut out[to_y as usize * w + to_x as usize];
+                        *to = over(*p, *to);
+                    }
+                }
             }
         }
         Frame::from_packed(AV_PIX_FMT_RGBA, self.canvas.w, self.canvas.h, 4, out.as_flattened())
@@ -199,7 +284,7 @@ mod tests {
     #[test]
     fn white_edge_has_the_asked_width_and_round_corners() {
         // 512 里放 400 的红色方块，白边 10：左右上下各 10 像素
-        let look = Look { outline: 10, shadow: false };
+        let look = Look { outline: 10, ..Default::default() };
         let p = decorated(&look, 512, 400, [255, 0, 0, 255]);
         let at = |x: usize, y: usize| p[y * 512 + x];
         assert_eq!(at(256, 256), [255, 0, 0, 255]);
@@ -211,7 +296,7 @@ mod tests {
 
     #[test]
     fn shadow_falls_below_and_stays_inside() {
-        let look = Look { outline: 10, shadow: true };
+        let look = Look { outline: 10, shadow: true, ..Default::default() };
         let side = 512 - 2 * look.margin(512);
         let p = decorated(&look, 512, side, [0, 0, 255, 255]);
         let at = |x: usize, y: usize| p[y * 512 + x];
@@ -220,6 +305,28 @@ mod tests {
         assert!(at(256, 511)[3] < 12 && at(0, 256)[3] < 12, "边缘没有被切断：{:?} {:?}", at(256, 511), at(0, 256));
         // 没有画面就什么都不画
         assert!(decorated(&look, 64, 40, [9, 9, 9, 0]).iter().all(|c| c[3] == 0));
+    }
+
+    #[test]
+    fn caption_lands_where_asked() {
+        // 假的文字：一个 20×10 的方块，周围有空白
+        set_caption_painter(|c, px, width| {
+            assert!(px > 0.0 && width > 0.0);
+            let mut p = Picture { width: 40, height: 30, rgba: vec![0; 40 * 30 * 4] };
+            let [r, g, b] = c.color;
+            for (y, x) in (10..20).flat_map(|y| (10..30).map(move |x| (y, x))) {
+                p.rgba[(y * 40 + x) * 4..][..4].copy_from_slice(&[r, g, b, 255]);
+            }
+            Some(p)
+        });
+        let caption = Caption { text: "字".into(), color: [255, 255, 0], y: 0.5, size: 0.4, stroke: 1, ..Default::default() };
+        let plain = caption_image(&Caption { stroke: 0, ..caption.clone() }, Size::new(100, 100)).unwrap();
+        assert_eq!((plain.width, plain.height), (22, 12));
+        let p = decorated(&Look { caption: Some(caption), ..Default::default() }, 100, 100, [0, 0, 255, 255]);
+        let at = |x: usize, y: usize| p[y * 100 + x];
+        assert_eq!((at(50, 50), at(41, 50)), ([255, 255, 0, 255], [255, 255, 0, 255]));
+        assert_eq!((at(38, 50), at(50, 43)), ([20, 18, 22, 255], [20, 18, 22, 255]), "描边是深色的");
+        assert_eq!((at(34, 50), at(50, 60)), ([0, 0, 255, 255], [0, 0, 255, 255]));
     }
 
     #[test]

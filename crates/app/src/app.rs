@@ -93,6 +93,7 @@ pub struct App {
     pub models: prefs::ModelList,
     /// 正在切成拼图的那一张
     pub mosaic: Option<String>,
+    pub captions: crate::look::Captions,
     dirty: bool,
 }
 
@@ -169,6 +170,7 @@ impl App {
             update_url: String::new(),
             models: prefs::ModelList::default(),
             mosaic: None,
+            captions: Default::default(),
             dirty: false,
             ui,
             settings,
