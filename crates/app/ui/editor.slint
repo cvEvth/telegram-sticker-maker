@@ -1,6 +1,6 @@
 // 剪辑与裁切。改动直接作用在贴纸上，随时可以撤销，没有“确定 / 取消”。
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot, Choices } from "widgets.slint";
 import { Main, Inspector } from "api.slint";
 import { EmojiPage, EmojiField, KeywordField } from "inspector.slint";
 import { LookFields } from "look.slint";
@@ -621,22 +621,7 @@ component Side {
                         Label { text: T.t("裁切"); font-weight: 600; horizontal-stretch: 1; }
                         Hint { text: Editor.crop-text; }
                     }
-                    // 两行三列
-                    for line in [0, 1]: HorizontalLayout {
-                        spacing: 6px;
-                        for i in [0, 1, 2]: Rectangle {
-                            property <int> n: line * 3 + i;
-                            horizontal-stretch: 1;
-                            height: 34px;
-                            min-width: 40px;
-                            border-radius: Theme.r-md;
-                            border-width: 1px;
-                            border-color: Editor.aspect == self.n ? Theme.accent : aa.has-hover ? Theme.muted : Theme.line-strong;
-                            background: Editor.aspect == self.n ? Theme.accent-bg : Theme.raised;
-                            Text { width: parent.width - 8px; text: Editor.aspects[parent.n]; color: Editor.aspect == parent.n ? Theme.accent-fg : Theme.ink; font-size: Theme.f-sm; horizontal-alignment: center; overflow: elide; }
-                            aa := TouchArea { mouse-cursor: pointer; clicked => { Editor.set-aspect(parent.n); } }
-                        }
-                    }
+                    Choices { options: Editor.aspects; current: Editor.aspect; selected(i) => { Editor.set-aspect(i); } }
                     HorizontalLayout {
                         spacing: 6px;
                         Button { text: T.t("居中铺满"); enabled: Editor.cropped; horizontal-stretch: 1; clicked => { Editor.center-crop(); } }

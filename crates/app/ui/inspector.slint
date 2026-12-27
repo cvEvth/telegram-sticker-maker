@@ -3,7 +3,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines } from "widgets.slint";
 import { Inspector, EmojiRow, Main, MosaicView } from "api.slint";
-import { LookView, LookFields } from "look.slint";
+import { LookView, LookFields, ShapeView, ShapeFields } from "look.slint";
 
 component Field {
     in property <string> label;
@@ -175,6 +175,15 @@ component Preview {
     }
 }
 
+component MosaicButton inherits Button {
+    text: Inspector.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…");
+    icon: Icons.grid;
+    has-icon: true;
+    horizontal-stretch: 1;
+    tip: T.t("一张大图切成多个小表情，按行发出来拼成整图");
+    clicked => { MosaicView.open(); }
+}
+
 component Details {
     Scroll {
         width: 100%;
@@ -211,13 +220,16 @@ component Details {
             HorizontalLayout {
                 spacing: 8px;
                 if Inspector.count == 1: Button { text: T.t("剪辑与裁切"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; clicked => { Inspector.edit(); } }
+                if Inspector.count > 1: Button { text: T.t("裁切和圆角…"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; tip: T.t("裁切比例、圆角、镜像"); clicked => { ShapeView.open(); } }
+                if Inspector.count > 1: MosaicButton { }
                 if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
-                Button { text: Inspector.count > 1 ? T.t("移除") : ""; icon: Icons.trash; has-icon: true; horizontal-stretch: Inspector.count > 1 ? 1 : 0; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
+                if Inspector.count == 1: Button { icon: Icons.trash; has-icon: true; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Button { text: T.t("外观和文字…"); icon: Icons.palette; has-icon: true; horizontal-stretch: 1; tip: T.t("加文字、白边、阴影"); clicked => { LookView.open(); } }
-                if Inspector.count == 1 && !Inspector.missing: Button { text: Inspector.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
+                if Inspector.count == 1 && !Inspector.missing: MosaicButton { }
+                if Inspector.count > 1: Button { text: T.t("移除"); icon: Icons.trash; has-icon: true; horizontal-stretch: 1; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
         }
     }
@@ -239,7 +251,9 @@ component EmojiCell {
     }
 }
 
-component LookPage {
+// 右侧栏里的二级页面：标题、预览，下面是具体的设置
+component SubPage {
+    in property <string> title;
     VerticalLayout {
         HorizontalLayout {
             padding: 12px;
@@ -250,7 +264,7 @@ component LookPage {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Label { text: T.t("外观和文字"); font-weight: 600; font-size: Theme.f-lg; }
+                Label { text: root.title; font-weight: 600; font-size: Theme.f-lg; }
                 Hint { text: Inspector.title; overflow: elide; }
             }
             if Inspector.count == 1: Button { icon: Icons.skip-back; has-icon: true; kind: ButtonKind.ghost; tip: T.t("上一张"); clicked => { Inspector.next(-1); } }
@@ -265,11 +279,21 @@ component LookPage {
                 VerticalLayout {
                     spacing: 16px;
                     Preview { height: 220px; }
-                    LookFields { }
+                    @children
                 }
             }
         }
     }
+}
+
+component LookPage inherits SubPage {
+    title: T.t("外观和文字");
+    LookFields { }
+}
+
+component ShapePage inherits SubPage {
+    title: T.t("裁切和圆角");
+    ShapeFields { }
 }
 
 export component EmojiPage {
@@ -395,6 +419,7 @@ export component InspectorPanel {
         if Inspector.count == 0: Idle { width: 100%; height: 100%; }
         if Inspector.count > 0 && Inspector.page == 0: Details { width: 100%; height: 100%; }
         if Inspector.count > 0 && Inspector.page == 2: LookPage { width: 100%; height: 100%; }
+        if Inspector.count > 0 && Inspector.page == 3: ShapePage { width: 100%; height: 100%; }
         // 剪辑页有自己的一份，两份同时在会抢键盘焦点
         if Inspector.count > 0 && Inspector.page == 1 && Main.page == 0: EmojiPage { width: 100%; height: 100%; }
     }

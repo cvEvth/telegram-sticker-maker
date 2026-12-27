@@ -32,7 +32,7 @@ pub struct Overlay {
 }
 
 /// 每一张都一样时给出这个值
-fn common<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
+pub fn common<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
     let first = values.next()?;
     values.all(|v| v == first).then_some(first)
 }
@@ -42,7 +42,7 @@ fn outline_step(px: i32) -> i32 {
     (0..OUTLINES.len()).min_by_key(|i| (OUTLINES[*i] - px).abs()).unwrap_or(0) as i32
 }
 
-fn index_of<T: PartialEq>(all: &[T], one: Option<T>) -> i32 {
+pub fn index_of<T: PartialEq>(all: &[T], one: Option<T>) -> i32 {
     one.and_then(|v| all.iter().position(|a| *a == v)).map_or(-1, |i| i as i32)
 }
 
@@ -92,7 +92,7 @@ impl App {
     }
 
     /// 改选中的每一张；`group` 相同的连续改动合并成一步撤销
-    fn restyle(&mut self, label: String, group: Option<&str>, change: impl Fn(&mut StickerTask)) {
+    pub fn restyle(&mut self, label: String, group: Option<&str>, change: impl Fn(&mut StickerTask)) {
         let ids = self.selected_ids();
         if self.doc.update(label, group, &ids, change) {
             self.changed();

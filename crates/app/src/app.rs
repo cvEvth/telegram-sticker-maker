@@ -91,8 +91,8 @@ pub struct App {
     pub last_dir: Option<PathBuf>,
     pub update_url: String,
     pub models: prefs::ModelList,
-    /// 正在切成拼图的那一张
-    pub mosaic: Option<String>,
+    /// 正在切成拼图的
+    pub mosaic: crate::mosaic::Cutting,
     pub captions: crate::look::Captions,
     dirty: bool,
 }
@@ -169,7 +169,7 @@ impl App {
             last_dir: None,
             update_url: String::new(),
             models: prefs::ModelList::default(),
-            mosaic: None,
+            mosaic: Default::default(),
             captions: Default::default(),
             dirty: false,
             ui,
@@ -538,6 +538,7 @@ impl App {
         };
         self.ui.global::<Theme>().set_font(font.into());
         self.translate_editor();
+        self.translate_shape();
         self.sync_prefs();
         self.touch();
     }

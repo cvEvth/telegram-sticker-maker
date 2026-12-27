@@ -174,14 +174,15 @@ fn crop_of(t: &StickerTask) -> Rect {
     t.crop.unwrap_or(Rect::new(0, 0, frame.w, frame.h))
 }
 
+/// 裁切框是不是这个比例。取偶数会差一点点
+pub fn is_aspect(crop: Rect, aspect: CropAspect, frame: Size) -> bool {
+    let ratio = f64::from(crop.w) / f64::from(crop.h.max(1));
+    crop_math::aspect_ratio(aspect, frame).is_some_and(|r| (ratio - r).abs() / r < 0.02)
+}
+
 /// 由裁切框反推是哪种比例
 fn infer_aspect(crop: Rect, frame: Size) -> CropAspect {
-    let ratio = f64::from(crop.w) / f64::from(crop.h.max(1));
-    ASPECTS
-        .into_iter()
-        .filter(|a| *a != CropAspect::Free)
-        .find(|a| crop_math::aspect_ratio(*a, frame).is_some_and(|r| (ratio - r).abs() / r < 0.02))
-        .unwrap_or(CropAspect::Free)
+    ASPECTS.into_iter().find(|a| is_aspect(crop, *a, frame)).unwrap_or(CropAspect::Free)
 }
 
 fn handle_of(index: i32) -> Handle {
@@ -751,13 +752,8 @@ impl App {
         self.focus();
     }
 
-    /// 镜像时裁切框一起翻过去，框住的还是同一块内容
     fn toggle_mirror(&mut self) {
-        let frame = self.editor.size;
-        self.alter(tr!("镜像"), None, |t| {
-            t.mirror = !t.mirror;
-            t.crop = t.crop.map(|c| crop_math::mirrored(c, frame));
-        });
+        self.alter(tr!("镜像"), None, crate::shape::flip);
         self.focus();
     }
 

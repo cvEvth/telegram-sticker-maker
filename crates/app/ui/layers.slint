@@ -307,6 +307,7 @@ component MosaicLayer {
             Stepper { text: T.t("每行"); value: MosaicView.cols; max: MosaicView.max-cols; changed-to(v) => { MosaicView.lay(v, 0); } }
             Stepper { text: T.t("行数"); value: MosaicView.rows; max: MosaicView.max-rows; changed-to(v) => { MosaicView.lay(MosaicView.cols, v); } }
         }
+        if MosaicView.note != "": Text { text: MosaicView.note; color: Theme.ink-2; wrap: word-wrap; }
         Hint {
             text: (MosaicView.small ? T.t("原图偏小，放大后会有点糊。") : "") + T.t("一条消息最多 100 个自定义表情。手机屏幕窄，每行太多可能会自动换行。");
             wrap: word-wrap;

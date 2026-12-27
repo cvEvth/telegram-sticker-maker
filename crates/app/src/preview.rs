@@ -336,6 +336,7 @@ impl App {
             }
         }
         self.sync_look();
+        self.sync_shape_page();
         self.sync_preview();
     }
 

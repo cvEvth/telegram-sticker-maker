@@ -321,6 +321,35 @@ export component Spinner {
     }
 }
 
+// 几选一的小格子，每行三个
+export component Choices {
+    in property <[string]> options;
+    in property <int> current;
+    callback selected(int);
+    VerticalLayout {
+        spacing: 9px;
+        for line in ceil(root.options.length / 3): HorizontalLayout {
+            spacing: 6px;
+            for i in 3: Rectangle {
+                property <int> n: line * 3 + i;
+                horizontal-stretch: 1;
+                height: 34px;
+                min-width: 40px;
+                border-radius: Theme.r-md;
+                border-width: 1px;
+                border-color: root.current == self.n ? Theme.accent : ta.has-hover ? Theme.muted : Theme.line-strong;
+                background: root.current == self.n ? Theme.accent-bg : Theme.raised;
+                accessible-role: button;
+                accessible-label: root.options[self.n];
+                accessible-checked: root.current == self.n;
+                accessible-action-default => { root.selected(self.n); }
+                Text { width: parent.width - 8px; text: root.options[parent.n]; color: root.current == parent.n ? Theme.accent-fg : Theme.ink; font-size: Theme.f-sm; horizontal-alignment: center; overflow: elide; }
+                ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected(parent.n); } }
+            }
+        }
+    }
+}
+
 // 多行输入框，跟着内容变高
 export component TextBox {
     in property <string> live;           // 外面的内容；变了就跟着换

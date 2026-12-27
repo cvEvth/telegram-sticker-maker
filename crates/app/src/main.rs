@@ -20,6 +20,7 @@ mod preview;
 mod results;
 #[cfg(debug_assertions)]
 mod script;
+mod shape;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -106,6 +107,7 @@ fn connect(ui: &AppWindow) {
     menu::connect(ui);
     mosaic::connect(ui);
     look::connect(ui);
+    shape::connect(ui);
     prefs::connect(ui);
     editor::connect(ui);
 

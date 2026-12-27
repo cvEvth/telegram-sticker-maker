@@ -154,6 +154,7 @@ export global MosaicView {
     callback lay(int, int);              // 列数、行数；行数 0 = 按原比例
     in property <float> radius;          // 整张拼图的圆角，0–1
     in property <bool> editing;          // 已经是拼图，正在改
+    in property <string> note;           // 选中多张时说明怎么切
     callback apply();
     callback clear();
 }

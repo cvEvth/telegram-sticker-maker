@@ -1,4 +1,4 @@
-//! 切成表情拼图：选行列数、看切法。列表里仍是一张，转换时才切开。
+//! 切成表情拼图：选行列数、看切法。列表里仍是一张，转换时才切开。选中多张时一起切。
 
 use std::sync::Arc;
 
@@ -16,30 +16,63 @@ use crate::*;
 const DEFAULT_COLUMNS: i32 = 6;
 const PREVIEW_SIDE: i32 = 900;
 
+/// 正在切的几张
+#[derive(Default)]
+pub struct Cutting {
+    ids: Vec<String>,
+    /// 对话框里显示的是哪一张
+    shown: String,
+    cols: i32,
+    /// None 是按每张自己的比例来定
+    rows: Option<i32>,
+}
+
+impl Cutting {
+    fn cut(&self, t: &StickerTask) -> Option<Mosaic> {
+        Mosaic::fit(area_of(t), self.cols, self.rows)
+    }
+}
+
 impl App {
     pub fn open_mosaic(&mut self) {
-        let Some(t) = self.current_task().filter(|t| t.info.is_valid() && !self.is_missing(t)) else { return };
-        let area = area_of(&t);
-        if Mosaic::fit(area, DEFAULT_COLUMNS, None).is_none() {
+        let able =
+            |t: &Arc<StickerTask>| t.info.is_valid() && !self.is_missing(t) && Mosaic::fit(area_of(t), DEFAULT_COLUMNS, None).is_some();
+        let tasks: Vec<_> = self.selected_tasks().into_iter().filter(able).collect();
+        let Some(t) = self.current_task().filter(able).or_else(|| tasks.first().cloned()) else {
             self.warn(tr!("画面太小，切不成拼图"));
             return;
-        }
-        self.mosaic = Some(t.id.clone());
+        };
+        let (cols, rows) = t.mosaic.unwrap_or((DEFAULT_COLUMNS, 0));
+        let natural = Mosaic::fit(area_of(&t), cols, None).map_or(0, |m| m.rows);
+        self.mosaic = Cutting {
+            ids: tasks.iter().map(|t| t.id.clone()).collect(),
+            shown: t.id.clone(),
+            cols,
+            rows: (rows > 0 && rows != natural).then_some(rows),
+        };
         // 圆角由对话框按拼图的范围来画
         let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, look: Default::default(), ..(*t).clone() });
         let rough = self.thumb_of(&whole).unwrap_or_default();
+        let area = area_of(&t);
         let ui = self.ui.global::<MosaicView>();
         ui.set_picture(rough);
         ui.set_aspect(area.w as f32 / area.h as f32);
         ui.set_radius(t.crop_radius as f32);
-        ui.set_editing(t.mosaic.is_some());
-        let (cols, rows) = t.mosaic.unwrap_or((DEFAULT_COLUMNS, 0));
-        self.lay_mosaic(cols, rows);
+        ui.set_editing(tasks.iter().any(|t| t.mosaic.is_some()));
+        ui.set_note(
+            if tasks.len() > 1 {
+                tr!("选中的 {n} 张都这样切。没改行数的话，各自按自己的比例来定", n = tasks.len())
+            } else {
+                String::new()
+            }
+            .into(),
+        );
+        self.show_cut();
         self.open_layer(Layer::Mosaic);
         spawn("拼图预览", move || {
             let picture = stills::thumbnail(&whole, PREVIEW_SIDE, &cancel_flag());
             post(move |a| {
-                if a.mosaic.as_ref() == Some(&whole.id)
+                if a.mosaic.shown == whole.id
                     && let Ok(p) = picture
                 {
                     a.ui.global::<MosaicView>().set_picture(to_image(&p));
@@ -50,9 +83,15 @@ impl App {
 
     /// `rows` 为 0 时按原比例决定
     fn lay_mosaic(&mut self, cols: i32, rows: i32) {
-        let Some(t) = self.mosaic.as_ref().and_then(|id| self.doc.get(id)) else { return };
+        (self.mosaic.cols, self.mosaic.rows) = (cols, (rows > 0).then_some(rows));
+        self.show_cut();
+    }
+
+    fn show_cut(&self) {
+        let Some(t) = self.doc.get(&self.mosaic.shown) else { return };
         let area = area_of(t);
-        let Some(m) = Mosaic::fit(area, cols, (rows > 0).then_some(rows)) else { return };
+        let Some(m) = self.mosaic.cut(t) else { return };
+        let all = self.mosaic.ids.iter().filter_map(|id| self.mosaic.cut(self.doc.get(id)?));
         let ui = self.ui.global::<MosaicView>();
         ui.set_cols(m.cols);
         ui.set_rows(m.rows);
@@ -62,17 +101,18 @@ impl App {
         ui.set_top((m.y - area.y) as f32 / area.h as f32);
         ui.set_cell_w(m.side as f32 / area.w as f32);
         ui.set_cell_h(m.side as f32 / area.h as f32);
-        ui.set_count(m.count() as i32);
+        ui.set_count(all.map(|m| m.count() as i32).sum());
         ui.set_small(m.side < EMOJI_SIDE);
     }
 
     fn apply_mosaic(&mut self) {
         let ui = self.ui.global::<MosaicView>();
-        let (cols, rows, count) = (ui.get_cols(), ui.get_rows(), ui.get_count());
-        let Some(id) = self.mosaic.take() else { return };
+        let (cols, count) = (ui.get_cols(), ui.get_count());
+        let cutting = std::mem::take(&mut self.mosaic);
         self.close_layer();
-        self.doc.update(tr!("切成表情拼图"), None, &[id], |t| {
-            t.mosaic = Some((cols, rows));
+        self.doc.update(tr!("切成表情拼图"), None, &cutting.ids, |t| {
+            let Some(m) = cutting.cut(t) else { return };
+            t.mosaic = Some((m.cols, m.rows));
             if t.emoji.is_empty() {
                 t.emoji = TILE_EMOJI.into();
             }
@@ -84,9 +124,9 @@ impl App {
     }
 
     fn clear_mosaic(&mut self) {
-        let Some(id) = self.mosaic.take() else { return };
+        let cutting = std::mem::take(&mut self.mosaic);
         self.close_layer();
-        self.doc.update(tr!("取消拼图"), None, &[id], |t| {
+        self.doc.update(tr!("取消拼图"), None, &cutting.ids, |t| {
             t.mosaic = None;
             if t.emoji == TILE_EMOJI {
                 t.emoji.clear();
@@ -103,4 +143,21 @@ pub fn connect(ui: &AppWindow) {
     v.on_lay(|cols, rows| with(move |a| a.lay_mosaic(cols, rows)));
     v.on_apply(|| with(App::apply_mosaic));
     v.on_clear(|| with(App::clear_mosaic));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tsm_core::model::MediaInfo;
+
+    #[test]
+    fn rows_follow_each_picture_unless_chosen() {
+        let task = |w, h| StickerTask { info: MediaInfo { width: w, height: h, ..Default::default() }, ..Default::default() };
+        let (wide, tall) = (task(1200, 600), task(600, 1200));
+        let mut c = Cutting { cols: 4, ..Default::default() };
+        let rows = |c: &Cutting| (c.cut(&wide).unwrap().rows, c.cut(&tall).unwrap().rows);
+        assert_eq!(rows(&c), (2, 8));
+        c.rows = Some(3);
+        assert_eq!(rows(&c), (3, 3));
+    }
 }

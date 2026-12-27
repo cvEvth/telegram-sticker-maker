@@ -93,13 +93,11 @@ impl App {
         let convert = if n == 1 { tr!("只转换并输出这一张") } else { tr!("只转换并输出选中的 {n} 张", n = n) };
         items.push(Item { enabled: !self.converter.is_busy(), ..item(Action::ConvertSelected, icons.get_package(), convert, "") });
         items.push(item(Action::Duplicate, icons.get_copy(), if n == 1 { tr!("复制一份") } else { tr!("各复制一份") }, "Ctrl+D"));
+        if !missing {
+            let cut = if t.mosaic.is_some() { tr!("修改表情拼图…") } else { tr!("切成表情拼图…") };
+            items.push(item(Action::Mosaic, icons.get_grid(), cut, ""));
+        }
         if n == 1 && !missing {
-            items.push(item(
-                Action::Mosaic,
-                icons.get_grid(),
-                if t.mosaic.is_some() { tr!("修改表情拼图…") } else { tr!("切成表情拼图…") },
-                "",
-            ));
             items.push(item(Action::ShowSource, icons.get_folder(), tr!("找到原文件"), ""));
         }
         items.push(line());
