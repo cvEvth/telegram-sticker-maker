@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 
 pub const APP_NAME: &str = "TelegramStickerMaker";
 pub const DATA_FOLDER_NAME: &str = "telegram_sticker_maker";
-const OUTPUT_FOLDER_NAME: &str = "TG_Stickers";
 const SESSION_FILE: &str = "session.json";
 const PREVIEW_CACHE: &str = "preview_cache";
 const IMPORT_CACHE: &str = "import_cache";
@@ -49,12 +48,12 @@ fn is_writable(dir: &Path) -> bool {
     ok
 }
 
-/// 程序文件夹/TG_Stickers；用不了时是桌面/TG_Stickers
+/// 程序文件夹/output；用不了时是桌面/TG_Stickers
 pub fn default_output_dir() -> PathBuf {
     if let Some(dir) = app_dir() {
-        return dir.join(OUTPUT_FOLDER_NAME);
+        return dir.join("output");
     }
-    dirs::desktop_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join(OUTPUT_FOLDER_NAME)
+    dirs::desktop_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("TG_Stickers")
 }
 
 /// 程序文件夹/data；用不了时就是配置目录

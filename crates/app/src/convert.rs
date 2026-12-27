@@ -376,8 +376,9 @@ impl App {
         self.converter.packaging = true;
         self.touch();
         let (zip, dir) = (self.settings.output_as_zip, self.settings.effective_output_dir());
+        let options = packager::Options { prefix: self.settings.output_prefix().into(), ..Default::default() };
         spawn("打包", move || {
-            let packed = packager::package(&items, zip, &dir, &tsm_services::now_stamp(), &Default::default(), &mut |_| {});
+            let packed = packager::package(&items, zip, &dir, &tsm_services::now_stamp(), &options, &mut |_| {});
             let count = items.len();
             post(move |a| a.packed(packed, count, failed, zip));
         });

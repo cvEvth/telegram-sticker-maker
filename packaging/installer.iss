@@ -88,5 +88,5 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 Filename: "{#SiteUrl}"; Description: "{cm:VisitSite}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
-; 覆盖安装和卸载都不动 {app}\data（列表、转换结果）、{app}\TG_Stickers（输出的贴纸）
+; 覆盖安装和卸载都不动 {app}\data（列表、转换结果）、{app}\output（输出的贴纸）
 ; 和 %LOCALAPPDATA%\TelegramStickerMaker（设置），重新安装后可继续使用

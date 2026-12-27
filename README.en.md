@@ -71,7 +71,7 @@ Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All p
 
 1. **Drag** videos, GIFs, images or folders **into the window**, or click "Add"
 2. Click a sticker, then pick an emoji and enter keywords on the right; **double-click** it to open the trim view and trim clips or crop the frame
-3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip`, containing the stickers and a `stickers.json` with their emoji and keywords
+3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip` (`TG_Emoji_<date>_<time>.zip` for custom emoji), containing the stickers and a `stickers.json` with their emoji and keywords
 
 The right-click menu has more actions, such as letting AI pick emoji, converting only the selected stickers and exporting clips in original quality.
 
@@ -147,9 +147,9 @@ Long clips with complex, fast-moving content may exceed 256 KB even at the lowes
 <details>
 <summary><b>Where are settings and caches stored?</b></summary>
 
-On Windows, stickers are saved to `TG_Stickers` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\TelegramStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\TelegramStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/TelegramStickerMaker`.
+On Windows, stickers are saved to `output` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\TelegramStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\TelegramStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/TelegramStickerMaker`.
 
-Change the locations or clear the cache under "Settings" → "Output" and "Storage". When replacing the portable version, run the new one once (it picks up your list) and move your stickers out of `TG_Stickers` before deleting the old folder. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
+In the default location, stickers and custom emoji go to separate `sticker` and `emoji` folders. Change the locations or clear the cache under "Settings" → "Output" and "Storage". When replacing the portable version, run the new one once (it picks up your list) and move your stickers out of `output` before deleting the old folder. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
 </details>
 
 ## 🛠️ Development

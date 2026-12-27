@@ -344,7 +344,7 @@ impl App {
         if self.doc.tasks().is_empty() {
             return;
         }
-        let dir = self.settings.effective_output_dir();
+        let dir = self.settings.output_root();
         if !trimmed && !self.settings.output_as_zip {
             self.choose_folder(tr!("导出到哪里？"), Some(dir), move |a, dir| a.export_to(trimmed, dir));
         } else {

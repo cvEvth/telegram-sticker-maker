@@ -79,7 +79,7 @@ $zipMb = [math]::Round(((Get-Item $zip).Length / 1MB), 1)
 Write-Host "[package] folder: $stage ($stageMb MB)"
 Write-Host "[package] zip:    $zip ($zipMb MB)"
 
-# ---- unpacked copy: overwrite program files only, never delete (data\ and TG_Stickers\ belong to the user)
+# ---- unpacked copy: overwrite program files only, never delete (data\ and output\ belong to the user)
 $local = Join-Path $dist $name
 try {
     New-Item -ItemType Directory -Force $local | Out-Null

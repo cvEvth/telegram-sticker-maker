@@ -71,7 +71,7 @@
 
 1. 将视频、动图、图片或文件夹**拖入窗口**，或点「添加」
 2. 点一张贴纸，在右侧选 Emoji、写关键词；**双击**打开剪辑页，截取片段或裁切画面
-3. 点右下角「转换 N 张」，输出文件夹中生成 `TG_Stickers_日期_时间.zip`，内含贴纸和记录 Emoji、关键词的 `stickers.json`
+3. 点右下角「转换 N 张」，输出文件夹中生成 `TG_Stickers_日期_时间.zip`（自定义表情为 `TG_Emoji_日期_时间.zip`），内含贴纸和记录 Emoji、关键词的 `stickers.json`
 
 更多操作在右键菜单里，例如让 AI 选 Emoji、只转换选中的几张、导出原画质片段。
 
@@ -147,9 +147,9 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 <details>
 <summary><b>设置和缓存保存在哪里</b></summary>
 
-Windows 上，输出的贴纸默认在程序文件夹的 `TG_Stickers`，自动保存的列表和转换结果在程序文件夹的 `data`；程序文件夹不能写入时（如装在 Program Files），分别改用桌面的 `TG_Stickers` 和 `%LOCALAPPDATA%\TelegramStickerMaker`。设置始终保存在 `%LOCALAPPDATA%\TelegramStickerMaker`。macOS 上，贴纸输出到桌面的 `TG_Stickers`，其余在 `~/Library/Preferences/TelegramStickerMaker`。
+Windows 上，输出的贴纸默认在程序文件夹的 `output`，自动保存的列表和转换结果在程序文件夹的 `data`；程序文件夹不能写入时（如装在 Program Files），分别改用桌面的 `TG_Stickers` 和 `%LOCALAPPDATA%\TelegramStickerMaker`。设置始终保存在 `%LOCALAPPDATA%\TelegramStickerMaker`。macOS 上，贴纸输出到桌面的 `TG_Stickers`，其余在 `~/Library/Preferences/TelegramStickerMaker`。
 
-可在「设置 → 输出」和「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。便携版换新版本时，先运行一次新版（列表会自动带过去）并取走 `TG_Stickers` 里的贴纸，再删旧文件夹。
+默认位置下，贴纸和自定义表情分别放进 `sticker` 和 `emoji` 文件夹。可在「设置 → 输出」和「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。便携版换新版本时，先运行一次新版（列表会自动带过去）并取走 `output` 里的贴纸，再删旧文件夹。
 </details>
 
 ## 🛠️ 开发
