@@ -427,7 +427,9 @@ impl App {
     }
 
     pub fn start_ai(&mut self, ids: Vec<String>) {
-        let config = AiConfig { base_url: self.settings.ai_base_url.clone(), model: self.settings.ai_model.clone(), ..Default::default() };
+        let s = &self.settings;
+        let config =
+            AiConfig { base_url: s.ai_base_url.clone(), model: s.ai_model.clone(), prompt: s.ai_prompt.clone(), ..Default::default() };
         let tasks: Vec<StickerTask> = self.doc.tasks().iter().filter(|t| ids.contains(&t.id)).map(|t| (**t).clone()).collect();
         if tasks.is_empty() {
             return;

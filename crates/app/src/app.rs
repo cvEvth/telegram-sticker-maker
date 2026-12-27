@@ -91,6 +91,8 @@ pub struct App {
     pub last_dir: Option<PathBuf>,
     pub update_url: String,
     pub models: prefs::ModelList,
+    /// 关键词输入框里还没添加的内容
+    pub typing: crate::preview::Typing,
     /// 正在切成拼图的
     pub mosaic: crate::mosaic::Cutting,
     dirty: bool,
@@ -168,6 +170,7 @@ impl App {
             last_dir: None,
             update_url: String::new(),
             models: prefs::ModelList::default(),
+            typing: Default::default(),
             mosaic: Default::default(),
             dirty: false,
             ui,

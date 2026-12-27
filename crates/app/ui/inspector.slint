@@ -1,8 +1,8 @@
 // 右侧属性栏：详情 / 选表情
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines } from "widgets.slint";
-import { Inspector, EmojiRow, Main, MosaicView } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines, OptionList, OptionStyle } from "widgets.slint";
+import { Inspector, EmojiRow, Main, MosaicView, Words } from "api.slint";
 import { ShapeView, ShapeFields } from "shape.slint";
 
 component Field {
@@ -95,12 +95,95 @@ export component KeywordField inherits Field {
             icon: Icons.tag;
             has-icon: true;
             placeholder: Inspector.keywords-full ? T.t("已达上限") : T.t("按回车添加，以逗号分隔");
-            accepted(text) => { if (Inspector.add-keywords(text)) { self.text = ""; } }
-            edited => { Inspector.keyword-note = ""; }
+            more: Words.any && !Inspector.keywords-full;
+            more-open: root.listing;
+            more-tip: T.t("从列表选择");
+            more-clicked => {
+                if (root.listing) { Words.open = false; } else { words.focus(); root.expand(); }
+            }
+            accepted(text) => {
+                if (root.listing && Words.cursor >= 0) { root.take(Words.options[Words.cursor]); } else { root.add(text); }
+            }
+            edited => { Inspector.keyword-note = ""; root.expand(); }
             // 点到别处也算数，不会丢掉打了一半的词
-            left => { if (self.text != "" && Inspector.add-keywords(self.text)) { self.text = ""; } }
+            left => {
+                Words.open = false;
+                if (self.text != "" && Words.leave()) { self.text = ""; }
+            }
+            key(k) => {
+                if (k == Key.DownArrow) {
+                    if (root.listing) { root.step(1); } else { root.expand(); }
+                    return true;
+                }
+                if (k == Key.UpArrow && root.listing) { root.step(-1); return true; }
+                if (k == Key.Escape && root.listing) { Words.open = false; return true; }
+                return false;
+            }
         }
         if Inspector.keyword-note != "": Text { text: Inspector.keyword-note; color: Theme.warn; font-size: Theme.f-sm; wrap: word-wrap; }
+    }
+
+    private property <bool> focused: words.has-focus;
+    private property <bool> listing: focused && Words.open && Words.options.length > 0;
+    changed focused => { if (self.focused) { root.expand(); } }
+    // 词条换行或滚动时跟着移动
+    private property <length> top: words.absolute-position.y;
+    changed top => { if (self.focused) { root.place(); } }
+    private property <int> picks: Words.picks;
+    changed picks => { if (self.focused) { root.take(Words.picked); } }
+    private property <int> flushes: Words.flushes;
+    changed flushes => { words.text = ""; }
+    // 主界面和剪辑页各有一份，换页时新的一份从收起开始
+    init => { Words.open = false; }
+
+    function place() {
+        Words.x = words.absolute-position.x;
+        Words.y = words.absolute-position.y;
+        Words.width = words.width;
+        Words.height = words.height;
+    }
+    function expand() {
+        Words.filter(words.text);
+        Words.cursor = -1;
+        root.place();
+        Words.open = true;
+    }
+    function step(by: int) { Words.cursor = clamp(Words.cursor + by, 0, Words.options.length - 1); }
+    function take(word: string) { root.add(Words.complete(words.text, word)); }
+    function add(text: string) {
+        if (Inspector.add-keywords(text)) { words.text = ""; }
+        root.expand();
+        // 提示就在输入框下面，别挡住
+        if (Inspector.keyword-note != "") { Words.open = false; }
+    }
+}
+
+// 关键词候选列表，放在窗口最上层，不会被侧栏裁掉
+export component WordLayer {
+    private property <length> below: root.height - Words.y - Words.height - 13px;
+    private property <bool> up: below < 4 * OptionStyle.line + 12px && Words.y > below;
+    if Words.open && Words.options.length > 0 && !Inspector.keywords-full && Inspector.count > 0 && Inspector.page == 0: Rectangle {
+        x: Words.x;
+        y: root.up ? Words.y - self.height - 5px : Words.y + Words.height + 5px;
+        width: Words.width;
+        height: min(root.up ? Words.y - 13px : root.below, min(8, Words.options.length) * OptionStyle.line + 12px);
+        border-radius: Theme.r-md;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 7px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }
+        OptionList {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            options: Words.options;
+            cursor: Words.cursor;
+            picked(word) => { Words.picked = word; Words.picks += 1; }
+        }
     }
 }
 

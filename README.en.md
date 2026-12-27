@@ -49,7 +49,7 @@
 
 - **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
 - **Bulk changes**: set the crop ratio, corners, mirroring and mosaic for all selected stickers
-- **Emoji and keywords**: a searchable emoji panel (Chinese / English / Russian) with bulk assignment; an OpenAI-compatible vision model can pick emoji from the picture
+- **Emoji and keywords**: a searchable emoji panel (Chinese / English / Russian) with bulk assignment; keywords already used in the list are offered as you type; an OpenAI-compatible vision model can pick emoji from the picture
 
 ### 💡 Other
 
@@ -141,9 +141,10 @@ The macOS version is not notarized by Apple and is blocked on first launch. In S
 Open "Settings" → "AI emoji" and enter the API address, API Key and model name. Any vision model compatible with the OpenAI Chat Completions format works, such as OpenAI, Gemini, Moonshot or OneAPI-style relays. The API Key is stored in the system's credential manager.
 
 - The model name can be chosen from the list provided by the API (arrow on the right of the field; type to filter) or entered directly
-- An empty model name uses `gemini-3.5-flash-lite`
+- An empty model name uses `gpt-6-luna`
 - An empty API address uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
 - With `gemini-decision-2` as the model (relays may call it `google/gemini-decision-2`), the Gemini decision API is used and emoji are chosen from about 250 common ones. The API address stays the same; a relay must support `/v1/decisions`
+- The prompt can be edited in the settings to describe how emoji should be chosen, e.g. “cat emoji only”; the reply format is added automatically. Clear it or click “Reset” to restore the default
 - If the API address points to the local machine (localhost / 127.0.0.1), the key may be empty
 
 Recognition uses the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.

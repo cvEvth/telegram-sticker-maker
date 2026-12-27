@@ -1,4 +1,5 @@
 // 基础控件。全部自绘，跟随 Theme。
+import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
 
 export component Icon inherits Image {
@@ -435,6 +436,45 @@ export component TextField {
     }
 }
 
+export global OptionStyle {
+    out property <length> line: 32px;
+}
+
+// 下拉列表的内容；键盘选中哪一行由外面控制
+export component OptionList inherits ListView {
+    in property <[string]> options;
+    in property <int> cursor: -1;
+    in property <string> current;         // 打勾的一项
+    in property <int> current-at: -1;
+    callback picked(string);
+    private property <length> line: OptionStyle.line;
+    private property <int> count: options.length;
+    // 展开时露出打勾的一项，前面留两行；筛选结果变了就回到开头
+    init => { self.content-y = -clamp((root.current-at - 2) * root.line, 0px, max(0px, root.count * root.line - self.height)); }
+    changed count => { self.content-y = 0px; }
+    changed cursor => {
+        if (root.cursor >= 0) {
+            self.content-y = -clamp(-self.content-y, (root.cursor + 1) * root.line - self.visible-height, root.cursor * root.line);
+        }
+    }
+    for name[i] in root.options: Rectangle {
+        height: root.line;
+        border-radius: Theme.r-md - 3px;
+        background: i == root.cursor ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
+        accessible-role: list-item;
+        accessible-label: name;
+        accessible-action-default => { root.picked(name); }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 14px;
+            spacing: 8px;
+            Text { text: name; color: i == root.cursor ? Theme.accent-fg : Theme.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if name == root.current: VerticalLayout { alignment: center; Icon { source: Icons.check; color: Theme.accent-text; } }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(name); } }
+    }
+}
+
 // 开关
 export component Toggle {
     in property <string> text;
@@ -555,6 +595,64 @@ export component Scrollbar {
             }
         }
         moved => { self.go(); }
+    }
+}
+
+// 多行输入
+export component TextArea {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback left();
+    min-width: 60px;
+    horizontal-stretch: 1;
+    forward-focus: input;
+    private property <length> line: 20px;
+    Rectangle {
+        border-radius: Theme.r-md;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.accent : hover.has-hover ? Theme.muted : Theme.line-strong;
+        background: Theme.raised;
+        animate border-color { duration: Theme.quick; }
+        hover := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+        flick := Flickable {
+            x: 11px;
+            y: 9px;
+            width: parent.width - 28px;
+            height: parent.height - 18px;
+            interactive: false;
+            content-width: self.width;
+            content-height: max(self.height, input.preferred-height);
+            input := TextInput {
+                width: parent.width;
+                height: max(flick.height, self.preferred-height);
+                color: Theme.ink;
+                font-size: Theme.f-md;
+                single-line: false;
+                wrap: word-wrap;
+                page-height: flick.height;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                accessible-label: root.label;
+                edited => { root.edited(self.text); }
+                changed has-focus => { if (!self.has-focus) { root.left(); } }
+                // 光标移出可见范围时跟着滚动
+                cursor-position-changed(at) => {
+                    flick.content-y = clamp(flick.content-y, flick.height - at.y - root.line, -at.y);
+                    flick.content-y = clamp(flick.content-y, flick.height - flick.content-height, 0px);
+                }
+            }
+        }
+        Scrollbar {
+            x: parent.width - self.width;
+            y: 4px;
+            height: parent.height - 8px;
+            content: flick.content-height;
+            page: flick.height;
+            at: -flick.content-y;
+            to(v) => { flick.content-y = -v; }
+        }
     }
 }
 

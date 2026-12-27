@@ -1,7 +1,7 @@
 //! 设置页。改动立即生效并保存。
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tsm_core::ai_emoji::filter_models;
+use tsm_core::ai_emoji::{default_prompt, filter_models};
 use tsm_core::crop_math::aspect_label;
 use tsm_core::format::{format_bytes, parse_timecode};
 use tsm_core::spec::{CropAspect, EncodePreset, OutputMode};
@@ -61,6 +61,8 @@ impl App {
         p.set_show_done(s.show_done_dialog);
         p.set_ai_url(s.ai_base_url.as_str().into());
         p.set_ai_model(s.ai_model.as_str().into());
+        p.set_ai_prompt_custom(!s.ai_prompt.is_empty());
+        p.set_ai_prompt(if s.ai_prompt.is_empty() { default_prompt() } else { s.ai_prompt.clone() }.into());
         p.set_data_dir(self.data_dir.to_string_lossy().as_ref().into());
         p.set_version(env!("TSM_VERSION").into());
     }
@@ -76,7 +78,9 @@ impl App {
 
     fn save_ai(&mut self, url: String, model: String, key: String) {
         self.set(|s| (s.ai_base_url, s.ai_model) = (url.trim().to_owned(), model.trim().to_owned()));
-        let config = AiConfig { base_url: url, model, api_key: key.trim().to_owned(), ..Default::default() };
+        // 留空的项已换成默认值
+        let (base_url, model) = (self.settings.ai_base_url.clone(), self.settings.ai_model.clone());
+        let config = AiConfig { base_url, model, api_key: key.trim().to_owned(), ..Default::default() };
         let secrets = self.secrets.clone();
         spawn("保存密钥", move || {
             let known = secrets.get().ok().flatten().unwrap_or_default();
@@ -89,6 +93,14 @@ impl App {
                 p.set_ai_note(state.map_or_else(|e| e, |()| tr!("已保存")).into());
             });
         });
+    }
+
+    fn set_prompt(&mut self, text: &str) {
+        let text = text.trim();
+        let text = if text == default_prompt() { "" } else { text };
+        if self.settings.ai_prompt != text {
+            self.set(|s| s.ai_prompt = text.to_owned());
+        }
     }
 
     fn load_models(&mut self, url: String, key: String, again: bool) {
@@ -238,6 +250,7 @@ pub fn connect(ui: &AppWindow) {
     p.on_set_overview(|on| with(move |a| a.set(|s| s.show_timeline_overview = on)));
     p.on_set_show_done(|on| with(move |a| a.set(|s| s.show_done_dialog = on)));
     p.on_save_ai(|url, model, key| with(move |a| a.save_ai(url.into(), model.into(), key.into())));
+    p.on_set_ai_prompt(|text| with(move |a| a.set_prompt(&text)));
     p.on_load_models(|url, key, again| with(move |a| a.load_models(url.into(), key.into(), again)));
     p.on_filter_models(|query| with(move |a| a.filter_models(query.into())));
     p.on_pick_data(|| {

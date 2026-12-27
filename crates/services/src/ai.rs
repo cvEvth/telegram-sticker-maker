@@ -18,7 +18,7 @@ pub struct AiConfig {
     pub base_url: String,
     pub model: String,
     pub api_key: String,
-    /// 为空时用默认提示词
+    /// 自定义提示词，为空时用默认的
     pub prompt: String,
     /// 重试等待的基数
     pub retry_base: Duration,
@@ -109,7 +109,7 @@ pub fn list_models(base_url: &str, api_key: &str) -> Result<Vec<String>, String>
 struct Shared<'a> {
     config: &'a AiConfig,
     api: core::Api,
-    prompt: &'a str,
+    prompt: String,
     endpoint: String,
     cancel: &'a AtomicBool,
     pause_until: Mutex<Instant>,
@@ -187,7 +187,7 @@ impl Shared<'_> {
 
     // 返回 None 表示已取消
     fn recognize(&self, agent: &ureq::Agent, jpeg: &[u8]) -> Option<Result<String, String>> {
-        let body = Arc::new(core::build_request(self.api, self.config.model.trim(), self.prompt, jpeg));
+        let body = Arc::new(core::build_request(self.api, self.config.model.trim(), &self.prompt, jpeg));
         let mut attempt = 0;
         let mut not_before = Instant::now();
         loop {
@@ -197,7 +197,9 @@ impl Shared<'_> {
             let reply = self.send(agent, &body)?;
             let status = reply.status;
             if (200..300).contains(&status) {
-                return Some(core::parse_reply(self.api, &reply.body).map(|c| core::extract_emoji(&c, true)));
+                // 自定义的提示词可能就是要装饰符号
+                let drop_decorative = self.config.prompt.trim().is_empty();
+                return Some(core::parse_reply(self.api, &reply.body).map(|c| core::extract_emoji(&c, drop_decorative)));
             }
             if core::is_retryable(status, reply.error.is_some()) && attempt < core::MAX_RETRIES {
                 attempt += 1;
@@ -249,7 +251,7 @@ pub fn match_batch(
     on_event: &mut dyn FnMut(AiEvent),
 ) -> AiSummary {
     let api = core::Api::of(&config.model);
-    let prompt = if config.prompt.trim().is_empty() { core::default_prompt(api) } else { &config.prompt };
+    let prompt = core::full_prompt(api, &config.prompt);
     let endpoint = core::endpoint_for(api, &config.base_url);
     let shared = Shared { config, api, prompt, endpoint, cancel, pause_until: Mutex::new(Instant::now()) };
     let next = AtomicUsize::new(0);
@@ -427,6 +429,23 @@ mod tests {
         assert!(requests[0].head.contains("Bearer sk-test"));
         let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["questions"]["mood"]["type"], "choice");
+    }
+
+    #[test]
+    fn custom_prompt() {
+        let reply = r#"{"choices":[{"message":{"content":"😂✨"}}]}"#;
+        let api = FakeApi::start(vec![(200, reply.into()), (200, reply.into())]);
+        let (_, results) = run(&tasks(1), &config(&api), 1);
+        assert_eq!(results, [Ok("😂".to_owned())]);
+        let c = AiConfig { prompt: "多用星星".into(), ..config(&api) };
+        let (_, results) = run(&tasks(1), &c, 1);
+        assert_eq!(results, [Ok("😂✨".to_owned())]);
+        let sent = |i: usize| {
+            let body: serde_json::Value = serde_json::from_slice(&api.requests.lock().unwrap()[i].body).unwrap();
+            body["messages"][0]["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(sent(0), core::full_prompt(core::Api::Chat, ""));
+        assert!(sent(1).contains("\n多用星星\n"));
     }
 
     #[test]

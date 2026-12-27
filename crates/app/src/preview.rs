@@ -24,6 +24,13 @@ use crate::*;
 /// 预览框的边长（逻辑像素）
 const BOX: f32 = 262.0;
 
+/// 关键词输入框里打了一半的内容，和它是给哪些贴纸、在哪一页打的
+#[derive(Default)]
+pub struct Typing {
+    text: String,
+    place: (Vec<String>, i32, i32),
+}
+
 /// 正在预览的内容；变了才重新打开
 #[derive(Clone, PartialEq)]
 struct Source {
@@ -248,6 +255,9 @@ impl App {
     }
 
     pub fn sync_inspector(&mut self) {
+        if !self.typing.text.is_empty() && self.typing.place != self.typing_place() {
+            self.flush_words();
+        }
         let tasks = self.selected_tasks();
         let ui = self.ui.global::<Inspector>();
         ui.set_count(tasks.len() as i32);
@@ -279,8 +289,8 @@ impl App {
         ui.set_emoji(emoji.as_str().into());
         self.sync_picked(&emoji);
 
-        // 多选时只列出共有的关键词
-        let common: Vec<String> = t.keywords.iter().filter(|k| tasks.iter().all(|x| x.keywords.contains(k))).cloned().collect();
+        self.sync_words();
+        let common = common_keywords(&tasks);
         let ui = self.ui.global::<Inspector>();
         let chars = keywords::total_chars(&common);
         ui.set_keywords_full(!many && keywords::is_full(&common));
@@ -346,6 +356,51 @@ impl App {
         changed || problem.is_empty()
     }
 
+    fn typing_place(&self) -> (Vec<String>, i32, i32) {
+        (self.selected_ids(), self.main().get_page(), self.ui.global::<Inspector>().get_page())
+    }
+
+    /// 换了贴纸或换了页，打了一半的词仍加给原来那几张
+    fn flush_words(&mut self) {
+        let Typing { text, place: (ids, ..) } = std::mem::take(&mut self.typing);
+        let w = self.ui.global::<Words>();
+        w.set_flushes(w.get_flushes() + 1);
+        self.ui.global::<Inspector>().set_keyword_note("".into());
+        let added = self.doc.update(tr!("添加关键词"), None, &ids, |t| {
+            keywords::add(&mut t.keywords, &text);
+        });
+        if added {
+            self.changed();
+        }
+    }
+
+    fn leave_words(&mut self) -> bool {
+        if self.typing.text.is_empty() {
+            return true;
+        }
+        if self.typing.place != self.typing_place() {
+            self.flush_words();
+            return true;
+        }
+        let text = self.typing.text.clone();
+        let done = self.add_keywords(&text);
+        if done {
+            self.typing = Typing::default();
+        }
+        done
+    }
+
+    /// 关键词候选：列表里用过、选中的贴纸还没有的词
+    fn sync_words(&mut self) {
+        let taken = common_keywords(&self.selected_tasks());
+        let find = |text: &str| keywords::suggest(self.doc.tasks().iter().map(|t| t.keywords.as_slice()), &taken, text);
+        let w = self.ui.global::<Words>();
+        w.set_any(!find("").is_empty());
+        if let Some(model) = strings(w.get_options(), find(&self.typing.text)) {
+            w.set_options(model);
+        }
+    }
+
     fn remove_keyword(&mut self, index: i32) {
         use slint::Model;
         let Some(word) = self.ui.global::<Inspector>().get_keywords().row_data(index as usize) else { return };
@@ -362,6 +417,12 @@ impl App {
             self.changed();
         }
     }
+}
+
+/// 选中的贴纸共有的关键词
+fn common_keywords(tasks: &[Arc<StickerTask>]) -> Vec<String> {
+    let Some((first, rest)) = tasks.split_first() else { return Vec::new() };
+    first.keywords.iter().filter(|k| rest.iter().all(|t| t.keywords.contains(k))).cloned().collect()
 }
 
 fn spec_text(t: &StickerTask) -> String {
@@ -397,6 +458,15 @@ pub fn connect(ui: &AppWindow) {
     i.on_open_emoji(|| with(App::open_emoji));
     i.on_add_keywords(|text| ask(|a| a.add_keywords(&text)));
     i.on_remove_keyword(|n| with(move |a| a.remove_keyword(n)));
+    let w = ui.global::<Words>();
+    w.on_filter(|text| {
+        with(move |a| {
+            a.typing = Typing { text: text.into(), place: a.typing_place() };
+            a.sync_words();
+        })
+    });
+    w.on_leave(|| ask(App::leave_words));
+    w.on_complete(|text, word| keywords::complete(&text, &word).into());
     i.on_retry(|| {
         with(|a| {
             if let Some(id) = a.select.current.clone() {
