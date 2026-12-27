@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # BtbN 的 FFmpeg 8.1 LGPL 共享库构建（随 8.1 分支补丁版本滚动更新）
+  # BtbN 的 FFmpeg 8.1 完整版，只用来给测试生成素材；随程序分发的由 scripts/build-ffmpeg.sh 编译
   FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip
   RUST_VERSION: 1.101.0
   CARGO_TERM_COLOR: always
@@ -57,14 +57,45 @@ jobs:
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Download FFmpeg
+      - name: Restore FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-slim
+          key: ffmpeg-windows-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Set up MSYS2
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            make diffutils perl
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-bzip2 mingw-w64-ucrt-x86_64-xz
+
+      - name: Build FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: |
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          bash scripts/build-ffmpeg.sh ffmpeg-slim "$tmp/ffmpeg-src" "$tmp/ffmpeg-build" || { tail -n 40 "$tmp"/ffmpeg-build/*.log; exit 1; }
+
+      - name: Set up FFmpeg
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ffmpeg-slim'
+          & "$dir\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          "FFMPEG_ROOT=$dir" >> $env:GITHUB_ENV
+
+      - name: Download FFmpeg for tests
         shell: pwsh
         run: |
           curl.exe -L --fail --retry 3 -o "$env:RUNNER_TEMP\ffmpeg.zip" $env:FFMPEG_URL
           Expand-Archive "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
           $dir = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1).FullName
           & "$dir\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
-          "FFMPEG_ROOT=$dir" >> $env:GITHUB_ENV
+          "TSM_TEST_FFMPEG=$dir\bin\ffmpeg.exe" >> $env:GITHUB_ENV
 
       - name: Set up Inno Setup
         shell: pwsh

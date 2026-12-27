@@ -11,11 +11,23 @@
 |---|---|
 | Rust 1.101 或更新 | `rustup toolchain install stable` |
 | Visual Studio 2022 或更新的 Build Tools | 勾选「使用 C++ 的桌面开发」；macOS 为 Xcode Command Line Tools |
-| FFmpeg 8.1 LGPL 共享库 | [BtbN 构建](https://github.com/BtbN/FFmpeg-Builds/releases) 的 `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip`；`FFMPEG_ROOT` 指向解压目录（含 `bin`、`include`、`lib`），默认 `D:\deps\ffmpeg` |
+| 精简版 FFmpeg 8.1 | 由 `scripts/build-ffmpeg.sh` 编译，见下文；`FFMPEG_ROOT` 指向输出目录，默认 `D:\deps\ffmpeg-slim` |
+| 完整版 FFmpeg 8.1 | 测试用它生成素材：[BtbN 构建](https://github.com/BtbN/FFmpeg-Builds/releases) 的 `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip`；`TSM_TEST_FFMPEG` 指向其中的 `ffmpeg.exe`，默认 `D:\deps\ffmpeg\bin\ffmpeg.exe` |
 | Inno Setup 6（可选） | 仅打安装程序时需要；`ISCC` 指向 `ISCC.exe` |
 | Python 3（可选） | 仅打包时收集第三方许可证需要 |
 
 Skia 用预编译包，首次编译时自动下载。下载不了时，把包放到本地并设 `SKIA_BINARIES_URL=file://…/skia-binaries-{key}.tar.gz`。
+
+### 精简版 FFmpeg
+
+现成的完整版约 166 MB，大部分是用不到的编码器和滤镜。`scripts/build-ffmpeg.sh` 从源码编译随程序分发的版本：读取格式和解码器全部保留，编码器、滤镜和写出格式只留程序用到的。在 [MSYS2](https://www.msys2.org/) 的 UCRT64 终端里运行：
+
+```bash
+pacman -S --needed make diffutils perl mingw-w64-ucrt-x86_64-{gcc,nasm,meson,ninja,pkgconf,zlib,bzip2,xz}
+scripts/build-ffmpeg.sh /d/deps/ffmpeg-slim
+```
+
+源码包会自动下载并核对 SHA-256。代码里用到新的滤镜、编码器或导出格式时，先加进脚本里的清单，否则会在运行时报错。升级版本时同步修改 `packaging/THIRD_PARTY_NOTICES.txt`。只想改界面时，也可以把 `FFMPEG_ROOT` 指向完整版。
 
 ## 构建与测试
 
@@ -28,7 +40,7 @@ cargo build --release -p tsm-app
 
 编译时会把 FFmpeg 的 DLL 链接到程序旁边，`target\debug\TelegramStickerMaker.exe` 可直接运行。
 
-测试用 FFmpeg 现场生成素材，覆盖规则、转换、播放、导入导出、AI 请求（本机模拟接口）和译文是否齐全。
+测试用完整版 FFmpeg 现场生成素材，再用精简版读取和转换，覆盖规则、转换、播放、导入导出、AI 请求（本机模拟接口）和译文是否齐全。
 
 ### 用脚本操作真实界面
 

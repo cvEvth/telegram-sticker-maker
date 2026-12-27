@@ -1,3 +1,6 @@
-# FFmpeg 开发包（含 bin / include / lib）的位置；同名环境变量优先
+# 同名环境变量优先
 [env]
-FFMPEG_ROOT = { value = "D:\\deps\\ffmpeg", force = false }
+# 编译链接并随程序分发的 FFmpeg（含 bin / include / lib），由 scripts/build-ffmpeg.sh 生成
+FFMPEG_ROOT = { value = "D:\\deps\\ffmpeg-slim", force = false }
+# 测试生成素材用的完整版 ffmpeg；文件不存在时用 FFMPEG_ROOT 里的
+TSM_TEST_FFMPEG = { value = "D:\\deps\\ffmpeg\\bin\\ffmpeg.exe", force = false }

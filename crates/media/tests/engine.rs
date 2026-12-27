@@ -23,7 +23,9 @@ struct Media {
 }
 
 fn ffmpeg(dir: &Path, args: &str, output: &str) {
-    let status = Command::new(export::ffmpeg_path())
+    // 随程序分发的 ffmpeg 没有生成素材要用的编码器
+    let full = std::env::var_os("TSM_TEST_FFMPEG").map(PathBuf::from).filter(|p| p.is_file());
+    let status = Command::new(full.unwrap_or_else(export::ffmpeg_path))
         .current_dir(dir)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(args.split('|').map(str::trim))

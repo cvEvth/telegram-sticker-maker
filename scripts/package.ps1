@@ -22,6 +22,12 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$version' (e
 $name = "TelegramStickerMaker-$version-win64"
 Write-Host "[package] version $version"
 
+# ---- FFmpeg: the small build made by scripts\build-ffmpeg.sh; the exe must be linked against the same one
+if (-not $env:FFMPEG_ROOT) { $env:FFMPEG_ROOT = 'D:\deps\ffmpeg-slim' }
+$ffmpegRoot = $env:FFMPEG_ROOT
+$ffmpegLicenses = Join-Path $ffmpegRoot 'licenses'
+if (-not (Test-Path $ffmpegLicenses)) { throw "$ffmpegRoot was not built by scripts\build-ffmpeg.sh" }
+
 # ---- release build
 if (-not $SkipBuild) {
     & cargo build --release --locked -p tsm-app
@@ -39,7 +45,6 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe -Destination $stage
 
-$ffmpegRoot = if ($env:FFMPEG_ROOT) { $env:FFMPEG_ROOT } else { 'D:\deps\ffmpeg' }
 $ffmpegBin = Join-Path $ffmpegRoot 'bin'
 Copy-Item (Join-Path $ffmpegBin 'ffmpeg.exe') -Destination $stage
 $dlls = Get-ChildItem $ffmpegBin -Filter '*.dll'
@@ -61,7 +66,8 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
 # ---- licenses
 $licenses = Join-Path $stage 'licenses'
 Copy-Item (Join-Path $root 'packaging\licenses') -Destination $licenses -Recurse
-Copy-Item (Join-Path $ffmpegRoot 'LICENSE.txt') (Join-Path $licenses 'LGPL-3.0.txt')
+Copy-Item (Join-Path $ffmpegRoot 'LICENSE.txt') (Join-Path $licenses 'LGPL-2.1.txt')
+Copy-Item (Join-Path $ffmpegLicenses '*.txt') -Destination $licenses
 & python (Join-Path $PSScriptRoot 'collect-licenses.py') x86_64-pc-windows-msvc (Join-Path $licenses 'rust-crates.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Collecting crate licenses failed' }
 Copy-Item (Join-Path $root 'packaging\THIRD_PARTY_NOTICES.txt') -Destination $stage
@@ -79,11 +85,17 @@ $zipMb = [math]::Round(((Get-Item $zip).Length / 1MB), 1)
 Write-Host "[package] folder: $stage ($stageMb MB)"
 Write-Host "[package] zip:    $zip ($zipMb MB)"
 
-# ---- unpacked copy: overwrite program files only, never delete (data\ and output\ belong to the user)
+# ---- unpacked copy: overwrite program files and drop DLLs / licenses no longer shipped; nothing else is
+# ---- deleted (data\ and output\ belong to the user)
 $local = Join-Path $dist $name
 try {
     New-Item -ItemType Directory -Force $local | Out-Null
     Copy-Item (Join-Path $stage '*') -Destination $local -Recurse -Force
+    foreach ($pattern in '*.dll', 'licenses\*.txt') {
+        $dir = Split-Path $pattern
+        Get-ChildItem (Join-Path $local $pattern) -File |
+            Where-Object { -not (Test-Path (Join-Path (Join-Path $stage $dir) $_.Name)) } | Remove-Item
+    }
     Write-Host "[package] local:  $local"
 } catch {
     Write-Host "[package] local copy NOT updated (is the app running from it?): $($_.Exception.Message)"

@@ -189,9 +189,9 @@ mod tests {
     }
 
     fn ffmpeg() -> Option<PathBuf> {
-        let root = std::env::var_os("FFMPEG_ROOT").map_or_else(|| PathBuf::from(r"D:\deps\ffmpeg"), PathBuf::from);
-        let path = root.join("bin").join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" });
-        path.is_file().then_some(path)
+        let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let shipped = env("FFMPEG_ROOT").map(|r| r.join("bin").join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }));
+        [env("TSM_TEST_FFMPEG"), shipped].into_iter().flatten().find(|p| p.is_file())
     }
 
     #[test]

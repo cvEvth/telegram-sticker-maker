@@ -4,11 +4,19 @@ Telegram Sticker Maker - Third-party components
 This program is distributed together with the following libraries and tools.
 Each one keeps its own license; full texts are in the "licenses" folder.
 
-FFmpeg 8.1 (ffmpeg.exe, av*.dll, sw*.dll) - LGPL shared build by BtbN
-  License: GNU Lesser General Public License v3 (licenses/LGPL-3.0.txt)
-  Source:  https://ffmpeg.org/download.html  /  https://github.com/BtbN/FFmpeg-Builds
+FFmpeg 8.1.4 (ffmpeg.exe, av*.dll, sw*.dll)
+  License: GNU Lesser General Public License v2.1 or later (licenses/LGPL-2.1.txt)
+  Source:  https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
   FFmpeg is used as unmodified shared libraries and a separate executable;
-  you may replace them with your own compatible build.
+  you may replace them with your own compatible build. The build script is
+  scripts/build-ffmpeg.sh in this program's source code. It contains:
+    libvpx 1.17.0  BSD 3-Clause (licenses/libvpx.txt)       https://chromium.googlesource.com/webm/libvpx
+    dav1d 1.6.0    BSD 2-Clause (licenses/dav1d.txt)        https://code.videolan.org/videolan/dav1d
+    Opus 1.6.1     BSD 3-Clause (licenses/opus.txt)         https://opus-codec.org/
+    zlib           zlib License (licenses/zlib.txt)         https://zlib.net/
+    bzip2          bzip2 License (licenses/bzip2.txt)       https://sourceware.org/bzip2/
+    liblzma        0BSD                                     https://tukaani.org/xz/
+    winpthreads    MIT and BSD (licenses/winpthreads.txt)   https://www.mingw-w64.org/
 
 Slint 1.19 (user interface toolkit, linked into the program)
   License: GNU General Public License v3 (LICENSE.txt)
