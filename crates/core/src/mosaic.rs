@@ -1,6 +1,6 @@
 //! 把一幅画面切成表情拼图：若干个一样大、互相紧挨的正方形，按行发出来就拼回原图。
 
-use crate::crop_math::MIN_CROP_SIZE;
+use crate::crop_math::{Handle, MIN_CROP_SIZE};
 use crate::filter_graph::even_crop;
 use crate::model::{Rect, Size, StickerTask};
 
@@ -60,6 +60,16 @@ impl Mosaic {
         Self::fit(area_of(t), cols, Some(rows))
     }
 
+    /// 把裁切框收成正好 `cols`×`rows` 块，一点不浪费。拖的是左边、上边时，右边、下边不动。
+    /// 每块小得没法切时返回 None
+    pub fn snap(crop: Rect, handle: Handle, (cols, rows): (i32, i32)) -> Option<Rect> {
+        let side = (crop.w / cols.max(1)).min(crop.h / rows.max(1)) & !1;
+        let (w, h) = (side * cols, side * rows);
+        let x = if handle.is_left() { crop.x + crop.w - w } else { crop.x };
+        let y = if handle.is_top() { crop.y + crop.h - h } else { crop.y };
+        (side >= MIN_CROP_SIZE).then_some(Rect::new(x, y, w, h))
+    }
+
     /// 所有块合起来的范围
     pub fn bounds(&self) -> Rect {
         Rect::new(self.x, self.y, self.side * self.cols, self.side * self.rows)
@@ -84,6 +94,18 @@ impl Mosaic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_crop_is_used_completely() {
+        let crop = Rect::new(100, 60, 611, 407);
+        for (handle, corner) in [(Handle::BottomRight, (100, 60)), (Handle::TopLeft, (711 - 600, 467 - 400))] {
+            let r = Mosaic::snap(crop, handle, (6, 4)).unwrap();
+            assert_eq!((r.x, r.y, r.w, r.h), (corner.0, corner.1, 600, 400));
+        }
+        let even = Mosaic::snap(Rect::new(100, 60, 610, 406), Handle::TopLeft, (6, 4)).unwrap();
+        assert_eq!(Mosaic::fit(even, 6, Some(4)).unwrap().bounds(), even);
+        assert_eq!(Mosaic::snap(Rect::new(0, 0, 90, 60), Handle::Move, (6, 4)), None, "每块只剩 15 像素");
+    }
 
     #[test]
     fn tiles_touch_and_survive_cropping() {

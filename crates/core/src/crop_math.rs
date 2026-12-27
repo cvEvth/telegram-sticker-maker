@@ -23,13 +23,13 @@ pub enum Handle {
 }
 
 impl Handle {
-    fn is_left(self) -> bool {
+    pub fn is_left(self) -> bool {
         matches!(self, Self::TopLeft | Self::Left | Self::BottomLeft)
     }
     fn is_right(self) -> bool {
         matches!(self, Self::TopRight | Self::Right | Self::BottomRight)
     }
-    fn is_top(self) -> bool {
+    pub fn is_top(self) -> bool {
         matches!(self, Self::TopLeft | Self::Top | Self::TopRight)
     }
     fn is_bottom(self) -> bool {

@@ -15,6 +15,7 @@ use tsm_core::crop_math::{self, Handle};
 use tsm_core::format::{format_bytes, format_fps, format_seconds_short, format_timecode, parse_timecode};
 use tsm_core::look::Caption;
 use tsm_core::model::{Rect, RectF, Size, StickerTask, shape_label};
+use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::CropAspect;
 use tsm_core::timeline::{TimelineState, tick_step};
 use tsm_core::tr;
@@ -91,6 +92,8 @@ pub struct Editor {
 
     aspect: CropAspect,
     crop_drag: Option<CropDrag>,
+    /// 裁切框锁定成拼图的“列:行”，拖动时正好容下整数块
+    tile_lock: bool,
     pub overlay: crate::look::Overlay,
 
     line: TimelineState,
@@ -254,6 +257,7 @@ impl App {
         ed.still_side = 0;
         ed.tiles.clear();
         ed.crop_drag = None;
+        ed.tile_lock = true;
         ed.strip_drag = None;
         ed.line = TimelineState::new();
         ed.line.set_duration(if t.info.is_video { t.info.duration } else { 0.0 });
@@ -434,6 +438,12 @@ impl App {
                 _ => kept,
             };
         }
+        // 框和拼图对不上（撤销、改了切法）就不算锁着；换到另一段时重新认一次
+        let tiling = self.tiling(&base);
+        if self.editor.crop_drag.is_none() {
+            let exact = tiling.is_some_and(|m| base.crop == Some(m.bounds()));
+            self.editor.tile_lock = exact && (self.editor.tile_lock || switched);
+        }
 
         self.sync_result(&base);
         self.sync_look();
@@ -447,7 +457,22 @@ impl App {
         ui.set_cropped(base.crop.is_some());
         ui.set_radius(base.crop_radius as f32);
         ui.set_mirror(base.mirror);
-        ui.set_aspect(if base.crop.is_some() { ASPECTS.iter().position(|a| *a == self.editor.aspect).unwrap() as i32 } else { -1 });
+        let shown = tiling.map_or(r, |m| m.bounds());
+        ui.set_shown_x(shown.x as f32);
+        ui.set_shown_y(shown.y as f32);
+        ui.set_shown_w(shown.w as f32);
+        ui.set_shown_h(shown.h as f32);
+        ui.set_tile_cols(tiling.map_or(0, |m| m.cols));
+        ui.set_tile_rows(tiling.map_or(0, |m| m.rows));
+        ui.set_tile_text(
+            tiling.map_or_else(String::new, |m| tr!("{cols}×{rows}，{n} 个表情", cols = m.cols, rows = m.rows, n = m.count())).into(),
+        );
+        ui.set_tile_locked(self.editor.tile_lock);
+        ui.set_aspect(if base.crop.is_some() && !self.editor.tile_lock {
+            ASPECTS.iter().position(|a| *a == self.editor.aspect).unwrap() as i32
+        } else {
+            -1
+        });
         ui.set_crop_text(if base.crop.is_some() { format!("{} × {}", r.w, r.h) } else { tr!("整幅画面") }.into());
         ui.set_radius_text(shape_label(base.crop_radius).into());
         ui.set_clip_count(clips.len() as i32);
@@ -680,12 +705,39 @@ impl App {
         done
     }
 
+    /// 锁定成拼图比例时的列数和行数
+    fn locked_tiles(&self) -> Option<(i32, i32)> {
+        let t = self.clip().filter(|_| self.editor.tile_lock)?;
+        self.tiling(&t).map(|m| (m.cols, m.rows))
+    }
+
+    /// 裁切框要保持的宽高比
+    fn crop_ratio(&self, t: &StickerTask) -> Option<f64> {
+        match self.locked_tiles() {
+            Some((cols, rows)) => Some(f64::from(cols) / f64::from(rows)),
+            None => crop_math::aspect_ratio(self.editor.aspect, t.info.size()),
+        }
+    }
+
+    /// 裁切框收到拼图用得上的范围，之后拖动也保持“列:行”；再点一次解开
+    fn lock_tiles(&mut self) {
+        let Some(m) = self.clip().and_then(|t| self.tiling(&t)) else { return };
+        self.editor.tile_lock = !self.editor.tile_lock;
+        if self.editor.tile_lock {
+            self.alter(tr!("裁切框对齐拼图"), None, |t| t.crop = Some(m.bounds()));
+        } else {
+            self.editor.aspect = CropAspect::Free;
+        }
+        self.touch();
+        self.focus();
+    }
+
     fn crop_press(&mut self, index: i32) {
         let Some(t) = self.clip() else { return };
         if t.crop.is_none() && index != 0 {
             self.editor.aspect = CropAspect::Free;
         }
-        let aspect = crop_math::aspect_ratio(self.editor.aspect, t.info.size());
+        let aspect = self.crop_ratio(&t);
         let handle = if t.crop.is_none() && index == 0 { Handle::None } else { handle_of(index) };
         self.editor.crop_drag = Some(CropDrag { handle, start: crop_of(&t).into(), aspect, moved: false });
         self.focus();
@@ -704,7 +756,12 @@ impl App {
         if d.handle == Handle::None {
             return;
         }
-        let rect = crop_math::even_aligned(crop_math::resized(d.start, d.handle, (dx.into(), dy.into()), d.aspect, frame), frame);
+        let handle = d.handle;
+        let mut rect = crop_math::even_aligned(crop_math::resized(d.start, handle, (dx.into(), dy.into()), d.aspect, frame), frame);
+        if let Some(cut) = self.locked_tiles() {
+            let Some(snapped) = Mosaic::snap(rect, handle, cut) else { return };
+            rect = snapped;
+        }
         self.alter(tr!("调整裁切"), Some("crop"), |t| t.crop = Some(rect));
     }
 
@@ -721,6 +778,7 @@ impl App {
     fn set_crop_aspect(&mut self, aspect: CropAspect) {
         let frame = self.editor.size;
         let default = f64::from(self.settings.default_crop_radius) / 100.0;
+        self.editor.tile_lock = false;
         self.editor.aspect = aspect;
         let ratio = crop_math::aspect_ratio(aspect, frame);
         self.alter(tr!("裁切比例"), None, |t| {
@@ -747,8 +805,10 @@ impl App {
 
     fn center_crop(&mut self) {
         let frame = self.editor.size;
-        let ratio = crop_math::aspect_ratio(self.editor.aspect, frame);
-        self.alter(tr!("裁切居中"), None, |t| t.crop = Some(crop_math::centered_max(frame, ratio)));
+        let Some(ratio) = self.clip().map(|t| self.crop_ratio(&t)) else { return };
+        let rect = crop_math::centered_max(frame, ratio);
+        let rect = self.locked_tiles().and_then(|(cols, rows)| Mosaic::fit(rect, cols, Some(rows))).map_or(rect, |m| m.bounds());
+        self.alter(tr!("裁切居中"), None, |t| t.crop = Some(rect));
         self.focus();
     }
 
@@ -1252,6 +1312,7 @@ pub fn connect(ui: &AppWindow) {
     });
     e.on_toggle_crop(|| with(App::toggle_crop));
     e.on_toggle_mirror(|| with(App::toggle_mirror));
+    e.on_lock_tiles(|| with(App::lock_tiles));
     e.on_center_crop(|| with(App::center_crop));
     e.on_sync_shape(|| with(App::sync_shape));
 

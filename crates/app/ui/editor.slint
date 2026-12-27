@@ -1,7 +1,7 @@
 // 剪辑与裁切。改动直接作用在贴纸上，随时可以撤销，没有“确定 / 取消”。
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot, Choices } from "widgets.slint";
-import { Main, Inspector } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Slider, TextField, Scroll, Spinner, TipSpot, Choices, TileLines } from "widgets.slint";
+import { Main, Inspector, MosaicView } from "api.slint";
 import { EmojiPage, EmojiField, KeywordField } from "inspector.slint";
 import { LookFields } from "look.slint";
 
@@ -43,6 +43,15 @@ export global Editor {
     in property <int> aspect;            // -1 不裁切
     in property <string> crop-text;
     in property <string> radius-text;
+    // 成品实际用到的范围：切拼图时可能比裁切框小一圈
+    in property <float> shown-x;
+    in property <float> shown-y;
+    in property <float> shown-w;
+    in property <float> shown-h;
+    in property <int> tile-cols;         // 0 表示不切拼图
+    in property <int> tile-rows;
+    in property <string> tile-text;
+    in property <bool> tile-locked;
     in property <int> clip-count;
     in property <image> result;          // 成品的样子
     in property <bool> has-result;
@@ -81,6 +90,7 @@ export global Editor {
     callback toggle-crop();
     callback toggle-mirror();
     callback center-crop();
+    callback lock-tiles();
     callback sync-shape();
 
     // 画面上的文字，原片像素
@@ -194,19 +204,23 @@ component Canvas {
             property <length> cy: Editor.crop-y * root.px;
             property <length> cw: Editor.crop-w * root.px;
             property <length> ch: Editor.crop-h * root.px;
-            property <length> r: min(cw, ch) / 2 * Editor.radius;
+            property <length> sx: Editor.shown-x * root.px;
+            property <length> sy: Editor.shown-y * root.px;
+            property <length> sw: Editor.shown-w * root.px;
+            property <length> sh: Editor.shown-h * root.px;
+            property <length> r: min(sw, sh) / 2 * Editor.radius;
             shade := Path {
                 width: 100%;
                 height: 100%;
-                visible: Editor.cropped || Editor.radius > 0;
+                visible: Editor.cropped || Editor.radius > 0 || Editor.tile-cols > 0;
                 viewbox-width: self.width / 1px;
                 viewbox-height: self.height / 1px;
                 fill: #0a090cb0;
                 fill-rule: evenodd;
-                property <float> x0: stage.cx / 1px;
-                property <float> y0: stage.cy / 1px;
-                property <float> x1: (stage.cx + stage.cw) / 1px;
-                property <float> y1: (stage.cy + stage.ch) / 1px;
+                property <float> x0: stage.sx / 1px;
+                property <float> y0: stage.sy / 1px;
+                property <float> x1: (stage.sx + stage.sw) / 1px;
+                property <float> y1: (stage.sy + stage.sh) / 1px;
                 property <float> q: stage.r / 1px;
                 MoveTo { x: 0; y: 0; }
                 LineTo { x: shade.viewbox-width; y: 0; }
@@ -223,6 +237,15 @@ component Canvas {
                 LineTo { x: shade.x0; y: shade.y0 + shade.q; }
                 ArcTo { radius-x: shade.q; radius-y: shade.q; x: shade.x0 + shade.q; y: shade.y0; sweep: true; }
                 Close { }
+            }
+            if Editor.tile-cols > 0: Rectangle {
+                x: stage.sx;
+                y: stage.sy;
+                width: stage.sw;
+                height: stage.sh;
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.6);
+                TileLines { width: 100%; height: 100%; cols: Editor.tile-cols; rows: Editor.tile-rows; }
             }
             frame := Rectangle {
                 x: stage.cx;
@@ -613,6 +636,7 @@ component Side {
                     border-radius: Theme.r-lg;
                     background: Theme.canvas;
                     if Editor.has-result: Image { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; source: Editor.result; image-fit: contain; }
+                    if Editor.has-result && Editor.tile-cols > 0: TileLines { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; cols: Editor.tile-cols; rows: Editor.tile-rows; }
                     Hint { x: 10px; y: 7px; text: T.t("成品"); }
                 }
                 VerticalLayout {
@@ -626,6 +650,18 @@ component Side {
                         spacing: 6px;
                         Button { text: T.t("居中铺满"); enabled: Editor.cropped; horizontal-stretch: 1; clicked => { Editor.center-crop(); } }
                         Button { text: T.t("不裁切"); enabled: Editor.cropped; horizontal-stretch: 1; tip: T.t("裁切开关 (C)"); clicked => { Editor.toggle-crop(); } }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 9px;
+                    HorizontalLayout {
+                        Label { text: T.t("表情拼图"); font-weight: 600; horizontal-stretch: 1; }
+                        Hint { text: Editor.tile-text; }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: Editor.tile-cols > 0 ? T.t("改拼图…") : T.t("切拼图…"); icon: Icons.grid; has-icon: true; horizontal-stretch: 1; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
+                        if Editor.tile-cols > 0: Button { text: T.t("锁定") + " " + Editor.tile-cols + ":" + Editor.tile-rows; checked: Editor.tile-locked; horizontal-stretch: 1; tip: T.t("裁切框保持这个比例，正好切成整数块，边上不浪费"); clicked => { Editor.lock-tiles(); } }
                     }
                 }
                 VerticalLayout {

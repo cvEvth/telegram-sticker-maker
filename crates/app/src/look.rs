@@ -3,8 +3,10 @@
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tsm_core::look::{CAPTION_SIZES, Caption, OUTLINES};
 use tsm_core::model::{Size, StickerTask};
+use tsm_core::mosaic;
 use tsm_core::tr;
 use tsm_media::decor::caption_image;
+use tsm_media::render::preview_sizes;
 
 use crate::app::{App, post, spawn, with};
 use crate::caption;
@@ -147,9 +149,11 @@ impl App {
 
     /// 文字能放的范围（画面连同白边）在原片上的位置：左上角、宽高，原片像素
     fn caption_area(&self, t: &StickerTask) -> [f64; 4] {
-        let crop = t.crop.unwrap_or(tsm_core::model::Rect::new(0, 0, t.info.width, t.info.height));
-        let margin = f64::from(t.look.margin(512));
-        let edge = margin * f64::from(crop.w.max(crop.h)) / (512.0 - 2.0 * margin);
+        let shown = self.tiling(t).map_or_else(|| StickerTask { mosaic: None, ..t.clone() }, |m| m.whole(t));
+        let crop = mosaic::area_of(&shown);
+        // 按成品的尺寸算出白边占多宽，再换算回原片像素
+        let (content, canvas) = preview_sizes(&shown, Size::new(2048, 2048));
+        let edge = f64::from(t.look.margin(canvas.w.max(canvas.h))) * f64::from(crop.w) / f64::from(content.w.max(1));
         [f64::from(crop.x) - edge, f64::from(crop.y) - edge, f64::from(crop.w) + 2.0 * edge, f64::from(crop.h) + 2.0 * edge]
     }
 
