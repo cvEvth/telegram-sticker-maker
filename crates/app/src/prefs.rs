@@ -143,8 +143,16 @@ impl App {
         [paths::preview_cache_dir(data), paths::import_cache_dir(data), data.join(PASTED_DIR), self.results.dir().to_path_buf()]
     }
 
+    /// 数据目录还在配置目录时（0.3 及以前的默认位置）留下、现在用不到的缓存
+    fn stale_dirs(&self) -> Vec<std::path::PathBuf> {
+        if self.data_dir == self.config_dir {
+            return Vec::new();
+        }
+        vec![paths::preview_cache_dir(&self.config_dir), self.config_dir.join("results")]
+    }
+
     fn measure_cache(&mut self) {
-        let dirs = self.cache_dirs();
+        let dirs: Vec<_> = self.cache_dirs().into_iter().chain(self.stale_dirs()).collect();
         spawn("统计缓存", move || {
             let total: u64 = dirs.iter().map(|d| folder_size(d)).sum();
             post(move |a| {
@@ -163,8 +171,11 @@ impl App {
         let used: Vec<std::path::PathBuf> = self.doc.tasks().iter().map(|t| t.input_path.as_str().into()).collect();
         self.results.clear();
         let [preview, import, pasted, _] = self.cache_dirs();
+        let stale = self.stale_dirs();
         spawn("清除缓存", move || {
-            let _ = std::fs::remove_dir_all(&preview);
+            for dir in stale.iter().chain([&preview]) {
+                let _ = std::fs::remove_dir_all(dir);
+            }
             remove_unused(&import, &used);
             remove_unused(&pasted, &used);
             post(|a| {

@@ -1,6 +1,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-SkipBuild] [-SkipInstaller]
-# Builds the release exe, assembles dist\TelegramStickerMaker-<version>-win64\ (exe, FFmpeg, VC++ runtime
-# DLLs, licenses), zips it, and builds the Inno Setup installer when ISCC is found.
+# Builds the release exe, assembles <target>\package\TelegramStickerMaker-<version>-win64\ (exe, FFmpeg, VC++
+# runtime DLLs, licenses), zips it into dist\, and builds the Inno Setup installer when ISCC is found.
+# The unpacked copy in dist\ is only updated in place: when run from there, the app keeps its data in it.
 # NOTE: keep this file ASCII-only; Windows PowerShell 5.1 reads BOM-less files with the ANSI code page.
 param(
     [switch]$SkipBuild,
@@ -32,7 +33,8 @@ if (-not (Test-Path $exe)) { throw "Release build not found: $exe" }
 
 # ---- stage files
 $dist = Join-Path $root 'dist'
-$stage = Join-Path $dist $name
+$stage = Join-Path (Join-Path $targetDir 'package') $name
+New-Item -ItemType Directory -Force $dist | Out-Null
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe -Destination $stage
@@ -76,6 +78,16 @@ $stageMb = [math]::Round(((Get-ChildItem $stage -Recurse -File | Measure-Object 
 $zipMb = [math]::Round(((Get-Item $zip).Length / 1MB), 1)
 Write-Host "[package] folder: $stage ($stageMb MB)"
 Write-Host "[package] zip:    $zip ($zipMb MB)"
+
+# ---- unpacked copy: overwrite program files only, never delete (data\ and TG_Stickers\ belong to the user)
+$local = Join-Path $dist $name
+try {
+    New-Item -ItemType Directory -Force $local | Out-Null
+    Copy-Item (Join-Path $stage '*') -Destination $local -Recurse -Force
+    Write-Host "[package] local:  $local"
+} catch {
+    Write-Host "[package] local copy NOT updated (is the app running from it?): $($_.Exception.Message)"
+}
 
 # ---- installer (Inno Setup)
 if ($SkipInstaller) { return }

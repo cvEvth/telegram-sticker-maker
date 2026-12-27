@@ -19,11 +19,13 @@ pub struct Settings {
     pub output_mode: OutputMode,
     pub encode_preset: EncodePreset,
     pub save_beside_source: bool,
-    /// 空 = 桌面/TG_Stickers，取值用 [`Settings::effective_output_dir`]
+    /// 空 = 默认位置，取值用 [`Settings::effective_output_dir`]
     pub output_dir: String,
     pub output_as_zip: bool,
-    /// 数据目录的用户选择，空 = 配置目录
+    /// 数据目录的用户选择，空 = 默认位置
     pub data_dir: String,
+    /// 上次实际使用的数据目录；空 = 配置目录（0.3 及以前的默认位置）
+    pub last_data_dir: String,
     pub small_step: f64,
     pub big_step: f64,
     pub default_crop_aspect: CropAspect,
@@ -59,6 +61,7 @@ impl Default for Settings {
             output_dir: String::new(),
             output_as_zip: true,
             data_dir: String::new(),
+            last_data_dir: String::new(),
             small_step: 0.5,
             big_step: 5.0,
             default_crop_aspect: CropAspect::Square,
@@ -153,7 +156,20 @@ impl Settings {
 
     /// 实际使用的数据目录
     pub fn resolved_data_dir(&self, config_dir: &Path) -> PathBuf {
-        crate::paths::resolve_data_dir(&self.data_dir, config_dir)
+        crate::paths::resolve_data_dir(&self.data_dir, &crate::paths::default_data_dir(config_dir))
+    }
+
+    /// 启动时确定数据目录；默认位置变了就把上次的列表带过去
+    pub fn open_data_dir(&mut self, config_dir: &Path) -> PathBuf {
+        let dir = self.resolved_data_dir(config_dir);
+        if self.data_dir.trim().is_empty() {
+            let last = if self.last_data_dir.is_empty() { config_dir.to_path_buf() } else { PathBuf::from(&self.last_data_dir) };
+            if let Err(e) = crate::paths::adopt_session(&last, &dir) {
+                log::warn!("上次的列表没能带到 {}: {e}", dir.display());
+            }
+        }
+        self.last_data_dir = dir.to_string_lossy().into_owned();
+        dir
     }
 
     // 逐字段叠加到默认值上：某一项写错不至于丢掉全部设置

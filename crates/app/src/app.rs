@@ -130,8 +130,8 @@ pub fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
 }
 
 impl App {
-    pub fn new(ui: AppWindow, settings: Settings, config_dir: PathBuf, secrets: Arc<dyn SecretStore>) -> Self {
-        let data_dir = settings.resolved_data_dir(&config_dir);
+    pub fn new(ui: AppWindow, mut settings: Settings, config_dir: PathBuf, secrets: Arc<dyn SecretStore>) -> Self {
+        let data_dir = settings.open_data_dir(&config_dir);
         let toasts = Rc::new(VecModel::default());
         let log = Rc::new(VecModel::default());
         ui.global::<Toasts>().set_items(ModelRc::from(toasts.clone()));
@@ -566,6 +566,7 @@ impl App {
         }
         self.results.save();
         self.results = ResultCache::open(dir.join("results"));
+        next.last_data_dir = dir.to_string_lossy().into_owned();
         self.settings = next;
         self.data_dir = dir;
         self.changed();

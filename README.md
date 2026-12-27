@@ -147,7 +147,9 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 <details>
 <summary><b>设置和缓存保存在哪里</b></summary>
 
-Windows 为 `%LOCALAPPDATA%\TelegramStickerMaker`，macOS 为 `~/Library/Preferences/TelegramStickerMaker`，包括设置、自动保存的列表和转换结果。可在「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。
+Windows 上，输出的贴纸默认在程序文件夹的 `TG_Stickers`，自动保存的列表和转换结果在程序文件夹的 `data`；程序文件夹不能写入时（如装在 Program Files），分别改用桌面的 `TG_Stickers` 和 `%LOCALAPPDATA%\TelegramStickerMaker`。设置始终保存在 `%LOCALAPPDATA%\TelegramStickerMaker`。macOS 上，贴纸输出到桌面的 `TG_Stickers`，其余在 `~/Library/Preferences/TelegramStickerMaker`。
+
+可在「设置 → 输出」和「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。便携版换新版本时，先运行一次新版（列表会自动带过去）并取走 `TG_Stickers` 里的贴纸，再删旧文件夹。
 </details>
 
 ## 🛠️ 开发

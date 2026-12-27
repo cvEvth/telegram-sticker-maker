@@ -147,7 +147,9 @@ Long clips with complex, fast-moving content may exceed 256 KB even at the lowes
 <details>
 <summary><b>Where are settings and caches stored?</b></summary>
 
-In `%LOCALAPPDATA%\TelegramStickerMaker` on Windows and `~/Library/Preferences/TelegramStickerMaker` on macOS: settings, the autosaved list and converted results. Change the location or clear the cache under "Settings" → "Storage". Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
+On Windows, stickers are saved to `TG_Stickers` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\TelegramStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\TelegramStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/TelegramStickerMaker`.
+
+Change the locations or clear the cache under "Settings" → "Output" and "Storage". When replacing the portable version, run the new one once (it picks up your list) and move your stickers out of `TG_Stickers` before deleting the old folder. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
 </details>
 
 ## 🛠️ Development
