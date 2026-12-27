@@ -113,7 +113,7 @@ impl App {
             ui.set_clip_y(scaled(r.y));
             ui.set_clip_w(scaled(r.w).max(1));
             ui.set_clip_h(scaled(r.h).max(1));
-            ui.set_radius(if tiling.is_some() { 0.0 } else { t.crop_radius as f32 });
+            ui.set_radius(t.crop_radius as f32);
             ui.set_mirror(t.mirror);
         }
         ui.set_preview(image);

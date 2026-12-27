@@ -42,7 +42,10 @@ pub fn stamp_of(path: &str) -> Option<(i64, u64)> {
 pub fn result_key(t: &StickerTask, stamp: (i64, u64), mode: OutputMode, preset: EncodePreset) -> String {
     let crop = t.crop.map(|c| (c.x, c.y, c.w, c.h));
     let span = t.info.is_video.then(|| ((t.start() * 1000.0).round() as i64, (t.effective_duration() * 1000.0).round() as i64));
-    let text = format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}", t.input_path, t.crop_radius, t.mirror);
+    // 拼图里被圆角切到的块，还要看它在整张图的哪里
+    let rounded = t.rounded.map_or_else(String::new, |r| format!("|{:?}", (r.x, r.y, r.w, r.h)));
+    let text =
+        format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}{rounded}", t.input_path, t.crop_radius, t.mirror);
     Sha1::digest(text.as_bytes())[..10].iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -175,7 +178,8 @@ mod tests {
         let mut same = base.clone();
         (same.id, same.emoji, same.keywords) = ("其他".into(), "😀".into(), vec!["词".into()]);
         assert_eq!(key(&base), key(&same), "表情和关键词不影响画面");
-        let changes: [fn(&mut StickerTask); 5] = [
+        let changes: [fn(&mut StickerTask); 6] = [
+            |t| t.rounded = Some(Rect::new(0, 0, 90, 90)),
             |t| t.start_time = Some(1.0),
             |t| t.end_time = Some(1.0),
             |t| t.crop = Some(Rect::new(0, 0, 50, 50)),

@@ -195,7 +195,7 @@ impl Clip {
         let spec = spec_for(task, plan.content, plan.canvas, plan_preset(plan), false);
         let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
         let mut reader = Reader::open(Path::new(&task.input_path), Options { threads: request.threads, audio: false }, cancel)?;
-        let mut renderer = Renderer::new(&spec, task.crop_radius, reader.rotation, request.threads.min(4));
+        let mut renderer = Renderer::new(&spec, task, reader.rotation, request.threads.min(4));
         let mut clip = Self { frames: Vec::new(), spill: None, count: 0, fps, size: plan.canvas, format, frame_bytes: 0 };
 
         // 第 n 格显示 (n+0.5)/fps 之前开始的最后一帧，与 FFmpeg 的 fps 滤镜一致。
@@ -426,7 +426,7 @@ fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
     let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
     let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
     let spec = spec_for(task, content, canvas, request.preset, true);
-    let image = Renderer::new(&spec, task.crop_radius, reader.rotation, 0).once(&shot.frame)?.packed(4);
+    let image = Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?.packed(4);
     drop((reader, shot));
 
     progress(0.3, &tr!("压缩图片..."));

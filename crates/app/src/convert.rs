@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, Timer, TimerMode};
 use tsm_core::format::format_bytes;
 use tsm_core::model::StickerTask;
-use tsm_core::mosaic::Mosaic;
 use tsm_core::output_naming::sticker_file_name;
 use tsm_core::spec::OutputMode;
 use tsm_core::tr;
@@ -251,8 +250,10 @@ impl App {
         if self.converter.jobs.contains_key(&key) {
             return;
         }
-        if let Some(crop) = self.tiling(&task).and_then(|m| m.tiles().nth(part)) {
-            task = Arc::new(Mosaic::piece(&task, crop));
+        if let Some(m) = self.tiling(&task)
+            && let Some(crop) = m.tiles().nth(part)
+        {
+            task = Arc::new(m.piece(&task, crop));
         }
         let cancel = cancel_flag();
         let extension = task.output_extension();

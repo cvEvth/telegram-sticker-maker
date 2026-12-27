@@ -152,6 +152,7 @@ export global MosaicView {
     in property <bool> small;            // 每块不足 100 像素
     callback open();
     callback lay(int, int);              // 列数、行数；行数 0 = 按原比例
+    in property <float> radius;          // 整张拼图的圆角，0–1
     in property <bool> editing;          // 已经是拼图，正在改
     callback apply();
     callback clear();

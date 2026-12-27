@@ -1,7 +1,7 @@
 //! 贴纸画面的变换：摆正、镜像、裁切、缩放、降噪、圆角。滤镜图在收到第一帧时按它的格式建立。
 
 use tsm_core::filter_graph::{self, Spec};
-use tsm_core::model::{Size, StickerTask};
+use tsm_core::model::{Rect, Size, StickerTask};
 use tsm_core::spec::EncodePreset;
 use tsm_core::tr;
 
@@ -30,6 +30,17 @@ pub fn spec_for(task: &StickerTask, scale: Size, canvas: Size, preset: EncodePre
     }
 }
 
+/// 圆角遮罩。画面只是一大块圆角图形的一部分时，按整个图形来画，取自己那一块
+fn mask_of(task: &StickerTask, scale: Size) -> Vec<u8> {
+    let (Some(whole), Some(part)) = (task.rounded, task.crop) else {
+        return filter_graph::round_mask(scale, task.crop_radius);
+    };
+    let (kx, ky) = (f64::from(scale.w) / f64::from(part.w), f64::from(scale.h) / f64::from(part.h));
+    let to = |v: i32, k: f64| (f64::from(v) * k).round() as i32;
+    let area = Rect::new(to(part.x - whole.x, kx), to(part.y - whole.y, ky), scale.w, scale.h);
+    filter_graph::round_mask_part(Size::new(to(whole.w, kx), to(whole.h, ky)), task.crop_radius, area)
+}
+
 pub struct Renderer {
     description: String,
     mask: Option<Frame>,
@@ -38,12 +49,12 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(spec: &Spec, radius: f64, rotation: Rotation, threads: i32) -> Self {
+    pub fn new(spec: &Spec, task: &StickerTask, rotation: Rotation, threads: i32) -> Self {
         let upright = rotation.filter();
         let head = if upright.is_empty() { "[in0]".to_owned() } else { format!("[in0]{upright},") };
         let description = filter_graph::build(spec).replacen("[0:v]", &head, 1).replacen("[1:v]", "[in1]", 1);
         let mask = spec.round_mask.then(|| {
-            let mut f = Frame::from_packed(AV_PIX_FMT_GRAY8, spec.scale.w, spec.scale.h, 1, &filter_graph::round_mask(spec.scale, radius));
+            let mut f = Frame::from_packed(AV_PIX_FMT_GRAY8, spec.scale.w, spec.scale.h, 1, &mask_of(task, spec.scale));
             f.set_pts(0);
             f
         });

@@ -104,6 +104,8 @@ pub struct StickerTask {
     pub crop: Option<Rect>,
     /// 0 = 直角，1 = 圆形 / 胶囊
     pub crop_radius: f64,
+    /// 圆角按这个范围来算，画面只是其中一块；None 表示就是画面本身。只在切拼图时临时用到，不保存
+    pub rounded: Option<Rect>,
     pub mirror: bool,
     /// 表情拼图的列数和行数；列表里仍是一张，转换时才切开
     pub mosaic: Option<(i32, i32)>,

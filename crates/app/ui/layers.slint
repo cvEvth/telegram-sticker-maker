@@ -292,6 +292,7 @@ component MosaicLayer {
                     y: parent.height * MosaicView.top;
                     width: parent.width * MosaicView.cell-w * MosaicView.cols;
                     height: parent.height * MosaicView.cell-h * MosaicView.rows;
+                    border-radius: min(self.width, self.height) / 2 * MosaicView.radius;
                     clip: true;
                     // 用到的部分照常显示，切掉的边变淡
                     Image { x: -parent.x; y: -parent.y; width: pic.width; height: pic.height; source: MosaicView.picture; image-fit: fill; }

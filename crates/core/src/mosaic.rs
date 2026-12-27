@@ -35,6 +35,18 @@ pub fn max_rows(area: Size, cols: i32) -> i32 {
     (area.h / MIN_CROP_SIZE).min(MAX_TILES / cols.max(1))
 }
 
+/// `part` 是否完全在 `whole` 切掉圆角后剩下的范围里。圆角矩形是凸的，四个角都在里面就行
+fn inside_rounded(whole: Rect, radius: f64, part: Rect) -> bool {
+    let (hw, hh) = (f64::from(whole.w) / 2.0, f64::from(whole.h) / 2.0);
+    let r = hw.min(hh) * radius.clamp(0.0, 1.0);
+    let inside = |x: i32, y: i32| {
+        let dx = ((f64::from(x - whole.x) - hw).abs() - (hw - r)).max(0.0);
+        let dy = ((f64::from(y - whole.y) - hh).abs() - (hh - r)).max(0.0);
+        dx.hypot(dy) <= r + 1e-6
+    };
+    [(0, 0), (part.w, 0), (0, part.h), (part.w, part.h)].iter().all(|(w, h)| inside(part.x + w, part.y + h))
+}
+
 impl Mosaic {
     /// 在 `area`（画面里要用的那一块）正中排 `cols` 列；`rows` 为 None 时取最接近原比例的行数。
     /// 行列数会收进允许范围；画面太小、切不出两块时返回 None
@@ -65,9 +77,17 @@ impl Mosaic {
         Rect::new(self.x, self.y, self.side * self.cols, self.side * self.rows)
     }
 
-    /// 只含画面中 `crop` 这一块的贴纸，其他设置照旧；拼图不带圆角
-    pub fn piece(t: &StickerTask, crop: Rect) -> StickerTask {
-        StickerTask { crop: Some(crop), crop_radius: 0.0, mosaic: None, ..t.clone() }
+    /// 拼好的样子：整个拼图范围作为一张
+    pub fn whole(&self, t: &StickerTask) -> StickerTask {
+        StickerTask { crop: Some(self.bounds()), mosaic: None, ..t.clone() }
+    }
+
+    /// 其中的一块，其他设置照旧。圆角只切整张图的外圈，碰不到的块仍是完整的方块
+    pub fn piece(&self, t: &StickerTask, crop: Rect) -> StickerTask {
+        let whole = self.bounds();
+        let cut = !inside_rounded(whole, t.crop_radius, crop);
+        let (crop_radius, rounded) = if cut { (t.crop_radius, Some(whole)) } else { (0.0, None) };
+        StickerTask { crop: Some(crop), crop_radius, rounded, mosaic: None, ..t.clone() }
     }
 
     pub fn count(&self) -> usize {
@@ -113,10 +133,17 @@ mod tests {
         t.mosaic = Some((3, 2));
         let m = Mosaic::of(&t).unwrap();
         assert_eq!(m.bounds(), Rect::new(0, 0, 600, 400));
-        let tile = Mosaic::piece(&t, m.tiles().nth(4).unwrap());
+        let tile = m.piece(&t, m.tiles().nth(4).unwrap());
         assert_eq!(tile.crop, Some(Rect::new(200, 200, 200, 200)));
+        // 圆角只切到四个角上的块，中间两块不受影响
+        assert_eq!((tile.crop_radius, tile.rounded), (0.0, None));
+        let cut = |t: &StickerTask| m.tiles().filter(|c| m.piece(t, *c).crop_radius > 0.0).count();
+        assert_eq!(cut(&t), 4);
+        assert_eq!(cut(&StickerTask { crop_radius: 0.0, ..t.clone() }), 0);
+        assert_eq!(m.piece(&t, m.tiles().next().unwrap()).rounded, Some(m.bounds()));
+        assert_eq!(m.whole(&t).crop_radius, 0.5);
         // 每块播放同一段，动起来才对得上
-        assert_eq!((tile.start_time, tile.mirror, tile.crop_radius, tile.mosaic), (Some(1.0), true, 0.0, None));
+        assert_eq!((tile.start_time, tile.mirror, tile.mosaic), (Some(1.0), true, None));
         // 改了裁切，切法跟着走
         t.crop = Some(Rect::new(100, 100, 300, 200));
         assert_eq!(Mosaic::of(&t).unwrap().bounds(), Rect::new(100, 100, 300, 200));

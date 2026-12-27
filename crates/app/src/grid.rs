@@ -212,7 +212,7 @@ impl App {
         let stamp = (*self.stamps.get(&t.input_path)?)?;
         let side = (232.0 * self.ui.window().scale_factor()).clamp(200.0, 480.0) as i32;
         match self.tiling(t) {
-            Some(m) => self.thumbs.get(&Arc::new(Mosaic::piece(t, m.bounds())), stamp, side),
+            Some(m) => self.thumbs.get(&Arc::new(m.whole(t)), stamp, side),
             None => self.thumbs.get(t, stamp, side),
         }
     }
@@ -233,7 +233,7 @@ impl App {
         let stamp = self.stamps.get(&t.input_path).copied().flatten().unwrap_or_default();
         let key = |t: &StickerTask| result_key(t, stamp, self.settings.output_mode, self.settings.encode_preset);
         match self.tiling(t) {
-            Some(m) => m.tiles().map(|crop| key(&Mosaic::piece(t, crop))).collect(),
+            Some(m) => m.tiles().map(|crop| key(&m.piece(t, crop))).collect(),
             None => vec![key(t)],
         }
     }

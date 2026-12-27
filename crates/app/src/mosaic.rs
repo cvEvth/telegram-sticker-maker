@@ -25,12 +25,13 @@ impl App {
             return;
         }
         self.mosaic = Some(t.id.clone());
-        // 拼图不带圆角，预览也不带
+        // 圆角由对话框按拼图的范围来画
         let whole = Arc::new(StickerTask { crop_radius: 0.0, mosaic: None, ..(*t).clone() });
         let rough = self.thumb_of(&whole).unwrap_or_default();
         let ui = self.ui.global::<MosaicView>();
         ui.set_picture(rough);
         ui.set_aspect(area.w as f32 / area.h as f32);
+        ui.set_radius(t.crop_radius as f32);
         ui.set_editing(t.mosaic.is_some());
         let (cols, rows) = t.mosaic.unwrap_or((DEFAULT_COLUMNS, 0));
         self.lay_mosaic(cols, rows);

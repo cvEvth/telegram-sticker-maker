@@ -254,7 +254,7 @@ fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Can
     let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
     let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
     let spec = spec_for(task, content, content, EncodePreset::Fast, true);
-    let frame = Renderer::new(&spec, task.crop_radius, reader.rotation, 0).once(&shot.frame)?;
+    let frame = Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?;
     let (w, h, rgba) = (frame.width() as u32, frame.height() as u32, frame.packed(4));
     let failed = |_| Error::new(tr!("无法写入输出文件"), 0);
     progress(60, &tr!("处理画面..."));

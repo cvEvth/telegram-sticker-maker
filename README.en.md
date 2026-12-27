@@ -77,7 +77,7 @@ The right-click menu has more actions, such as letting AI pick emoji, converting
 
 ### 🧩 Emoji mosaic
 
-Select an image, GIF or video, click "Split into emoji mosaic…" on the right and choose how many per row and how many rows. It stays a single item in the list, with the cut lines shown, and you can change it any time. Converting splits it into a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up.
+Select an image, GIF or video, click "Split into emoji mosaic…" on the right and choose how many per row and how many rows. It stays a single item in the list, with the cut lines shown, and you can change it any time. Converting splits it into a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up. Rounded corners or a circle set in the editor apply to the outer edge of the whole picture.
 
 ### ✂️ Trim and crop
 

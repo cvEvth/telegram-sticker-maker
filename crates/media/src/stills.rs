@@ -46,7 +46,7 @@ pub fn thumbnail(task: &StickerTask, max_side: i32, cancel: &Cancel) -> Result<P
     let start = if task.info.is_video { task.start() } else { 0.0 };
     let shot = reader.frame_at(start, None)?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
     let spec = spec_for(task, scale, scale, EncodePreset::Fast, true);
-    let out = Renderer::new(&spec, task.crop_radius, reader.rotation, 1).once(&shot.frame)?;
+    let out = Renderer::new(&spec, task, reader.rotation, 1).once(&shot.frame)?;
     Ok(Picture::from_frame(&out))
 }
 
@@ -68,7 +68,7 @@ pub fn filmstrip(
             Some((p, pic)) if p.at == shot.at => pic.clone(),
             _ => {
                 let spec = Spec { scale, canvas: scale, preset: EncodePreset::Fast, rgba_output: true, ..Default::default() };
-                Picture::from_frame(&Renderer::new(&spec, 0.0, reader.rotation, 1).once(&shot.frame)?)
+                Picture::from_frame(&Renderer::new(&spec, &StickerTask::default(), reader.rotation, 1).once(&shot.frame)?)
             }
         };
         if !each(i, picture.clone()) {
@@ -105,7 +105,7 @@ pub fn ai_image(task: &StickerTask, cancel: &Cancel) -> Result<Vec<u8>> {
     let mut last: Option<Timed> = None;
     for t in times {
         let Some(shot) = reader.frame_at(t, last.as_ref())? else { continue };
-        let out = Renderer::new(&spec, task.crop_radius, reader.rotation, 1).once(&shot.frame)?;
+        let out = Renderer::new(&spec, task, reader.rotation, 1).once(&shot.frame)?;
         shots.push(on_white(&Picture::from_frame(&out)));
         last = Some(shot);
     }

@@ -7,6 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use tsm_core::model::{Rect, Size, StickerTask};
+use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_core::webm_duration;
 use tsm_media::encoder::{Request, encode};
@@ -221,6 +222,49 @@ fn emoji_and_alpha_outputs_are_transparent() {
     let p = stills::thumbnail(&out, 512, &cancel_flag()).unwrap();
     let alpha = |x: u32| p.rgba[((128 * p.width + x) * 4 + 3) as usize];
     assert!(alpha(50) < 8 && alpha(460) > 247, "{} {}", alpha(50), alpha(460));
+}
+
+/// 拼图的每一块分别转换，再按顺序拼回去，要和整张图一样；圆角只切外圈
+#[test]
+fn mosaic_tiles_join_into_the_rounded_whole() {
+    // 10×10 的圆形连角上整块透明的格子都有
+    for (name, (cols, rows), radius, solid) in
+        [("still.png", (6, 4), 0.5, 20), ("anim.gif", (3, 2), 0.5, 2), ("anim.gif", (3, 2), 0.0, 6), ("still.png", (10, 10), 1.0, 60)]
+    {
+        let mut t = task(name);
+        (t.mirror, t.crop_radius, t.mosaic) = (true, radius, Some((cols, rows)));
+        if name == "anim.gif" {
+            t.end_time = Some(0.4);
+        }
+        let m = Mosaic::of(&t).unwrap();
+        let side = m.side.min(100) as usize;
+        let whole = stills::thumbnail(&m.whole(&t), side as i32 * cols.max(rows), &cancel_flag()).unwrap();
+        assert_eq!((whole.width, whole.height), ((cols as usize * side) as u32, (rows as usize * side) as u32));
+        let (mut alpha_error, mut color_error, mut opaque) = (0.0, 0.0, 0);
+        for (i, crop) in m.tiles().enumerate() {
+            let piece = m.piece(&t, crop);
+            let extension = t.output_extension();
+            let (path, done) =
+                convert(&piece, OutputMode::Emoji, EncodePreset::Fast, &format!("tile-{name}-{radius}-{cols}-{i}.{extension}"));
+            assert!(done.size <= 64 * 1024 && done.canvas == Size::new(100, 100));
+            let tile = StickerTask::from_media(path.to_string_lossy(), probe(&path).unwrap());
+            let picture = stills::thumbnail(&tile, side as i32, &cancel_flag()).unwrap();
+            opaque += usize::from(picture.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+            for (n, p) in picture.rgba.as_chunks::<4>().0.iter().enumerate() {
+                let (x, y) = (i % cols as usize * side + n % side, i / cols as usize * side + n / side);
+                let at = (y * whole.width as usize + x) * 4;
+                let q = &whole.rgba[at..at + 4];
+                alpha_error += f64::from(p[3].abs_diff(q[3]));
+                // 透明处的颜色不算
+                let k = f64::from(q[3].min(p[3])) / 255.0;
+                color_error += (0..3).map(|c| f64::from(p[c].abs_diff(q[c]))).sum::<f64>() / 3.0 * k;
+            }
+        }
+        let pixels = f64::from(whole.width * whole.height);
+        println!("{name} {cols}x{rows} {radius}: {:.2} {:.2} {opaque}", alpha_error / pixels, color_error / pixels);
+        assert_eq!(opaque, solid, "{name} {cols}x{rows} {radius}");
+        assert!(alpha_error / pixels < 2.0 && color_error / pixels < 8.0);
+    }
 }
 
 #[test]

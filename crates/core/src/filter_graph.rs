@@ -49,15 +49,20 @@ pub fn preset_filter(preset: EncodePreset) -> &'static str {
 
 /// 圆角遮罩（w×h 的 8 位灰度）：圆角半径 = 短边一半 × radius；255 = 保留，0 = 透明
 pub fn round_mask(size: Size, radius: f64) -> Vec<u8> {
-    if !size.is_valid() {
+    round_mask_part(size, radius, Rect::new(0, 0, size.w, size.h))
+}
+
+/// 整个 `size` 的圆角遮罩里 `part` 这一块
+pub fn round_mask_part(size: Size, radius: f64, part: Rect) -> Vec<u8> {
+    if !size.is_valid() || !part.size().is_valid() {
         return Vec::new();
     }
     let (half_w, half_h) = (f64::from(size.w) / 2.0, f64::from(size.h) / 2.0);
     let r = half_w.min(half_h) * radius.clamp(0.0, 1.0);
-    let mut mask = Vec::with_capacity(size.w as usize * size.h as usize);
-    for y in 0..size.h {
+    let mut mask = Vec::with_capacity(part.w as usize * part.h as usize);
+    for y in part.y..part.y + part.h {
         let qy = (f64::from(y) + 0.5 - half_h).abs() - (half_h - r);
-        for x in 0..size.w {
+        for x in part.x..part.x + part.w {
             let qx = (f64::from(x) + 0.5 - half_w).abs() - (half_w - r);
             // 像素中心到圆角矩形的有符号距离，换算成覆盖率实现抗锯齿
             let distance = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
@@ -210,5 +215,17 @@ mod tests {
         assert!(pill.iter().any(|&v| v > 0 && v < 255), "边缘应有过渡灰度");
         // 左右、上下对称
         assert!((0..32).all(|y| (0..64).all(|x| px(x, y) == px(63 - x, y) && px(x, y) == px(x, 31 - y))));
+    }
+
+    #[test]
+    fn mask_parts_join_into_the_whole() {
+        let size = Size::new(30, 20);
+        let whole = round_mask(size, 0.8);
+        for (x, y) in [(0, 0), (10, 0), (20, 10)] {
+            let part = round_mask_part(size, 0.8, Rect::new(x, y, 10, 10));
+            for (i, v) in part.iter().enumerate() {
+                assert_eq!(*v, whole[(y as usize + i / 10) * 30 + x as usize + i % 10]);
+            }
+        }
     }
 }
