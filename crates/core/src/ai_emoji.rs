@@ -134,6 +134,13 @@ fn base64(data: &[u8]) -> String {
     out
 }
 
+/// OpenAI 的推理模型（gpt-5 及以后、o 系列）：官方接口不收 max_tokens，温度只能用默认值
+fn is_openai_reasoning(model: &str) -> bool {
+    let name = model.trim().rsplit('/').next().unwrap_or_default().to_ascii_lowercase();
+    let number = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().ok();
+    name.strip_prefix("gpt-").and_then(number).is_some_and(|n| n >= 5) || name.strip_prefix('o').and_then(number).is_some()
+}
+
 /// 请求体（文字提示 + 一张 JPEG）
 pub fn build_request(api: Api, model: &str, prompt: &str, jpeg: &[u8]) -> Vec<u8> {
     let data = base64(jpeg);
@@ -148,17 +155,20 @@ pub fn build_request(api: Api, model: &str, prompt: &str, jpeg: &[u8]) -> Vec<u8
         .into_bytes();
     }
     let data_url = format!("data:image/jpeg;base64,{data}");
-    json!({
+    let mut body = json!({
         "model": model,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": data_url}},
         ]}],
-        "max_tokens": MAX_REPLY_TOKENS,
-        "temperature": 0.2,
-    })
-    .to_string()
-    .into_bytes()
+    });
+    if is_openai_reasoning(model) {
+        body["max_completion_tokens"] = MAX_REPLY_TOKENS.into();
+    } else {
+        body["max_tokens"] = MAX_REPLY_TOKENS.into();
+        body["temperature"] = 0.2.into();
+    }
+    body.to_string().into_bytes()
 }
 
 /// 回复里既没有内容也没有 error.message 时 [`parse_reply`] 给出的提示
@@ -334,6 +344,13 @@ mod tests {
         // 会思考的模型光思考就要几百个，给少了会返回空内容
         assert!(req["max_tokens"].as_u64().unwrap() >= 1000);
         assert_eq!(req["messages"][0]["content"][0]["text"], "p");
+        for model in ["gpt-6-luna", "openai/gpt-5.6-luna", "o4-mini"] {
+            let req: Value = serde_json::from_slice(&build_request(Api::Chat, model, "p", b"JPG")).unwrap();
+            assert!(req["max_completion_tokens"].is_u64() && req["max_tokens"].is_null() && req["temperature"].is_null(), "{model}");
+        }
+        for model in ["gpt-4o-mini", "gpt-oss-120b", "openai/", "claude-haiku-5-5", "opus"] {
+            assert!(!is_openai_reasoning(model), "{model}");
+        }
         assert_eq!(req["messages"][0]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,SlBH");
         assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foob")], ["", "Zg==", "Zm8=", "Zm9vYg=="]);
 

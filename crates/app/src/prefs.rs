@@ -76,7 +76,9 @@ impl App {
 
     fn save_ai(&mut self, url: String, model: String, key: String) {
         self.set(|s| (s.ai_base_url, s.ai_model) = (url.trim().to_owned(), model.trim().to_owned()));
-        let config = AiConfig { base_url: url, model, api_key: key.trim().to_owned(), ..Default::default() };
+        // 留空的项已换成默认值
+        let (base_url, model) = (self.settings.ai_base_url.clone(), self.settings.ai_model.clone());
+        let config = AiConfig { base_url, model, api_key: key.trim().to_owned(), ..Default::default() };
         let secrets = self.secrets.clone();
         spawn("保存密钥", move || {
             let known = secrets.get().ok().flatten().unwrap_or_default();

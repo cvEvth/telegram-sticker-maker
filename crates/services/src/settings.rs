@@ -10,6 +10,8 @@ use tsm_core::tr;
 
 use crate::secrets::SecretStore;
 
+const DEFAULT_AI_URL: &str = "https://api.openai.com/v1";
+const DEFAULT_AI_MODEL: &str = "gpt-6-luna";
 const JSON_NAME: &str = "settings.json";
 const INI_NAME: &str = "settings.ini";
 
@@ -69,8 +71,8 @@ impl Default for Settings {
             show_timeline_overview: true,
             playback_rate: 1.0,
             editor_sound: false,
-            ai_base_url: "https://api.openai.com/v1".into(),
-            ai_model: "gemini-3.5-flash-lite".into(),
+            ai_base_url: DEFAULT_AI_URL.into(),
+            ai_model: DEFAULT_AI_MODEL.into(),
             show_done_dialog: true,
             language: String::new(),
             theme: "system".into(),
@@ -140,8 +142,16 @@ impl Settings {
         crate::atomic_write(&config_dir.join(JSON_NAME), &data).map_err(|e| tr!("无法保存设置: {error}", error = e))
     }
 
-    /// 把数值收进允许范围
+    /// 把数值收进允许范围，AI 接口地址和模型留空时用默认值
     pub fn sanitize(&mut self) {
+        if self.ai_base_url.trim().is_empty() {
+            self.ai_base_url = DEFAULT_AI_URL.into();
+        }
+        // 0.4.0 及以前的默认组合：OpenAI 官方地址上没有这个模型，留着也用不了
+        let old_default = self.ai_base_url == DEFAULT_AI_URL && self.ai_model == "gemini-3.5-flash-lite";
+        if self.ai_model.trim().is_empty() || old_default {
+            self.ai_model = DEFAULT_AI_MODEL.into();
+        }
         let fix = |v: f64, lo: f64, hi: f64| if v.is_nan() { lo } else { v.clamp(lo, hi) };
         self.small_step = fix(self.small_step, 0.1, 60.0);
         self.big_step = fix(self.big_step, 0.5, 300.0);
@@ -503,6 +513,21 @@ mod tests {
         let secrets = MemoryStore::default();
         assert!(Settings::load(tmp.path(), &secrets).notices.is_empty());
         assert_eq!(secrets.get().unwrap().as_deref(), Some("sk-a;b"));
+    }
+
+    #[test]
+    fn ai_defaults() {
+        let clean = |url: &str, model: &str| {
+            let mut s = Settings { ai_base_url: url.into(), ai_model: model.into(), ..Settings::default() };
+            s.sanitize();
+            (s.ai_base_url, s.ai_model)
+        };
+        let pair = |url: &str, model: &str| (url.to_owned(), model.to_owned());
+        assert_eq!(clean(" ", ""), pair(DEFAULT_AI_URL, "gpt-6-luna"));
+        assert_eq!(clean(DEFAULT_AI_URL, "gemini-3.5-flash-lite"), pair(DEFAULT_AI_URL, "gpt-6-luna"));
+        // 自己配置过的不动
+        assert_eq!(clean("https://x/v1", "gemini-3.5-flash-lite"), pair("https://x/v1", "gemini-3.5-flash-lite"));
+        assert_eq!(clean(DEFAULT_AI_URL, "gpt-5"), pair(DEFAULT_AI_URL, "gpt-5"));
     }
 
     #[test]
