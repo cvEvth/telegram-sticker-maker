@@ -42,11 +42,14 @@
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
 - **Custom emoji**: 100×100 mode for making Custom Emoji sets in bulk
+- **Automatic splitting**: the bottom bar shows how close you are to the limit of one pack (120 stickers or 200 emoji); anything beyond that goes into additional zip files
 - **Fast, with no repeated work**: converts in parallel across CPU cores; finished results are kept, and later runs convert only the stickers that changed
 
 ### 🎬 Editing
 
 - **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
+- **Text, outline and shadow**: write on stickers with any installed font, size, color and stroke, color emoji included, and drag the text into place on the picture; the white outline and shadow follow the shape of the image
+- **Bulk changes**: select several stickers to change crop ratio, corners, mirroring, text, outline, shadow and mosaic together
 - **Emoji and keywords**: a built-in searchable emoji panel (Chinese / English / Russian) with multi-select for bulk changes; an OpenAI-compatible vision model can pick emoji from what is on screen
 
 ### 💡 Everyday use
@@ -77,7 +80,7 @@ The right-click menu has more actions, such as letting AI pick emoji, converting
 
 ### 🧩 Emoji mosaic
 
-Select an image, GIF or video, click "Split into emoji mosaic…" on the right and choose how many per row and how many rows. It stays a single item in the list, with the cut lines shown, and you can change it any time. Converting splits it into a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up. Rounded corners or a circle set in the editor apply to the outer edge of the whole picture.
+Select an image, GIF or video, click "Mosaic…" on the right and choose how many per row and how many rows. It stays a single item in the list, with the cut lines shown, and you can change it any time. Converting splits it into a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up. Rounded corners or a circle set in the editor apply to the outer edge of the whole picture. The editor shows the cut lines too; click "Lock 6:4" (columns and rows) and the crop box always holds a whole number of tiles with nothing cut off.
 
 ### ✂️ Trim and crop
 
