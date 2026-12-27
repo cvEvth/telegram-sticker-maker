@@ -13,8 +13,57 @@ pub const BATCH_GAP_MS: u64 = 200;
 /// 回复只有几个字，但会思考的模型把思考也算在内；给少了没答完就被截断，返回空内容
 pub const MAX_REPLY_TOKENS: u32 = 2000;
 
+/// 决策模型能选的表情。接口每题最多 255 项，挑的是聊天里最常用的
+const CHOICES: &str = "\
+    😀 😄 😁 😆 😅 😂 🤣 🙂 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘 😚 🥲 😋 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 \
+    🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 🫨 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 😵‍💫 \
+    🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 ☹️ 😮 😲 😳 🥺 🥹 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 \
+    😠 🤬 😈 👿 💀 💩 🤡 👻 👽 🤖 😹 😻 😼 🙀 😿 😾 🙈 🙉 🙊 \
+    👋 ✋ 👌 🤏 ✌️ 🤞 🫰 🤟 🤘 👉 ☝️ 👍 👎 ✊ 👊 👏 🙌 🫶 🤝 🙏 ✍️ 💅 🤳 💪 👀 💋 \
+    👶 👼 🙅 🙆 💁 🙋 🙇 🤦 🤷 💆 🚶 🏃 💃 🕺 🧘 🛌 🧑‍💻 🧑‍🍳 🦸 🎅 💏 🫂 \
+    ❤️ 💙 🖤 💔 💕 💖 💘 ❤️‍🔥 💌 💯 💢 💥 💦 💨 💤 ❓ ❗ ✅ ❌ 🚫 🆗 🔥 ✨ ⭐ 🎵 \
+    🐶 🐱 🐹 🐰 🐻 🐼 🐷 🐸 🐵 🐔 🐧 🐤 🦆 🦄 🐟 🐢 🐉 \
+    🌹 🌸 💐 🍀 🌈 ☀️ 🌙 ☔ ⚡ ❄️ ⛄ \
+    🍉 🍋 🍔 🍜 🍚 🍗 🍿 🎂 🍰 🍵 ☕ 🧋 🍺 🍻 🥂 \
+    🎉 🎁 🧧 🎄 🏆 👑 🎮 🎤 🎧 📱 💻 📚 💼 💰 💸 🔪 💊 🚀 ✈️ 🏠 ⏰ 💡 🔒 🎯";
+/// 决策模型给出的第二、三个表情，概率够高才一起用
+const EXTRA_MIN: f64 = 0.15;
+const EXTRA_RATIO: f64 = 0.3;
+const GEMINI_HOST: &str = "generativelanguage.googleapis.com";
+
+/// 接口类型，由模型名称决定
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Api {
+    /// OpenAI Chat Completions
+    Chat,
+    /// Gemini 决策模型：不写文字，给每个候选表情一个概率
+    Decision,
+}
+
+impl Api {
+    /// 中转站的模型名称带前缀，如 "google/gemini-decision-2"
+    pub fn of(model: &str) -> Self {
+        let name = model.trim().rsplit('/').next().unwrap_or_default();
+        if name.to_ascii_lowercase().starts_with("gemini-decision") { Self::Decision } else { Self::Chat }
+    }
+}
+
+pub fn choices() -> impl Iterator<Item = &'static str> {
+    CHOICES.split_whitespace()
+}
+
+/// 接口不收带连接符的选项名（😮‍💨 这类组合表情），去掉后再发
+fn choice_key(emoji: &str) -> String {
+    emoji.replace('\u{200D}', "")
+}
+
 /// 默认提示词：只要表情 / 反应类 Emoji
-pub fn default_prompt() -> &'static str {
+pub fn default_prompt(api: Api) -> &'static str {
+    if api == Api::Decision {
+        return "这是一张聊天贴纸；如果是横向排列的几帧，表示同一段动画的先后时刻，以最后的情绪为准。\
+                哪个表情最能代表它想表达的意思？有文字时以文字的意思为主；\
+                有角色时看角色的情绪或动作，不看它是什么动物；画面里没有角色时才按画的东西选。";
+    }
     "这是一张贴纸（如果是横向排列的多帧，表示同一段动画的先后时刻，以最后一帧的情绪为准）。\
      请结合画面里的文字，判断角色想表达的情绪或反应，只回复 1~3 个表情 / 反应类 Emoji，\
      最贴切的放在第一个，例如 😂 😭 😡 🥺 😴 🤔 👍。\
@@ -85,9 +134,20 @@ fn base64(data: &[u8]) -> String {
     out
 }
 
-/// Chat Completions 请求体（文字提示 + 一张 JPEG）
-pub fn build_request(model: &str, prompt: &str, jpeg: &[u8]) -> Vec<u8> {
-    let data_url = format!("data:image/jpeg;base64,{}", base64(jpeg));
+/// 请求体（文字提示 + 一张 JPEG）
+pub fn build_request(api: Api, model: &str, prompt: &str, jpeg: &[u8]) -> Vec<u8> {
+    let data = base64(jpeg);
+    if api == Api::Decision {
+        let criteria: serde_json::Map<String, Value> = choices().map(|e| (choice_key(e), "".into())).collect();
+        return json!({
+            "model": model,
+            "input": [{"type": "image", "data": data, "mime_type": "image/jpeg"}],
+            "questions": {"mood": {"type": "choice", "instructions": prompt, "criteria": criteria}},
+        })
+        .to_string()
+        .into_bytes();
+    }
+    let data_url = format!("data:image/jpeg;base64,{data}");
     json!({
         "model": model,
         "messages": [{"role": "user", "content": [
@@ -106,11 +166,27 @@ pub fn invalid_reply_text() -> String {
     tr!("接口返回格式无效")
 }
 
-/// 取 choices[0].message.content；格式不对时返回原因（优先用接口的 error.message）
-pub fn parse_reply(body: &[u8]) -> Result<String, String> {
+/// 决策模型的回答里最合适的 1~3 个表情
+fn best_choices(answer: &Value) -> Option<String> {
+    let mut scores: Vec<(&str, f64)> = answer["probabilities"]
+        .as_object()?
+        .iter()
+        .filter_map(|(key, p)| Some((choices().find(|e| choice_key(e) == *key)?, p.as_f64()?)))
+        .collect();
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let floor = EXTRA_MIN.max(scores.first()?.1 * EXTRA_RATIO);
+    Some(scores.iter().take(3).enumerate().filter(|(i, s)| *i == 0 || s.1 >= floor).map(|(_, s)| s.0).collect())
+}
+
+/// 取出回复里的表情（聊天接口可能夹着别的文字）；格式不对时返回原因（优先用接口的 error.message）
+pub fn parse_reply(api: Api, body: &[u8]) -> Result<String, String> {
     let doc: Value = serde_json::from_slice(body).map_err(|_| invalid_reply_text())?;
-    if let Some(content) = doc["choices"][0]["message"]["content"].as_str() {
-        return Ok(content.to_owned());
+    let content = match api {
+        Api::Chat => doc["choices"][0]["message"]["content"].as_str().map(str::to_owned),
+        Api::Decision => best_choices(&doc["answers"]["mood"]),
+    };
+    if let Some(content) = content {
+        return Ok(content);
     }
     match doc["error"]["message"].as_str() {
         Some(message) if !message.is_empty() => Err(message.to_owned()),
@@ -118,10 +194,30 @@ pub fn parse_reply(body: &[u8]) -> Result<String, String> {
     }
 }
 
-/// "https://api.openai.com/v1" → ".../v1/chat/completions"
-pub fn endpoint_for(base_url: &str) -> String {
+/// "https://api.openai.com/v1" → ".../v1/chat/completions" 或 ".../v1/decisions"
+pub fn endpoint_for(api: Api, base_url: &str) -> String {
+    const CHAT: &str = "/chat/completions";
     let base = base_url.trim().trim_end_matches('/');
-    if base.ends_with("/chat/completions") { base.to_owned() } else { format!("{base}/chat/completions") }
+    match api {
+        Api::Chat if base.ends_with(CHAT) => base.to_owned(),
+        Api::Chat => format!("{base}{CHAT}"),
+        Api::Decision if base.ends_with("/decisions") => base.to_owned(),
+        Api::Decision => {
+            let base = base.trim_end_matches(CHAT);
+            // Gemini 官方的 OpenAI 兼容地址多一层 /openai，决策接口在它外面
+            let base = if url_host(base) == GEMINI_HOST { base.trim_end_matches("/openai") } else { base };
+            format!("{base}/decisions")
+        }
+    }
+}
+
+/// 放密钥的请求头；Gemini 官方的决策接口不用 Bearer
+pub fn auth_header(api: Api, endpoint: &str, key: &str) -> (&'static str, String) {
+    if api == Api::Decision && url_host(endpoint) == GEMINI_HOST {
+        ("x-goog-api-key", key.to_owned())
+    } else {
+        ("Authorization", format!("Bearer {key}"))
+    }
 }
 
 /// 取 URL 里的主机名（小写，IPv6 不带方括号）；没有 "//" 部分时为空
@@ -185,8 +281,8 @@ mod tests {
 
     #[test]
     fn request_helpers() {
-        assert_eq!(endpoint_for("https://api.openai.com/v1/"), "https://api.openai.com/v1/chat/completions");
-        assert_eq!(endpoint_for("http://x/v1/chat/completions"), "http://x/v1/chat/completions");
+        assert_eq!(endpoint_for(Api::Chat, "https://api.openai.com/v1/"), "https://api.openai.com/v1/chat/completions");
+        assert_eq!(endpoint_for(Api::Chat, "http://x/v1/chat/completions"), "http://x/v1/chat/completions");
         assert!(is_local_base_url("http://localhost:11434/v1"));
         assert!(is_local_base_url("http://127.0.0.1:8080"));
         assert!(is_local_base_url("http://[::1]:8080/v1"));
@@ -199,7 +295,7 @@ mod tests {
             assert!(!is_retryable(s, false));
         }
 
-        let req: Value = serde_json::from_slice(&build_request("m", "p", b"JPG")).unwrap();
+        let req: Value = serde_json::from_slice(&build_request(Api::Chat, "m", "p", b"JPG")).unwrap();
         assert_eq!(req["model"], "m");
         // 会思考的模型光思考就要几百个，给少了会返回空内容
         assert!(req["max_tokens"].as_u64().unwrap() >= 1000);
@@ -208,8 +304,47 @@ mod tests {
         assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foob")], ["", "Zg==", "Zm8=", "Zm9vYg=="]);
 
         let ok = br#"{"choices":[{"message":{"content":"\ud83d\ude02"}}]}"#;
-        assert_eq!(parse_reply(ok), Ok("😂".to_owned()));
-        assert_eq!(parse_reply(br#"{"error":{"message":"bad key"}}"#), Err("bad key".to_owned()));
-        assert_eq!(parse_reply(b"{}"), Err("接口返回格式无效".to_owned()));
+        assert_eq!(parse_reply(Api::Chat, ok), Ok("😂".to_owned()));
+        assert_eq!(parse_reply(Api::Chat, br#"{"error":{"message":"bad key"}}"#), Err("bad key".to_owned()));
+        assert_eq!(parse_reply(Api::Chat, b"{}"), Err("接口返回格式无效".to_owned()));
+    }
+
+    #[test]
+    fn decision_model() {
+        assert_eq!(Api::of("gemini-decision-2"), Api::Decision);
+        assert_eq!(Api::of(" google/Gemini-Decision-2 "), Api::Decision);
+        assert_eq!(Api::of("google/gemini-3.8-flash"), Api::Chat);
+
+        let d = |url| endpoint_for(Api::Decision, url);
+        assert_eq!(d("https://x/v1/"), "https://x/v1/decisions");
+        assert_eq!(d("https://x/v1/decisions"), "https://x/v1/decisions");
+        assert_eq!(d("https://x/v1/chat/completions"), "https://x/v1/decisions");
+        let official = "https://generativelanguage.googleapis.com/v1beta/decisions";
+        assert_eq!(d("https://generativelanguage.googleapis.com/v1beta/openai/"), official);
+        assert_eq!(auth_header(Api::Decision, official, "k"), ("x-goog-api-key", "k".to_owned()));
+        assert_eq!(auth_header(Api::Decision, "https://x/v1/decisions", "k"), ("Authorization", "Bearer k".to_owned()));
+        assert_eq!(auth_header(Api::Chat, official, "k").0, "Authorization");
+
+        let req: Value = serde_json::from_slice(&build_request(Api::Decision, "m", "p", b"JPG")).unwrap();
+        assert_eq!(req["input"][0], json!({"type": "image", "data": "SlBH", "mime_type": "image/jpeg"}));
+        assert_eq!(req["questions"]["mood"]["instructions"], "p");
+        // 接口的限制：2~255 项，选项名不能有连接符；重名的会在这里合并掉
+        let keys = req["questions"]["mood"]["criteria"].as_object().unwrap();
+        assert_eq!(keys.len(), choices().count());
+        assert!((2..=255).contains(&keys.len()));
+        assert!(keys.keys().all(|k| !k.contains('\u{200D}')));
+        assert!(choices().all(|e| extract_emoji(e, false) == e));
+    }
+
+    #[test]
+    fn decision_reply() {
+        let parse = |p: Value| parse_reply(Api::Decision, json!({"answers": {"mood": {"probabilities": p}}}).to_string().as_bytes());
+        assert_eq!(parse(json!({"😊": 0.1, "😂": 0.8, "🤣": 0.1})), Ok("😂".to_owned()));
+        assert_eq!(parse(json!({"😂": 0.35, "🤣": 0.45, "😆": 0.15, "😄": 0.05})), Ok("🤣😂😆".to_owned()));
+        // 哪个都不突出时也给最可能的一个
+        assert_eq!(parse(json!({"😂": 0.02, "🤣": 0.03})), Ok("🤣".to_owned()));
+        assert_eq!(parse(json!({"😮💨": 0.9, "没见过": 0.95})), Ok("😮‍💨".to_owned()));
+        assert_eq!(parse(json!({})), Err("接口返回格式无效".to_owned()));
+        assert_eq!(parse_reply(Api::Decision, br#"{"error":{"message":"blocked"}}"#), Err("blocked".to_owned()));
     }
 }

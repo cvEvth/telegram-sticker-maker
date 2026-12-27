@@ -78,6 +78,7 @@ pub fn validate(config: &AiConfig) -> Result<(), String> {
 
 struct Shared<'a> {
     config: &'a AiConfig,
+    api: core::Api,
     prompt: &'a str,
     endpoint: String,
     cancel: &'a AtomicBool,
@@ -91,10 +92,11 @@ struct Reply {
     error: Option<String>,
 }
 
-fn send_once(agent: &ureq::Agent, endpoint: &str, key: &str, body: &[u8]) -> Reply {
+fn send_once(agent: &ureq::Agent, api: core::Api, endpoint: &str, key: &str, body: &[u8]) -> Reply {
     let mut request = agent.post(endpoint).header("Content-Type", "application/json");
     if !key.is_empty() {
-        request = request.header("Authorization", format!("Bearer {key}"));
+        let (name, value) = core::auth_header(api, endpoint, key);
+        request = request.header(name, value);
     }
     let outcome = request.send(body).and_then(|mut r| Ok((r.status().as_u16(), r.body_mut().read_to_vec()?)));
     match outcome {
@@ -130,9 +132,9 @@ impl Shared<'_> {
     fn send(&self, agent: &ureq::Agent, body: &Arc<Vec<u8>>) -> Option<Reply> {
         let (tx, rx) = mpsc::channel();
         let (agent, endpoint, body) = (agent.clone(), self.endpoint.clone(), body.clone());
-        let key = self.config.api_key.trim().to_owned();
+        let (api, key) = (self.api, self.config.api_key.trim().to_owned());
         std::thread::spawn(move || {
-            let _ = tx.send(send_once(&agent, &endpoint, &key, &body));
+            let _ = tx.send(send_once(&agent, api, &endpoint, &key, &body));
         });
         loop {
             if self.cancelled() {
@@ -148,7 +150,7 @@ impl Shared<'_> {
 
     // 返回 None 表示已取消
     fn recognize(&self, agent: &ureq::Agent, jpeg: &[u8]) -> Option<Result<String, String>> {
-        let body = Arc::new(core::build_request(self.config.model.trim(), self.prompt, jpeg));
+        let body = Arc::new(core::build_request(self.api, self.config.model.trim(), self.prompt, jpeg));
         let mut attempt = 0;
         let mut not_before = Instant::now();
         loop {
@@ -158,7 +160,7 @@ impl Shared<'_> {
             let reply = self.send(agent, &body)?;
             let status = reply.status;
             if (200..300).contains(&status) {
-                return Some(core::parse_reply(&reply.body).map(|c| core::extract_emoji(&c, true)));
+                return Some(core::parse_reply(self.api, &reply.body).map(|c| core::extract_emoji(&c, true)));
             }
             if core::is_retryable(status, reply.error.is_some()) && attempt < core::MAX_RETRIES {
                 attempt += 1;
@@ -171,7 +173,7 @@ impl Shared<'_> {
             }
             return Some(Err(match reply.error {
                 Some(error) => error,
-                None => match core::parse_reply(&reply.body) {
+                None => match core::parse_reply(self.api, &reply.body) {
                     Err(message) if message != core::invalid_reply_text() => format!("HTTP {status}: {message}"),
                     _ => format!("HTTP {status}"),
                 },
@@ -209,8 +211,10 @@ pub fn match_batch(
     cancel: &AtomicBool,
     on_event: &mut dyn FnMut(AiEvent),
 ) -> AiSummary {
-    let prompt = if config.prompt.trim().is_empty() { core::default_prompt() } else { &config.prompt };
-    let shared = Shared { config, prompt, endpoint: core::endpoint_for(&config.base_url), cancel, pause_until: Mutex::new(Instant::now()) };
+    let api = core::Api::of(&config.model);
+    let prompt = if config.prompt.trim().is_empty() { core::default_prompt(api) } else { &config.prompt };
+    let endpoint = core::endpoint_for(api, &config.base_url);
+    let shared = Shared { config, api, prompt, endpoint, cancel, pause_until: Mutex::new(Instant::now()) };
     let next = AtomicUsize::new(0);
     let mut summary = AiSummary::default();
     let (tx, rx) = mpsc::channel();
@@ -372,6 +376,20 @@ mod tests {
         assert!(head.contains("user-agent: telegramstickermaker/"));
         let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["model"], "vision-model");
+    }
+
+    #[test]
+    fn decision_model_uses_its_own_api() {
+        let answer = serde_json::json!({"answers": {"mood": {"type": "choice", "choice": "😂", "probabilities": {"😂": 0.9, "😊": 0.1}}}});
+        let api = FakeApi::start(vec![(200, answer.to_string()), (400, r#"{"error":{"code":"safety","message":"blocked"}}"#.into())]);
+        let c = AiConfig { api_key: "sk-test".into(), model: "google/gemini-decision-2".into(), ..config(&api) };
+        let (_, results) = run(&tasks(2), &c, 1);
+        assert_eq!(results, [Ok("😂".to_owned()), Err("HTTP 400: blocked".to_owned())]);
+        let requests = api.requests.lock().unwrap();
+        assert!(requests[0].head.starts_with("POST /v1/decisions"));
+        assert!(requests[0].head.contains("Bearer sk-test"));
+        let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+        assert_eq!(body["questions"]["mood"]["type"], "choice");
     }
 
     #[test]

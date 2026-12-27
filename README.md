@@ -131,6 +131,7 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 
 - 模型名称留空时使用 `gemini-3.5-flash-lite`
 - 接口地址留空时使用 OpenAI 官方地址；使用 Gemini 时填 `https://generativelanguage.googleapis.com/v1beta/openai/`
+- 模型填 `gemini-decision-2`（中转站可能写作 `google/gemini-decision-2`）时，会自动换用 Gemini 的决策接口，从约 250 个常用表情里挑；接口地址照常填写，中转站需要支持 `/v1/decisions`
 - 接口地址指向本机（localhost / 127.0.0.1）时，Key 可留空
 
 识别范围为最终贴纸区域（已应用裁切、圆角和镜像）；视频取若干帧拼成一张图。

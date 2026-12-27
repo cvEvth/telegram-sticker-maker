@@ -131,6 +131,7 @@ Open "Settings" → "AI emoji" and enter the API address, API Key and model name
 
 - An empty model name uses `gemini-3.5-flash-lite`
 - An empty API address uses the official OpenAI address; for Gemini, enter `https://generativelanguage.googleapis.com/v1beta/openai/`
+- With `gemini-decision-2` as the model (relays may call it `google/gemini-decision-2`) the app switches to Gemini’s decision API and chooses from about 250 common emoji. The API address stays the same; a relay must support `/v1/decisions`
 - If the API address points to the local machine (localhost / 127.0.0.1), the key may be empty
 
 Recognition uses the final sticker area (with crop, rounded corners and mirroring applied); for videos, several frames are combined into one image.

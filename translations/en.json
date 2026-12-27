@@ -426,6 +426,7 @@
   "裁切居中": "Center crop",
   "裁切开关 (C)": "Crop on or off (C)",
   "裁切比例": "Crop ratio",
+  "要选能看图的模型。填 gemini-decision-2 时会自动换用它的决策接口，从约 250 个常用表情里挑。": "Pick a model that can read images. With gemini-decision-2 the app switches to its decision API and chooses from about 250 common emoji.",
   "视频、动图、图片、文件夹，以及导出过的 zip / json 都可以": "Videos, GIFs, images, folders and exported zip / json files all work",
   "视频只有 {length}": "The video is only {length} long",
   "解压 {name} 失败": "Couldn’t unzip {name}",

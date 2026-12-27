@@ -135,6 +135,7 @@ component AiPage {
             }
             Group {
                 title: T.t("模型名称");
+                hint: T.t("要选能看图的模型。填 gemini-decision-2 时会自动换用它的决策接口，从约 250 个常用表情里挑。");
                 model := TextField { label: T.t("模型名称"); text: Prefs.ai-model; accepted => { save(); } left => { save(); } }
             }
             Group {

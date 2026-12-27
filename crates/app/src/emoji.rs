@@ -235,6 +235,12 @@ mod tests {
     }
 
     #[test]
+    fn ai_choices_are_in_the_panel() {
+        let missing: Vec<&str> = tsm_core::ai_emoji::choices().filter(|c| !table().iter().any(|e| e.symbol == *c)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
+
+    #[test]
     fn toggling() {
         assert_eq!(toggled("", "😀").as_deref(), Some("😀"));
         assert_eq!(toggled("😀❤️", "😀").as_deref(), Some("❤️"));
