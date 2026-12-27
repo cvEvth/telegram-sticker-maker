@@ -514,6 +514,8 @@ impl App {
     pub fn editor_thumb_ready(&mut self) {
         if let Some(t) = self.clip() {
             self.sync_result(&t);
+            let clips: Vec<_> = self.editor.ids.iter().filter_map(|id| self.doc.get(id)).cloned().collect();
+            self.sync_clips(&clips);
         }
     }
 
