@@ -1,7 +1,7 @@
 // 设置。所有改动立即生效，没有“保存”按钮。
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner } from "widgets.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Chip, Toggle, Slider, TextField, Scroll, Spinner, OptionList, OptionStyle } from "widgets.slint";
 import { Prefs, Main } from "api.slint";
 import { Dialog, OutputForm } from "layers.slint";
 
@@ -133,7 +133,6 @@ component EditPage {
 component AiPage {
     private property <bool> listing;
     private property <int> cursor: -1;
-    private property <length> line: 32px;
     // 列表浮在页面上，紧贴输入框下沿
     private property <length> field-y: model.absolute-position.y - root.absolute-position.y;
     private property <length> field-end: field-y + model.height;
@@ -195,7 +194,7 @@ component AiPage {
         x: 0;
         y: root.field-end + 5px;
         width: model.width;
-        height: self.ready && Prefs.ai-models.length > 0 ? min(root.height - self.y - 4px, min(8, Prefs.ai-models.length) * root.line + 12px) : 52px;
+        height: self.ready && Prefs.ai-models.length > 0 ? min(root.height - self.y - 4px, min(8, Prefs.ai-models.length) * OptionStyle.line + 12px) : 52px;
         border-radius: Theme.r-md;
         background: Theme.raised;
         border-width: 1px;
@@ -204,37 +203,16 @@ component AiPage {
         drop-shadow-offset-y: 7px;
         drop-shadow-color: Theme.shadow;
         TouchArea { }
-        if self.ready && Prefs.ai-models.length > 0: list := ListView {
+        if self.ready && Prefs.ai-models.length > 0: OptionList {
             x: 6px;
             y: 6px;
             width: parent.width - 12px;
             height: parent.height - 12px;
-            // 展开时露出当前用的模型，前面留两行；筛选结果变了就回到开头
-            init => { self.content-y = -clamp((Prefs.ai-model-at - 2) * root.line, 0px, max(0px, Prefs.ai-models.length * root.line - self.height)); }
-            private property <int> count: Prefs.ai-models.length;
-            changed count => { self.content-y = 0px; }
-            private property <int> cursor: root.cursor;
-            changed cursor => {
-                if (self.cursor >= 0) {
-                    self.content-y = -clamp(-self.content-y, (self.cursor + 1) * root.line - self.visible-height, self.cursor * root.line);
-                }
-            }
-            for name[i] in Prefs.ai-models: Rectangle {
-                height: root.line;
-                border-radius: Theme.r-md - 3px;
-                background: i == root.cursor ? Theme.accent-bg : ta.has-hover ? Theme.hover : transparent;
-                accessible-role: list-item;
-                accessible-label: name;
-                accessible-action-default => { root.pick(name); }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 14px;
-                    spacing: 8px;
-                    Text { text: name; color: i == root.cursor ? Theme.accent-fg : Theme.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                    if name == Prefs.ai-model: VerticalLayout { alignment: center; Icon { source: Icons.check; color: Theme.accent-text; } }
-                }
-                ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(name); } }
-            }
+            options: Prefs.ai-models;
+            cursor: root.cursor;
+            current: Prefs.ai-model;
+            current-at: Prefs.ai-model-at;
+            picked(name) => { root.pick(name); }
         }
         if !self.ready || Prefs.ai-models.length == 0: HorizontalLayout {
             padding-left: 14px;

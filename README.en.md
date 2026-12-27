@@ -49,7 +49,7 @@
 
 - **Trim and crop**: drag the start and end points on a timeline with thumbnails, and cut several clips from one video; the crop box supports aspect-ratio lock, rounded corners, circles and mirroring; clips preview on loop
 - **Bulk changes**: set the crop ratio, corners, mirroring and mosaic for all selected stickers
-- **Emoji and keywords**: a searchable emoji panel (Chinese / English / Russian) with bulk assignment; an OpenAI-compatible vision model can pick emoji from the picture
+- **Emoji and keywords**: a searchable emoji panel (Chinese / English / Russian) with bulk assignment; keywords already used in the list are offered as you type; an OpenAI-compatible vision model can pick emoji from the picture
 
 ### 💡 Other
 

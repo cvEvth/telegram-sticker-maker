@@ -109,6 +109,24 @@ export global Inspector {
     callback next(int);
 }
 
+// 关键词候选：列表里其他贴纸用过的词。浮在窗口最上层，位置跟着正在输入的那一栏
+export global Words {
+    in property <bool> any;              // 有没有可选的词，不管筛选
+    in property <[string]> options;      // 筛选后的
+    callback filter(string);
+    callback complete(string, string) -> string;   // 用选中的词换掉正在打的最后一个词
+    callback leave() -> bool;            // 离开输入框时把打了一半的词也加上；返回能否清空
+    in property <int> flushes;           // 打了一半的词已经加到原来的贴纸上时加一，输入框随之清空
+    in-out property <bool> open;
+    in-out property <int> cursor: -1;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <string> picked;
+    in-out property <int> picks;         // 每选一次加一，通知输入框
+}
+
 export struct MenuEntry {
     text: string,
     icon: image,

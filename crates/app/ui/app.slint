@@ -1,13 +1,14 @@
 import { Palette } from "std-widgets.slint";
 import { Theme, T, Icons } from "theme.slint";
-import { Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView } from "api.slint";
+import { Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView, Words } from "api.slint";
 import { ShapeView } from "shape.slint";
 import { MainView } from "main_view.slint";
 import { EditorView, Editor, Clip, Tile, Tick } from "editor.slint";
+import { WordLayer } from "inspector.slint";
 import { Layers } from "layers.slint";
 import { SettingsLayer } from "settings.slint";
 import { Tips, TipLayer } from "widgets.slint";
-export { Theme, T, Icons, Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView, ShapeView, Editor, Clip, Tile, Tick }
+export { Theme, T, Icons, Grid, Inspector, Menu, Toasts, Main, Prefs, Card, CardState, MenuEntry, Toast, Layer, EmojiRow, MosaicView, Words, ShapeView, Editor, Clip, Tile, Tick }
 
 export component AppWindow inherits Window {
     title: "Telegram Sticker Maker";
@@ -26,7 +27,7 @@ export component AppWindow inherits Window {
 
     // 换页或开关弹层时，提示所在的按钮可能已经不在了
     private property <int> place: Main.page * 100 + (Main.layer == Layer.none ? 0 : 10) + (Menu.open ? 1 : 0);
-    changed place => { Tips.text = ""; }
+    changed place => { Tips.text = ""; Words.open = false; }
 
     private property <int> tick: Main.focus-tick;
     changed tick => { keys.focus(); }
@@ -42,6 +43,7 @@ export component AppWindow inherits Window {
         MainView { width: 100%; height: 100%; visible: Main.page == 0; }
         if Main.page == 1: EditorView { width: 100%; height: 100%; }
         if Main.layer == Layer.settings: SettingsLayer { width: 100%; height: 100%; }
+        WordLayer { width: 100%; height: 100%; }
         Layers { width: 100%; height: 100%; }
         TipLayer { width: 100%; height: 100%; }
     }
