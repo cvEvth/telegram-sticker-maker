@@ -233,7 +233,11 @@ impl App {
         let stamp = self.stamps.get(&t.input_path).copied().flatten().unwrap_or_default();
         let key = |t: &StickerTask| result_key(t, stamp, self.settings.output_mode, self.settings.encode_preset);
         match self.tiling(t) {
-            Some(m) => m.tiles().map(|crop| key(&m.piece(t, crop))).collect(),
+            // 各块的画面来自同一张，改了什么都要一起重来
+            Some(m) => {
+                let whole = key(&m.whole(t));
+                (0..m.count()).map(|i| format!("{whole}-{}x{}-{i}", m.cols, m.rows)).collect()
+            }
             None => vec![key(t)],
         }
     }
@@ -245,10 +249,7 @@ impl App {
             .iter()
             .map(|t| {
                 let parts = self.parts_of(t);
-                let key = match self.tiling(t) {
-                    Some(m) => format!("{}*{}x{}", parts[0], m.cols, m.rows),
-                    None => parts[0].clone(),
-                };
+                let key = parts[0].clone();
                 let sizes: Vec<u64> = parts.iter().filter_map(|k| self.results.get(k)).map(|e| e.size).collect();
                 let missing = self.is_missing(t);
                 let mut s = Status { state: CardState::Pending, note: String::new(), size: 0, largest: 0, progress: 0.0, key, parts };

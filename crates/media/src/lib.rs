@@ -9,6 +9,7 @@ pub mod player;
 pub mod probe;
 pub mod reader;
 pub mod render;
+pub mod sheet;
 pub mod stills;
 pub mod webp;
 

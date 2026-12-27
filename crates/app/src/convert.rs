@@ -13,10 +13,12 @@ use tsm_core::output_naming::{split_into_sets, sticker_file_name};
 use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 use tsm_media::encoder::{self, Encoded, Request};
+use tsm_media::sheet::{Shared, Tile};
 use tsm_media::{Cancel, cancel_flag};
 use tsm_services::packager::{self, Item, Packaged};
 
 use crate::app::{App, ToastAction, post, spawn, with};
+use crate::grid::Status;
 use crate::pool::Pool;
 use crate::results::stamp_of;
 use crate::*;
@@ -29,6 +31,8 @@ struct Job {
     id: String,
     cancel: Cancel,
     progress: f32,
+    /// 占用的份额：拼图的一块只有 100 像素、不用解码，算一份，其他算两份
+    weight: usize,
 }
 
 struct Batch {
@@ -51,6 +55,8 @@ pub struct Converter {
     threads: i32,
     /// 结果 → 正在转换它的任务；拼图的每一块各是一个
     jobs: HashMap<String, Job>,
+    /// 正在转的拼图 → 各块共用的画面，转完就放掉
+    sheets: HashMap<String, Arc<Shared>>,
     /// 参数 → 失败原因；改了参数自然就不算失败了
     failures: HashMap<String, String>,
     /// 本次运行中转换成功过的贴纸
@@ -70,10 +76,11 @@ impl Converter {
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
         let parallel = (cores / 4).clamp(1, 4);
         Self {
-            pool: Pool::new("转换", parallel),
+            pool: Pool::new("转换", parallel * 2),
             parallel,
             threads: (cores / parallel).clamp(1, 8) as i32,
             jobs: HashMap::new(),
+            sheets: HashMap::new(),
             failures: HashMap::new(),
             done_before: HashSet::new(),
             batch: None,
@@ -220,11 +227,23 @@ impl App {
                 waiting.extend(left);
             }
         }
-        let free = self.converter.parallel.saturating_sub(self.converter.jobs.len());
-        let started = free.min(waiting.len());
-        for &(i, part) in &waiting[..started] {
-            self.launch(i, part);
+        let mut free = (self.converter.parallel * 2).saturating_sub(self.converter.jobs.values().map(|j| j.weight).sum());
+        let mut started = 0;
+        for &(i, part) in &waiting {
+            let weight = if self.status[i].parts.len() > 1 { 1 } else { 2 };
+            if weight > free {
+                break;
+            }
+            free -= weight;
+            started += 1;
+            self.launch(i, part, weight);
         }
+        let (jobs, status) = (&self.converter.jobs, &self.status);
+        let used = |key: &String| {
+            let running = |s: &Status| s.parts.iter().any(|p| jobs.contains_key(p));
+            waiting[started..].iter().any(|(i, _)| status[*i].key == *key) || status.iter().any(|s| s.key == *key && running(s))
+        };
+        self.converter.sheets.retain(|key, _| used(key));
         // 要看的那张已经全部派出去了
         let wanted = self.converter.wanted.as_ref().and_then(|id| self.doc.index_of(id));
         if !unsettled && wanted.is_none_or(|w| waiting[started..].iter().all(|(i, _)| *i != w)) {
@@ -243,24 +262,25 @@ impl App {
         }
     }
 
-    fn launch(&mut self, index: usize, part: usize) {
+    fn launch(&mut self, index: usize, part: usize, weight: usize) {
         let mut task = self.doc.tasks()[index].clone();
         let key = self.status[index].parts[part].clone();
         // 两张一模一样的贴纸共用一份结果
         if self.converter.jobs.contains_key(&key) {
             return;
         }
-        if let Some(m) = self.tiling(&task)
-            && let Some(crop) = m.tiles().nth(part)
-        {
-            task = Arc::new(m.piece(&task, crop));
-        }
+        // 拼图的各块共用一份画面
+        let tiling = self.tiling(&task);
+        let shared = tiling.map(|m| {
+            task = Arc::new(m.whole(&task));
+            self.converter.sheets.entry(self.status[index].key.clone()).or_default().clone()
+        });
         let cancel = cancel_flag();
         let extension = task.output_extension();
         let output = self.results.path_for(&key, extension);
         let (mode, preset, threads) = (self.settings.output_mode, self.settings.encode_preset, self.converter.threads);
         let stamp = self.stamps.get(&task.input_path).copied().flatten();
-        self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0 });
+        self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0, weight });
         self.converter.pool.run(move || {
             let now = stamp_of(&task.input_path);
             if now != stamp {
@@ -274,15 +294,16 @@ impl App {
             }
             let _ = std::fs::create_dir_all(output.parent().unwrap());
             let mut last = Instant::now();
-            let part = key.clone();
+            let name = key.clone();
             let mut report = |progress: f32, _: &str| {
                 if last.elapsed() >= Duration::from_millis(90) {
                     last = Instant::now();
-                    let part = part.clone();
-                    post(move |a| a.job_progress(&part, progress));
+                    let name = name.clone();
+                    post(move |a| a.job_progress(&name, progress));
                 }
             };
-            let request = Request { task: &task, mode, preset, output: &output, threads };
+            let tile = tiling.zip(shared.as_deref()).map(|(m, shared)| Tile { shared, cols: m.cols, rows: m.rows, index: part });
+            let request = Request { task: &task, mode, preset, output: &output, threads, tile };
             let result = std::panic::catch_unwind(AssertUnwindSafe(|| encoder::encode(&request, &cancel, &mut report)));
             let result = match result {
                 Ok(Ok(done)) => Ok(done),
@@ -326,7 +347,7 @@ impl App {
                     b.done += 1;
                 }
                 self.results.insert(key, extension, &done);
-                let complete = |s: &crate::grid::Status| s.parts.iter().all(|k| self.results.get(k).is_some());
+                let complete = |s: &Status| s.parts.iter().all(|k| self.results.get(k).is_some());
                 if self.status_of(&task.id).is_some_and(complete) {
                     self.converter.done_before.insert(task.id.clone());
                 }

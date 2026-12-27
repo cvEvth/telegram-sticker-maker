@@ -6,6 +6,7 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use tsm_core::encode_plan::{self, Plan, RetryState, Verdict};
@@ -17,7 +18,8 @@ use tsm_core::{tr, webm_duration};
 use crate::av::{self, Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
 use crate::ffi::*;
 use crate::reader::{Options, Reader};
-use crate::render::{Renderer, content_size, spec_for};
+use crate::render::{Renderer, content_size, render_clip, spec_for};
+use crate::sheet::{Sheet, Tile};
 use crate::webp;
 
 pub struct Request<'a> {
@@ -28,6 +30,8 @@ pub struct Request<'a> {
     pub output: &'a Path,
     /// 这个任务可以用的线程数
     pub threads: i32,
+    /// 只要表情拼图里的一块；这时 `task` 是整张
+    pub tile: Option<Tile<'a>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,22 +80,45 @@ fn commit(output: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<u64>
 
 // ------------------------------------------------------------------ 视频
 
+/// 定下编码参数；`source` 是裁切后的画面尺寸
+pub(crate) fn plan_for(
+    task: &StickerTask,
+    source: Size,
+    mode: OutputMode,
+    preset: EncodePreset,
+    threads: i32,
+    cancel: &Cancel,
+) -> Result<Plan> {
+    let duration = task.effective_duration();
+    let motion = if duration > encode_plan::SHORT_CLIP_SECONDS { measure_motion(task, threads, cancel)? } else { None };
+    Ok(encode_plan::plan(&encode_plan::Input { source, source_fps: normalize_frame_rate(task.info.fps), duration, mode, preset, motion }))
+}
+
+/// 拼图共用的画面；还没有就现在准备
+fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Arc<Sheet>> {
+    // 其他块都在等这一份，多用些线程
+    let threads = (request.threads * 2).min(8);
+    let label = tr!("处理画面...");
+    let sheet = tile
+        .shared
+        .get(|| Sheet::prepare(request.task, tile, request.preset, threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label)))?;
+    check(cancel)?;
+    Ok(sheet)
+}
+
 fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
     let task = request.task;
     let duration = task.effective_duration();
-    let mut input = encode_plan::Input {
-        source: content_size(task),
-        source_fps: normalize_frame_rate(task.info.fps),
-        duration,
-        mode: request.mode,
-        preset: request.preset,
-        motion: None,
+    let sheet = request.tile.as_ref().map(|t| Ok((sheet_of(request, t, cancel, progress)?, t.index))).transpose()?;
+    let plan = match sheet.as_ref().and_then(|(s, _)| s.plan.clone()) {
+        Some(plan) => plan,
+        None => {
+            if duration > encode_plan::SHORT_CLIP_SECONDS {
+                progress(0.02, &tr!("分析画面运动..."));
+            }
+            plan_for(task, content_size(task), request.mode, request.preset, request.threads, cancel)?
+        }
     };
-    if duration > encode_plan::SHORT_CLIP_SECONDS {
-        progress(0.02, &tr!("分析画面运动..."));
-        input.motion = measure_motion(task, request.threads, cancel)?;
-    }
-    let plan = encode_plan::plan(&input);
     let mut state = RetryState { fps: plan.fps, bitrate_kbps: plan.bitrate_kbps, ..Default::default() };
 
     let mut clip: Option<Clip> = None;
@@ -107,7 +134,10 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         if clip.as_ref().is_none_or(|c| (c.fps - state.fps).abs() > 1e-6) {
             let label = join(&note, &tr!("处理画面..."));
             let to = from + (0.95 - from) * 0.3;
-            clip = Some(Clip::prepare(request, &plan, state.fps, cancel, &mut |f| progress(from + (to - from) * f, &label))?);
+            clip = Some(match &sheet {
+                Some((sheet, index)) => Clip::of_tile(sheet, *index, plan.canvas, state.fps),
+                None => Clip::prepare(request, &plan, state.fps, cancel, &mut |f| progress(from + (to - from) * f, &label))?,
+            });
             stats = None;
             from = to;
         }
@@ -181,6 +211,8 @@ fn join(note: &str, text: &str) -> String {
 struct Clip {
     frames: Vec<Frame>,
     spill: Option<File>,
+    /// 属于拼图时：共用的画面、第几块、用哪几帧
+    tile: Option<(Arc<Sheet>, usize, Vec<usize>)>,
     count: usize,
     fps: f64,
     size: Size,
@@ -190,71 +222,47 @@ struct Clip {
 
 impl Clip {
     fn prepare(request: &Request<'_>, plan: &Plan, fps: f64, cancel: &Cancel, progress: &mut dyn FnMut(f32)) -> Result<Self> {
-        let task = request.task;
-        let (start, duration) = (task.start(), plan.duration);
-        let spec = spec_for(task, plan.content, plan.canvas, plan_preset(plan), false);
+        let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(plan), false);
         let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
-        let mut reader = Reader::open(Path::new(&task.input_path), Options { threads: request.threads, audio: false }, cancel)?;
-        let mut renderer = Renderer::new(&spec, task, reader.rotation, request.threads.min(4));
-        let mut clip = Self { frames: Vec::new(), spill: None, count: 0, fps, size: plan.canvas, format, frame_bytes: 0 };
-
-        // 第 n 格显示 (n+0.5)/fps 之前开始的最后一帧，与 FFmpeg 的 fps 滤镜一致。
-        // 先选帧再处理，用不到的画面不缩放
-        let total = ((duration * fps - 1e-3).ceil() as usize).max(1);
-        let mut slot = 0;
-        reader.seek(start)?;
-        let mut current = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
-        while slot < total {
-            let following = reader.next_frame()?;
-            let limit = following.as_ref().map_or(f64::INFINITY, |f| f.at - start);
-            let ends = if following.is_none() { current.end - start } else { f64::INFINITY };
-            while slot < total && (slot as f64 + 0.5) / fps <= limit {
-                // 画面比片段短时不用最后一帧凑数，但至少留一张
-                if slot > 0 && slot as f64 / fps >= ends {
-                    slot = total;
-                    break;
-                }
-                renderer.push(&current.frame, slot as f64 / fps)?;
-                slot += 1;
-                clip.collect(&mut renderer)?;
-            }
-            progress(slot as f32 / total as f32);
-            match following {
-                Some(f) => current = f,
-                None => break,
-            }
-        }
-        renderer.finish()?;
-        clip.collect(&mut renderer)?;
-        if clip.count == 0 {
-            return Err(Error::new(tr!("无法读取画面"), 0));
-        }
+        let mut clip = Self { frames: Vec::new(), spill: None, tile: None, count: 0, fps, size: plan.canvas, format, frame_bytes: 0 };
+        render_clip(request.task, &spec, plan.duration, fps, request.threads, cancel, progress, &mut |f| clip.add(f))?;
         Ok(clip)
     }
 
-    fn collect(&mut self, renderer: &mut Renderer) -> Result<()> {
-        while let Some((frame, _)) = renderer.pull()? {
-            if self.frame_bytes == 0 {
-                self.frame_bytes = frame.bytes();
-            }
-            self.count += 1;
-            if self.spill.is_none() && (self.frames.len() + 1) * self.frame_bytes <= MEMORY_LIMIT {
-                self.frames.push(frame);
-                continue;
-            }
-            let disk = |e: std::io::Error| Error::new(tr!("无法写入临时文件: {reason}", reason = e), 0);
-            if self.spill.is_none() {
-                self.spill = Some(tempfile::tempfile().map_err(disk)?);
-            }
-            let mut raw = Vec::new();
-            frame.write_raw(&mut raw);
-            self.spill.as_mut().unwrap().write_all(&raw).map_err(disk)?;
+    /// 拼图里的一块，画面在 `sheet` 里
+    fn of_tile(sheet: &Arc<Sheet>, index: usize, size: Size, fps: f64) -> Self {
+        let order = sheet.frames_at(fps);
+        let (count, format) = (order.len(), sheet.format_of(index));
+        Self { frames: Vec::new(), spill: None, tile: Some((sheet.clone(), index, order)), count, fps, size, format, frame_bytes: 0 }
+    }
+
+    fn add(&mut self, frame: Frame) -> Result<()> {
+        if self.frame_bytes == 0 {
+            self.frame_bytes = frame.bytes();
         }
-        Ok(())
+        self.count += 1;
+        if self.spill.is_none() && (self.frames.len() + 1) * self.frame_bytes <= MEMORY_LIMIT {
+            self.frames.push(frame);
+            return Ok(());
+        }
+        let disk = |e: std::io::Error| Error::new(tr!("无法写入临时文件: {reason}", reason = e), 0);
+        if self.spill.is_none() {
+            self.spill = Some(tempfile::tempfile().map_err(disk)?);
+        }
+        let mut raw = Vec::new();
+        frame.write_raw(&mut raw);
+        self.spill.as_mut().unwrap().write_all(&raw).map_err(disk)
     }
 
     /// 从头依次给出每一帧
     fn each(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
+        if let Some((sheet, index, order)) = &self.tile {
+            let mut raw = Vec::new();
+            for (i, &at) in order.iter().enumerate() {
+                sheet.read(*index, at, &mut raw)?;
+                f(i, &Frame::read_raw(self.format, self.size.w, self.size.h, &raw))?;
+            }
+        }
         for (i, frame) in self.frames.iter().enumerate() {
             f(i, frame)?;
         }
@@ -271,7 +279,7 @@ impl Clip {
     }
 }
 
-fn plan_preset(plan: &Plan) -> EncodePreset {
+pub(crate) fn plan_preset(plan: &Plan) -> EncodePreset {
     if plan.two_pass { EncodePreset::Quality } else { EncodePreset::Fast }
 }
 
@@ -312,7 +320,8 @@ fn open_encoder(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, pass
         bitrate: i64::from(state.bitrate_kbps) * 1000,
         // 只在开头放一个关键帧
         gop: clip.count as i32 + 1,
-        threads: threads.clamp(1, 8),
+        // 画面这么小，分给多个线程反而更慢
+        threads: if clip.size.w <= 128 { 1 } else { threads.clamp(1, 8) },
         options,
         pass,
     })
@@ -418,16 +427,21 @@ fn measure_motion(task: &StickerTask, threads: i32, cancel: &Cancel) -> Result<O
 
 fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
     let task = request.task;
-    let content = encode_plan::static_content_size(content_size(task), request.mode);
-    let canvas = encode_plan::canvas_size(content, request.mode);
     let limit = encode_plan::static_limit_bytes(request.mode) as usize;
 
     progress(0.05, &tr!("处理画面..."));
-    let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
-    let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
-    let spec = spec_for(task, content, canvas, request.preset, true);
-    let image = Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?.packed(4);
-    drop((reader, shot));
+    let (canvas, image) = if let Some(tile) = &request.tile {
+        let mut raw = Vec::new();
+        sheet_of(request, tile, cancel, progress)?.read(tile.index, 0, &mut raw)?;
+        (Size::new(spec::EMOJI_SIDE, spec::EMOJI_SIDE), raw)
+    } else {
+        let content = encode_plan::static_content_size(content_size(task), request.mode);
+        let canvas = encode_plan::canvas_size(content, request.mode);
+        let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
+        let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
+        let spec = spec_for(task, content, canvas, request.preset, true);
+        (canvas, Renderer::new(&spec, task, reader.rotation, 0).once(&shot.frame)?.packed(4))
+    };
 
     progress(0.3, &tr!("压缩图片..."));
     let (data, summary) = smallest_loss(limit, |mode| {

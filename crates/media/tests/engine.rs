@@ -13,6 +13,7 @@ use tsm_core::webm_duration;
 use tsm_media::encoder::{Request, encode};
 use tsm_media::player::{Player, Update};
 use tsm_media::reader::{Options, Reader};
+use tsm_media::sheet::{Shared, Tile};
 use tsm_media::{cancel_flag, export, probe::probe, stills};
 
 const PATTERN: &str = "geq=lum='20+mod(N,25)*8':cb=128:cr=128";
@@ -159,9 +160,19 @@ fn filmstrip_gives_each_requested_moment() {
 }
 
 fn convert(t: &StickerTask, mode: OutputMode, preset: EncodePreset, name: &str) -> (PathBuf, tsm_media::encoder::Encoded) {
+    convert_part(t, mode, preset, name, None)
+}
+
+fn convert_part(
+    t: &StickerTask,
+    mode: OutputMode,
+    preset: EncodePreset,
+    name: &str,
+    tile: Option<Tile<'_>>,
+) -> (PathBuf, tsm_media::encoder::Encoded) {
     let output = file(name);
     let mut last = 0.0;
-    let request = Request { task: t, mode, preset, output: &output, threads: 4 };
+    let request = Request { task: t, mode, preset, output: &output, threads: 4, tile };
     let done = encode(&request, &cancel_flag(), &mut |f, text| {
         assert!(f >= last - 1e-4 && f <= 1.0 && !text.is_empty(), "进度倒退 {last} → {f}");
         last = f;
@@ -238,14 +249,15 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
         }
         let m = Mosaic::of(&t).unwrap();
         let side = m.side.min(100) as usize;
-        let whole = stills::thumbnail(&m.whole(&t), side as i32 * cols.max(rows), &cancel_flag()).unwrap();
+        let all = m.whole(&t);
+        let shared = Shared::default();
+        let whole = stills::thumbnail(&all, side as i32 * cols.max(rows), &cancel_flag()).unwrap();
         assert_eq!((whole.width, whole.height), ((cols as usize * side) as u32, (rows as usize * side) as u32));
         let (mut alpha_error, mut color_error, mut opaque) = (0.0, 0.0, 0);
-        for (i, crop) in m.tiles().enumerate() {
-            let piece = m.piece(&t, crop);
-            let extension = t.output_extension();
-            let (path, done) =
-                convert(&piece, OutputMode::Emoji, EncodePreset::Fast, &format!("tile-{name}-{radius}-{cols}-{i}.{extension}"));
+        for i in 0..m.count() {
+            let tile = Tile { shared: &shared, cols, rows, index: i };
+            let output = format!("tile-{name}-{radius}-{cols}-{i}.{}", t.output_extension());
+            let (path, done) = convert_part(&all, OutputMode::Emoji, EncodePreset::Fast, &output, Some(tile));
             assert!(done.size <= 64 * 1024 && done.canvas == Size::new(100, 100));
             let tile = StickerTask::from_media(path.to_string_lossy(), probe(&path).unwrap());
             let picture = stills::thumbnail(&tile, side as i32, &cancel_flag()).unwrap();
@@ -264,6 +276,31 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
         println!("{name} {cols}x{rows} {radius}: {:.2} {:.2} {opaque}", alpha_error / pixels, color_error / pixels);
         assert_eq!(opaque, solid, "{name} {cols}x{rows} {radius}");
         assert!(alpha_error / pixels < 2.0 && color_error / pixels < 8.0);
+    }
+}
+
+/// 整张画面太大、放不进内存时走临时文件，每块仍要拿到自己的画面
+#[test]
+fn long_mosaic_keeps_every_frame_in_order() {
+    let mut t = task("main.mp4");
+    t.mosaic = Some((12, 8));
+    let m = Mosaic::of(&t).unwrap();
+    let (all, shared) = (m.whole(&t), Shared::default());
+    for index in [0, 50, m.count() - 1] {
+        let tile = Tile { shared: &shared, cols: m.cols, rows: m.rows, index };
+        let (path, _) = convert_part(&all, OutputMode::Emoji, EncodePreset::Fast, &format!("long-{index}.webm"), Some(tile));
+        let mut reader = Reader::open(&path, Options::default(), &cancel_flag()).unwrap();
+        let mut times = 0;
+        while let Some(f) = reader.next_frame().unwrap() {
+            times += 1;
+            if times % 20 == 10 {
+                let mut raw = Vec::new();
+                f.frame.append_part(40, 40, Size::new(2, 2), &mut raw);
+                let shown = ((f64::from(raw[0]) - 20.0) / 8.0).round() as i32;
+                assert_eq!(shown, (times - 1) % 25, "第 {index} 块第 {times} 帧");
+            }
+        }
+        assert_eq!(times, 180);
     }
 }
 
@@ -293,7 +330,7 @@ fn cancelled_encode_leaves_nothing_behind() {
     let t = task("main.mp4");
     let output = file("cancelled.webm");
     let cancel = cancel_flag();
-    let request = Request { task: &t, mode: OutputMode::Sticker, preset: EncodePreset::Quality, output: &output, threads: 4 };
+    let request = Request { task: &t, mode: OutputMode::Sticker, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
     let result = encode(&request, &cancel, &mut |f, _| {
         if f > 0.5 {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);

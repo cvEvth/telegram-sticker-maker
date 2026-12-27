@@ -1,12 +1,15 @@
 //! 贴纸画面的变换：摆正、镜像、裁切、缩放、降噪、圆角。滤镜图在收到第一帧时按它的格式建立。
 
+use std::path::Path;
+
 use tsm_core::filter_graph::{self, Spec};
-use tsm_core::model::{Rect, Size, StickerTask};
+use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::EncodePreset;
 use tsm_core::tr;
 
-use crate::av::{Error, Frame, Graph, Pull, Result, Rotation, Source, q2d};
+use crate::av::{Cancel, Error, Frame, Graph, Pull, Result, Rotation, Source, q2d};
 use crate::ffi::{AV_PIX_FMT_GRAY8, TIME_BASE_Q};
+use crate::reader::{Options, Reader};
 
 /// 裁切后的画面尺寸
 pub fn content_size(task: &StickerTask) -> Size {
@@ -30,15 +33,60 @@ pub fn spec_for(task: &StickerTask, scale: Size, canvas: Size, preset: EncodePre
     }
 }
 
-/// 圆角遮罩。画面只是一大块圆角图形的一部分时，按整个图形来画，取自己那一块
-fn mask_of(task: &StickerTask, scale: Size) -> Vec<u8> {
-    let (Some(whole), Some(part)) = (task.rounded, task.crop) else {
-        return filter_graph::round_mask(scale, task.crop_radius);
+/// 依次给出片段里的每一帧：按 `fps` 一格一张，已经处理成 `spec` 的样子
+#[allow(clippy::too_many_arguments)]
+pub fn render_clip(
+    task: &StickerTask,
+    spec: &Spec,
+    duration: f64,
+    fps: f64,
+    threads: i32,
+    cancel: &Cancel,
+    progress: &mut dyn FnMut(f32),
+    each: &mut dyn FnMut(Frame) -> Result<()>,
+) -> Result<()> {
+    let unreadable = || Error::new(tr!("无法读取画面"), 0);
+    let start = task.start();
+    let mut reader = Reader::open(Path::new(&task.input_path), Options { threads, audio: false }, cancel)?;
+    let mut renderer = Renderer::new(spec, task, reader.rotation, threads.min(4));
+    let mut any = false;
+    let mut drain = |renderer: &mut Renderer| -> Result<()> {
+        while let Some((frame, _)) = renderer.pull()? {
+            any = true;
+            each(frame)?;
+        }
+        Ok(())
     };
-    let (kx, ky) = (f64::from(scale.w) / f64::from(part.w), f64::from(scale.h) / f64::from(part.h));
-    let to = |v: i32, k: f64| (f64::from(v) * k).round() as i32;
-    let area = Rect::new(to(part.x - whole.x, kx), to(part.y - whole.y, ky), scale.w, scale.h);
-    filter_graph::round_mask_part(Size::new(to(whole.w, kx), to(whole.h, ky)), task.crop_radius, area)
+
+    // 第 n 格显示 (n+0.5)/fps 之前开始的最后一帧，与 FFmpeg 的 fps 滤镜一致。
+    // 先选帧再处理，用不到的画面不缩放
+    let total = ((duration * fps - 1e-3).ceil() as usize).max(1);
+    let mut slot = 0;
+    reader.seek(start)?;
+    let mut current = reader.next_frame()?.ok_or_else(unreadable)?;
+    while slot < total {
+        let following = reader.next_frame()?;
+        let limit = following.as_ref().map_or(f64::INFINITY, |f| f.at - start);
+        let ends = if following.is_none() { current.end - start } else { f64::INFINITY };
+        while slot < total && (slot as f64 + 0.5) / fps <= limit {
+            // 画面比片段短时不用最后一帧凑数，但至少留一张
+            if slot > 0 && slot as f64 / fps >= ends {
+                slot = total;
+                break;
+            }
+            renderer.push(&current.frame, slot as f64 / fps)?;
+            slot += 1;
+            drain(&mut renderer)?;
+        }
+        progress(slot as f32 / total as f32);
+        match following {
+            Some(f) => current = f,
+            None => break,
+        }
+    }
+    renderer.finish()?;
+    drain(&mut renderer)?;
+    if any { Ok(()) } else { Err(unreadable()) }
 }
 
 pub struct Renderer {
@@ -54,7 +102,13 @@ impl Renderer {
         let head = if upright.is_empty() { "[in0]".to_owned() } else { format!("[in0]{upright},") };
         let description = filter_graph::build(spec).replacen("[0:v]", &head, 1).replacen("[1:v]", "[in1]", 1);
         let mask = spec.round_mask.then(|| {
-            let mut f = Frame::from_packed(AV_PIX_FMT_GRAY8, spec.scale.w, spec.scale.h, 1, &mask_of(task, spec.scale));
+            let mut f = Frame::from_packed(
+                AV_PIX_FMT_GRAY8,
+                spec.scale.w,
+                spec.scale.h,
+                1,
+                &filter_graph::round_mask(spec.scale, task.crop_radius),
+            );
             f.set_pts(0);
             f
         });

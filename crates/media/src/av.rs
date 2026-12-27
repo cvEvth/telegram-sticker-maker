@@ -6,6 +6,7 @@ use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use tsm_core::model::Size;
 use tsm_core::{tr, tr_key};
 
 use crate::ffi::*;
@@ -278,6 +279,26 @@ impl Frame {
                 r.height,
                 1,
             );
+        }
+    }
+
+    /// 把其中一块接到 `out` 后面，排列和 `write_raw` 一样。位置和尺寸都要是偶数
+    pub fn append_part(&self, x: i32, y: i32, size: Size, out: &mut Vec<u8>) {
+        // 第几个平面、比画面小几倍、每个像素几个字节
+        let planes: &[(usize, i32, i32)] = match self.format() {
+            AV_PIX_FMT_RGBA => &[(0, 1, 4)],
+            AV_PIX_FMT_YUV420P => &[(0, 1, 1), (1, 2, 1), (2, 2, 1)],
+            AV_PIX_FMT_YUVA420P => &[(0, 1, 1), (1, 2, 1), (2, 2, 1), (3, 1, 1)],
+            other => unreachable!("不支持的像素格式 {other}"),
+        };
+        assert!(x >= 0 && y >= 0 && x + size.w <= self.width() && y + size.h <= self.height());
+        let r = self.raw();
+        for &(plane, shrink, bytes) in planes {
+            for row in y / shrink..(y + size.h) / shrink {
+                let at = row as isize * r.linesize[plane] as isize + (x / shrink * bytes) as isize;
+                // SAFETY: 范围已检查在画面以内
+                out.extend_from_slice(unsafe { std::slice::from_raw_parts(r.data[plane].offset(at), (size.w / shrink * bytes) as usize) });
+            }
         }
     }
 
