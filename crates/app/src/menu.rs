@@ -20,6 +20,7 @@ pub enum Action {
     Ai,
     ConvertSelected,
     Duplicate,
+    Mosaic,
     ShowSource,
     Relink,
     SelectAll,
@@ -93,6 +94,7 @@ impl App {
         items.push(Item { enabled: !self.converter.is_busy(), ..item(Action::ConvertSelected, icons.get_package(), convert, "") });
         items.push(item(Action::Duplicate, icons.get_copy(), if n == 1 { tr!("复制一份") } else { tr!("各复制一份") }, "Ctrl+D"));
         if n == 1 && !missing {
+            items.push(item(Action::Mosaic, icons.get_grid(), tr!("切成表情拼图…"), ""));
             items.push(item(Action::ShowSource, icons.get_folder(), tr!("找到原文件"), ""));
         }
         items.push(line());
@@ -142,6 +144,7 @@ impl App {
             Action::Ai => self.start_ai(ids),
             Action::ConvertSelected => self.start_batch(Some(ids)),
             Action::Duplicate => self.duplicate(),
+            Action::Mosaic => self.open_mosaic(),
             Action::ShowSource => {
                 if let Some(t) = self.current_task() {
                     platform::reveal(t.input_path.as_ref());

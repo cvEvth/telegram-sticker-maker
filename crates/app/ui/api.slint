@@ -131,7 +131,27 @@ export global Toasts {
     callback close(int);
 }
 
-export enum Layer { none, settings, done, log, output }
+// 切成表情拼图
+export global MosaicView {
+    in property <image> picture;
+    in property <float> aspect: 1;       // 宽 / 高
+    in property <int> cols;
+    in property <int> rows;
+    in property <int> max-cols;
+    in property <int> max-rows;
+    // 第一块的位置和每块的大小，占画面的比例
+    in property <float> left;
+    in property <float> top;
+    in property <float> cell-w;
+    in property <float> cell-h;
+    in property <int> count;
+    in property <bool> small;            // 每块不足 100 像素
+    callback open();
+    callback lay(int, int);              // 列数、行数；行数 0 = 按原比例
+    callback apply();
+}
+
+export enum Layer { none, settings, done, log, output, mosaic }
 
 export global Main {
     in property <int> page;              // 0 列表  1 剪辑

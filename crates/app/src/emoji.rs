@@ -236,6 +236,7 @@ mod tests {
 
     #[test]
     fn ai_choices_are_in_the_panel() {
+        assert!(table().iter().any(|e| e.symbol == tsm_core::mosaic::TILE_EMOJI));
         let missing: Vec<&str> = tsm_core::ai_emoji::choices().filter(|c| !table().iter().any(|e| e.symbol == *c)).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }

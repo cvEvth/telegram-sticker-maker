@@ -89,6 +89,8 @@ pub struct App {
     pub last_dir: Option<PathBuf>,
     pub update_url: String,
     pub models: prefs::ModelList,
+    /// 正在切成拼图的那一张
+    pub mosaic: Option<String>,
     dirty: bool,
 }
 
@@ -164,6 +166,7 @@ impl App {
             last_dir: None,
             update_url: String::new(),
             models: prefs::ModelList::default(),
+            mosaic: None,
             dirty: false,
             ui,
             settings,

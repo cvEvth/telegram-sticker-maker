@@ -75,6 +75,10 @@ Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All p
 
 The right-click menu has more actions, such as letting AI pick emoji, converting only the selected stickers and exporting clips in original quality.
 
+### 🧩 Emoji mosaic
+
+Select an image, GIF or video, click "Split into emoji mosaic…" on the right and choose how many per row and how many rows. You get a set of 100×100 custom emoji; upload them as an emoji pack and send them in number order, row by row, to form the whole picture. For videos every tile plays the same segment, so the motion lines up.
+
 ### ✂️ Trim and crop
 
 One video can be cut into several clips, each with its own start and end, crop box, rounded corners, mirroring and emoji. On the timeline, drag either end of a clip to change its start or end, drag the middle to move the whole clip, and scroll the mouse wheel to zoom the timeline.

@@ -2,7 +2,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll } from "widgets.slint";
-import { Inspector, EmojiRow, Main } from "api.slint";
+import { Inspector, EmojiRow, Main, MosaicView } from "api.slint";
 
 component Field {
     in property <string> label;
@@ -212,6 +212,7 @@ component Details {
                 if Inspector.has-result && Inspector.count == 1: Button { icon: Icons.folder; has-icon: true; tip: T.t("找到成品文件"); clicked => { Inspector.reveal(); } }
                 Button { text: Inspector.count > 1 ? T.t("移除") : ""; icon: Icons.trash; has-icon: true; horizontal-stretch: Inspector.count > 1 ? 1 : 0; kind: ButtonKind.danger; tip: T.t("移除 (Del)"); clicked => { Inspector.remove(); } }
             }
+            if Inspector.count == 1 && !Inspector.missing: Button { text: T.t("切成表情拼图…"); icon: Icons.grid; has-icon: true; tip: T.t("一张大图切成多个小表情，按行发出来拼成整图"); clicked => { MosaicView.open(); } }
         }
     }
 }

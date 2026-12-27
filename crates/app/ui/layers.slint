@@ -2,7 +2,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
 import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Toggle } from "widgets.slint";
-import { Menu, MenuEntry, Toasts, Main, Layer, Prefs } from "api.slint";
+import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, MosaicView } from "api.slint";
 
 export component MenuLayer {
     if Menu.open: Rectangle {
@@ -254,6 +254,71 @@ component OutputLayer {
     }
 }
 
+component Stepper {
+    in property <string> text;
+    in property <int> value;
+    in property <int> max;
+    callback changed-to(int);
+    HorizontalLayout {
+        spacing: 6px;
+        Label { text: root.text; width: self.preferred-width + 6px; }
+        Button { text: "−"; pad: 12px; enabled: root.value > 1; tip: T.t("减少"); clicked => { root.changed-to(root.value - 1); } }
+        Text { width: 26px; text: root.value; color: Theme.ink; font-size: Theme.f-lg; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        Button { text: "+"; pad: 12px; enabled: root.value < root.max; tip: T.t("增加"); clicked => { root.changed-to(root.value + 1); } }
+    }
+}
+
+component MosaicLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("切成表情拼图");
+        dialog-width: 560px;
+        closed => { Main.close-layer(); }
+        Hint { text: T.t("每一格变成一个自定义表情，在 Telegram 里按顺序一行行发出来，就拼回整张图。"); wrap: word-wrap; }
+        area := Rectangle {
+            height: 290px;
+            border-radius: Theme.r-md;
+            background: Theme.canvas;
+            clip: true;
+            Rectangle {
+                property <length> room-w: area.width - 20px;
+                property <length> room-h: area.height - 20px;
+                width: min(self.room-w, self.room-h * MosaicView.aspect);
+                height: min(self.room-h, self.room-w / MosaicView.aspect);
+                pic := Image { width: 100%; height: 100%; source: MosaicView.picture; image-fit: fill; opacity: 0.25; }
+                Rectangle {
+                    x: parent.width * MosaicView.left;
+                    y: parent.height * MosaicView.top;
+                    width: parent.width * MosaicView.cell-w * MosaicView.cols;
+                    height: parent.height * MosaicView.cell-h * MosaicView.rows;
+                    clip: true;
+                    // 用到的部分照常显示，切掉的边变淡
+                    Image { x: -parent.x; y: -parent.y; width: pic.width; height: pic.height; source: MosaicView.picture; image-fit: fill; }
+                    for i in MosaicView.cols + 1: Rectangle { x: i * parent.width / MosaicView.cols - 1px; width: 2px; background: Theme.accent; }
+                    for i in MosaicView.rows + 1: Rectangle { y: i * parent.height / MosaicView.rows - 1px; height: 2px; background: Theme.accent; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 22px;
+            alignment: start;
+            Stepper { text: T.t("每行"); value: MosaicView.cols; max: MosaicView.max-cols; changed-to(v) => { MosaicView.lay(v, 0); } }
+            Stepper { text: T.t("行数"); value: MosaicView.rows; max: MosaicView.max-rows; changed-to(v) => { MosaicView.lay(MosaicView.cols, v); } }
+        }
+        Hint {
+            text: (MosaicView.small ? T.t("原图偏小，放大后会有点糊。") : "") + T.t("一条消息最多 100 个自定义表情。手机屏幕窄，每行太多可能会自动换行。");
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Hint { text: T.t("会替换列表里的这一张，可以撤销"); horizontal-stretch: 1; wrap: word-wrap; }
+            Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
+            Button { text: T.t("切成") + " " + MosaicView.count + " " + T.t("个表情"); kind: ButtonKind.primary; clicked => { MosaicView.apply(); } }
+        }
+    }
+}
+
 component LogLayer {
     Dialog {
         width: 100%;
@@ -308,6 +373,7 @@ component DropLayer {
 export component Layers {
     if Main.layer == Layer.output: OutputLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.done: DoneLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.mosaic: MosaicLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.log: LogLayer { width: 100%; height: 100%; }
     ToastLayer { width: 100%; height: 100%; }
     MenuLayer { width: 100%; height: 100%; }
