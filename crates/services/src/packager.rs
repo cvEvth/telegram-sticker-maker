@@ -133,11 +133,7 @@ fn package_zip(items: &[Item], zip_dir: &Path, stamp: &str, options: &Options, p
                 result.final_paths.insert(item.task_id.clone(), zip_path.clone());
             }
             let (n, path) = (items.len(), native(&zip_path));
-            result.log_lines.push(if options.stickers {
-                tr!("已打包 {n} 个贴纸: {path}", n = n, path = path)
-            } else {
-                tr!("已打包 {n} 个文件: {path}", n = n, path = path)
-            });
+            result.log_lines.push(tr!("已打包 {n} 个文件: {path}", n = n, path = path));
             result.locations.push(zip_path);
         }
         Err(error) => {
@@ -191,11 +187,7 @@ fn package_folders(items: &[Item], stamp: &str, options: &Options, progress: &mu
             result.log_lines.push(tr!("无法写入 {path}", path = native(&json_path)));
         }
         let (n, path) = (written.len(), native(&folder));
-        result.log_lines.push(if options.stickers {
-            tr!("已输出 {n} 个贴纸到: {path}", n = n, path = path)
-        } else {
-            tr!("已输出 {n} 个文件到: {path}", n = n, path = path)
-        });
+        result.log_lines.push(tr!("已输出 {n} 个文件到: {path}", n = n, path = path));
         result.locations.push(folder);
     }
     result.ok = !result.final_paths.is_empty();

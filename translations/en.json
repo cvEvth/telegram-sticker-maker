@@ -33,10 +33,18 @@
     "one": "Matched crop size and corners for {n} clip",
     "many": "Matched crop size and corners across {n} clips"
   },
-  "{n} 张做好了，{failed} 张失败": "{n} done, {failed} failed",
+  "{n} 个表情做好了，{failed} 张失败": "{n} emoji done, {failed} failed",
+  "{n} 个表情都做好了": {
+    "one": "{n} emoji is ready",
+    "many": "All {n} emoji are ready"
+  },
   "{n} 张的表情都配好了": {
     "one": "Picked an emoji for {n} sticker",
     "many": "Picked emoji for all {n} stickers"
+  },
+  "{n} 张贴纸做好了，{failed} 张失败": {
+    "one": "{n} sticker done, {failed} failed",
+    "many": "{n} stickers done, {failed} failed"
   },
   "{n} 张贴纸都做好了": {
     "one": "{n} sticker is ready",
@@ -59,6 +67,7 @@
   "上一张": "Previous",
   "上次的列表里有 {detail}": "In your last list, {detail}",
   "下一张": "Next",
+  "下一步：做成 Telegram 表情包": "Next: make a Telegram emoji pack",
   "下一步：做成 Telegram 贴纸包": "Next: make a Telegram sticker pack",
   "不切了": "Don't split",
   "不切了，会作为一整张输出": "No longer split; it will be output as one piece",
@@ -82,13 +91,14 @@
   "体积 {size} 超限，码率 {old}k→{new}k...": "Size {size} is over the limit, lowering bitrate {old}k→{new}k…",
   "保存上次的列表、转换结果和导入缓存。空间紧张时可以挪到别的盘。": "Holds your last list, converted results and import cache. Move it to another drive if space is tight.",
   "保存到": "Save to",
+  "保存到哪里？": "Where should they be saved?",
   "保存在系统的凭据管理器里，不会写进任何文件。接口在本机时可以不填。": "Kept in your system’s credential manager, never written to a file. You can leave it empty for a local service.",
   "修改表情拼图…": "Change emoji mosaic…",
   "停止": "Stop",
   "全选": "Select all",
   "全部": "All",
   "全部就绪，共 {size}": "All ready, {size} total",
-  "全部贴纸打进一个 zip，方便上传网站或发给机器人。": "Packs every sticker into one zip, easy to upload to the website or send to the bot.",
+  "全部打进一个 zip，方便上传网站或发给机器人。": "Packs everything into one zip, easy to upload to the website or send to the bot.",
   "全部重新选": "Pick all again",
   "全长": "Full length",
   "共 {n} 张贴纸": {
@@ -208,10 +218,6 @@
     "one": "Zipped {n} file: {path}",
     "many": "Zipped {n} files: {path}"
   },
-  "已打包 {n} 个贴纸: {path}": {
-    "one": "Zipped {n} sticker: {path}",
-    "many": "Zipped {n} stickers: {path}"
-  },
   "已撤销：{what}": "Undone: {what}",
   "已改动": "Edited",
   "已添加 {n} 张": {
@@ -233,10 +239,6 @@
   "已输出 {n} 个文件到: {path}": {
     "one": "Exported {n} file to: {path}",
     "many": "Exported {n} files to: {path}"
-  },
-  "已输出 {n} 个贴纸到: {path}": {
-    "one": "Exported {n} sticker to: {path}",
-    "many": "Exported {n} stickers to: {path}"
   },
   "已达上限": "Limit reached",
   "已重做：{what}": "Redone: {what}",
@@ -471,7 +473,6 @@
   "调整裁切": "Adjust crop",
   "调整顺序": "Reorder",
   "贴纸 512": "Sticker 512",
-  "贴纸保存到哪里？": "Where should stickers be saved?",
   "起点": "Start",
   "跟随系统": "Match system",
   "转换 {n} 张": {

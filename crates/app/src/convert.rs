@@ -438,10 +438,12 @@ impl App {
         };
         self.last_output = Some(place.clone());
         self.call_attention();
-        let title = if failed > 0 {
-            tr!("{n} 张做好了，{failed} 张失败", n = count, failed = failed)
-        } else {
-            tr!("{n} 张贴纸都做好了", n = count)
+        // 一张拼图会做出很多个表情，所以按个数说；失败的按列表里的张数算
+        let title = match (self.settings.output_mode, failed) {
+            (OutputMode::Sticker, 0) => tr!("{n} 张贴纸都做好了", n = count),
+            (OutputMode::Sticker, _) => tr!("{n} 张贴纸做好了，{failed} 张失败", n = count, failed = failed),
+            (OutputMode::Emoji, 0) => tr!("{n} 个表情都做好了", n = count),
+            (OutputMode::Emoji, _) => tr!("{n} 个表情做好了，{failed} 张失败", n = count, failed = failed),
         };
         if !self.settings.show_done_dialog || self.main().get_layer() != Layer::None || self.main().get_page() != 0 {
             self.offer(title, tr!("打开位置"), ToastAction::Reveal(place));

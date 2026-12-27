@@ -187,7 +187,7 @@ component DoneLayer {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
-                    Text { text: T.t("下一步：做成 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
+                    Text { text: Main.mode == 1 ? T.t("下一步：做成 Telegram 表情包") : T.t("下一步：做成 Telegram 贴纸包"); color: Theme.accent-fg; font-weight: 600; }
                     Text { text: Main.done-zip ? T.t("在网站上传这个压缩包就行，也可以直接把它发给机器人 @cvEvth_sticker_bot。") : T.t("在网站上传这些文件就行。输出成压缩包的话，还能直接发给机器人 @cvEvth_sticker_bot。"); color: Theme.accent-fg; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 8px;
@@ -215,7 +215,7 @@ export component OutputForm {
             current: Prefs.zip ? 0 : 1;
             selected(i) => { Prefs.set-zip(i == 0); }
         }
-        Hint { text: Prefs.zip ? T.t("全部贴纸打进一个 zip，方便上传网站或发给机器人。") : T.t("每次新建一个带时间的文件夹，不会覆盖旧文件。"); wrap: word-wrap; }
+        Hint { text: Prefs.zip ? T.t("全部打进一个 zip，方便上传网站或发给机器人。") : T.t("每次新建一个带时间的文件夹，不会覆盖旧文件。"); wrap: word-wrap; }
         if !Prefs.zip: Toggle { text: T.t("放在各自原文件旁边"); checked: Prefs.beside; toggled(v) => { Prefs.set-beside(v); } }
         if Prefs.zip || !Prefs.beside: VerticalLayout {
             spacing: 7px;
