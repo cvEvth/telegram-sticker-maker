@@ -18,7 +18,7 @@ use tsm_media::player::{Player, Update};
 use tsm_media::stills;
 
 use crate::app::{App, ask, post, spawn, strings, with};
-use crate::grid::{length_text, size_limit, to_image};
+use crate::grid::{length_text, to_image};
 use crate::*;
 
 /// 预览框的边长（逻辑像素）
@@ -309,7 +309,7 @@ impl App {
             ui.set_problem(s.note.as_str().into());
             ui.set_missing(self.is_missing(&t));
             if let Some(e) = result {
-                let limit = size_limit(&t, self.settings.output_mode);
+                let limit = self.settings.output_mode.size_limit(t.info.is_video);
                 let mut spec = format!("{}×{}", e.width, e.height);
                 if t.info.is_video && e.fps > 0.0 {
                     spec.push_str(&format!(" · {} fps", format_fps(e.fps)));

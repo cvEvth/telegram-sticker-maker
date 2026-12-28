@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use tsm_core::encode_plan::{self, Plan, RetryState, Verdict};
+use tsm_core::filter_graph::Spec;
 use tsm_core::format::normalize_frame_rate;
 use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::{self, EncodePreset, OutputMode};
@@ -58,15 +59,18 @@ pub fn encode(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) ->
     if !Path::new(&request.task.input_path).is_file() {
         return Err(Error::new(tr!("原文件不存在"), 0));
     }
+    if let Some(target) = request.mode.target() {
+        return crate::platform::encode(request, &target, cancel, progress);
+    }
     if request.task.info.is_video { encode_video(request, cancel, progress) } else { encode_still(request, cancel, progress) }
 }
 
-fn check(cancel: &Cancel) -> Result<()> {
+pub(crate) fn check(cancel: &Cancel) -> Result<()> {
     if cancel.load(Ordering::Relaxed) { Err(Error::cancelled()) } else { Ok(()) }
 }
 
 /// 写到旁边的临时文件再改名，中途失败不会留下半个文件
-fn commit(output: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<u64> {
+pub(crate) fn commit(output: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<u64> {
     let part = output.with_extension("part");
     let result = write(&part).and_then(|()| {
         std::fs::rename(&part, output).map_err(|_| Error::new(tr!("无法写入输出文件"), 0))?;
@@ -136,7 +140,12 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
             let to = from + (0.95 - from) * 0.3;
             clip = Some(match &sheet {
                 Some((sheet, index)) => Clip::of_tile(sheet, *index, plan.canvas, state.fps),
-                None => Clip::prepare(request, &plan, state.fps, cancel, &mut |f| progress(from + (to - from) * f, &label))?,
+                None => {
+                    let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(&plan), false);
+                    let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
+                    let mut report = |f| progress(from + (to - from) * f, &label);
+                    Clip::prepare(request.task, &spec, format, plan.duration, state.fps, request.threads, cancel, &mut report)?
+                }
             });
             stats = None;
             from = to;
@@ -208,7 +217,7 @@ fn join(note: &str, text: &str) -> String {
 }
 
 /// 处理好的画面，按目标帧率一格一张
-struct Clip {
+pub(crate) struct Clip {
     frames: Vec<Frame>,
     spill: Option<File>,
     /// 属于拼图时：共用的画面、第几块、用哪几帧
@@ -221,12 +230,24 @@ struct Clip {
 }
 
 impl Clip {
-    fn prepare(request: &Request<'_>, plan: &Plan, fps: f64, cancel: &Cancel, progress: &mut dyn FnMut(f32)) -> Result<Self> {
-        let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(plan), false);
-        let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
-        let mut clip = Self { frames: Vec::new(), spill: None, tile: None, count: 0, fps, size: plan.canvas, format, frame_bytes: 0 };
-        render_clip(request.task, &spec, plan.duration, fps, request.threads, cancel, progress, &mut |f| clip.add(f))?;
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare(
+        task: &StickerTask,
+        spec: &Spec,
+        format: AVPixelFormat,
+        duration: f64,
+        fps: f64,
+        threads: i32,
+        cancel: &Cancel,
+        progress: &mut dyn FnMut(f32),
+    ) -> Result<Self> {
+        let mut clip = Self { frames: Vec::new(), spill: None, tile: None, count: 0, fps, size: spec.canvas, format, frame_bytes: 0 };
+        render_clip(task, spec, duration, fps, threads, cancel, progress, &mut |f| clip.add(f))?;
         Ok(clip)
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count
     }
 
     /// 拼图里的一块，画面在 `sheet` 里
@@ -255,7 +276,7 @@ impl Clip {
     }
 
     /// 从头依次给出每一帧
-    fn each(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
+    pub(crate) fn each(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
         if let Some((sheet, index, order)) = &self.tile {
             let mut raw = Vec::new();
             for (i, &at) in order.iter().enumerate() {
@@ -456,7 +477,7 @@ fn encode_still(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
 }
 
 /// 找出装得下的最好画质：先试无损，不行再用二分法找最高的有损质量
-fn smallest_loss(limit: usize, mut encode: impl FnMut(webp::Mode) -> Result<Vec<u8>>) -> Result<Option<(Vec<u8>, String)>> {
+pub(crate) fn smallest_loss(limit: usize, mut encode: impl FnMut(webp::Mode) -> Result<Vec<u8>>) -> Result<Option<(Vec<u8>, String)>> {
     // 快速无损与极限无损的画面完全一样，只差体积；差得远时没必要花几秒去压
     let quick = encode(webp::Mode::Lossless { effort: 2 })?;
     if quick.len() <= limit {

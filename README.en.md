@@ -10,7 +10,7 @@
 
 <p align="center">
   A desktop tool for Windows and macOS that converts videos, GIFs and images to Telegram stickers in bulk<br>
-  Trim clips, crop, set emoji and keywords, and export spec-compliant WebM / WebP stickers
+  Trim clips, crop, set emoji and keywords, and also export for WeChat, QQ, WhatsApp, LINE and Discord, or as GIF
 </p>
 
 <p align="center">
@@ -38,6 +38,7 @@
 ### 🎯 Conversion
 
 - **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
+- **Other platforms**: switch the output platform in the bottom bar to make stickers for WeChat, QQ, WhatsApp, LINE and Discord, or plain GIFs; dimensions, format and file size follow each platform, see the [specs](#-specs-for-other-platforms)
 - **Size control with quality priority**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
@@ -74,7 +75,7 @@ Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All p
 
 1. **Drag** videos, GIFs, images or folders **into the window**, or click "Add"; you can also paste a link in the main window with `Ctrl+V`
 2. Select a sticker and set its emoji and keywords on the right; **double-click** it to open the trim view, where you can trim clips or crop the frame
-3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip` (`TG_Emoji_<date>_<time>.zip` for custom emoji), containing the stickers and a `stickers.json` with their emoji and keywords
+3. Click "Convert" in the bottom-right corner. The output folder receives `TG_Stickers_<date>_<time>.zip` (`TG_Emoji_<date>_<time>.zip` for custom emoji), containing the stickers and a `stickers.json` with their emoji and keywords. For another platform, choose it first at the left of the bottom bar
 
 The right-click menu includes AI emoji and converting only the selected stickers. The More menu in the top-right corner exports originals, edits and original-quality clips.
 
@@ -121,6 +122,23 @@ Output follows these official requirements:
 | Custom emoji | 100×100 | WebM video / WebP static | 64 KB |
 
 Videos longer than 3 seconds are not cut; see "Videos longer than 3 seconds" under Features.
+
+## 📱 Specs for other platforms
+
+| Platform | Animated | Static | Max file size (animated / static) | Max length |
+|---|---|---|---|---|
+| WeChat | GIF, 240×240 | PNG, 240×240 | 500 KB / 500 KB | — |
+| QQ | GIF, long side ≤ 300 px | PNG, long side ≤ 300 px | 1000 KB / 1000 KB | — |
+| WhatsApp | WebP, 512×512 | WebP, 512×512 | 500 KB / 100 KB | 10 s |
+| LINE | APNG, within 320×270, 5–20 frames | PNG, within 370×320 | 1 MB / 1 MB | 4 s |
+| Discord | APNG, 320×320 | PNG, 320×320 | 500 KB / 500 KB | 5 s |
+| GIF | GIF, long side ≤ 512 px | GIF, long side ≤ 512 px | 5 MB / 5 MB | — |
+
+- Animations run at up to 20 fps. Files over the limit get fewer colors and frames; QQ and GIF output may also be scaled down
+- LINE requires a whole number of seconds, so playback speed is adjusted slightly
+- Clips over the maximum length are reported for trimming, not cut automatically
+- QQ publishes no sticker specs; the dimensions follow its emoji store and the size limit is this app's own choice
+- GIF has no partial transparency, so edges are either opaque or fully transparent
 
 ## ❓ FAQ
 

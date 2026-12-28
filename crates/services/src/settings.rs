@@ -167,22 +167,10 @@ impl Settings {
         if self.output_dir.is_empty() { crate::paths::default_output_dir() } else { crate::paths::native(&self.output_dir) }
     }
 
-    /// 转换结果实际放到哪里：默认位置下按贴纸、表情分文件夹；用户自己选的文件夹原样使用，靠文件名区分
+    /// 转换结果实际放到哪里：默认位置下按用途分文件夹；用户自己选的文件夹原样使用，靠文件名区分
     pub fn effective_output_dir(&self) -> PathBuf {
         let root = self.output_root();
-        match self.output_mode {
-            _ if !self.output_dir.is_empty() => root,
-            OutputMode::Sticker => root.join("sticker"),
-            OutputMode::Emoji => root.join("emoji"),
-        }
-    }
-
-    /// 压缩包和文件夹名称的开头
-    pub fn output_prefix(&self) -> &'static str {
-        match self.output_mode {
-            OutputMode::Sticker => "TG_Stickers",
-            OutputMode::Emoji => "TG_Emoji",
-        }
+        if self.output_dir.is_empty() { root.join(self.output_mode.folder()) } else { root }
     }
 
     /// 实际使用的数据目录
@@ -453,7 +441,7 @@ mod tests {
         let emoji = Settings { output_mode: OutputMode::Emoji, ..Default::default() };
         assert_eq!(sticker.effective_output_dir(), sticker.output_root().join("sticker"));
         assert_eq!(emoji.effective_output_dir(), sticker.output_root().join("emoji"));
-        assert_ne!(sticker.output_prefix(), emoji.output_prefix());
+        assert_ne!(sticker.output_mode.prefix(), emoji.output_mode.prefix());
         let tmp = tempfile::tempdir().unwrap();
         let chosen = Settings { output_dir: tmp.path().to_string_lossy().into_owned(), ..emoji };
         assert_eq!(chosen.effective_output_dir(), tmp.path());

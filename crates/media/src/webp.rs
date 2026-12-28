@@ -1,4 +1,4 @@
-//! libwebp：动态 WebP 解码（FFmpeg 不支持）与静态 WebP 编码。
+//! libwebp：动态 WebP 的解码（FFmpeg 不支持）和编码，静态 WebP 编码。
 
 use std::mem::MaybeUninit;
 
@@ -7,6 +7,7 @@ use libwebp_sys as w;
 use crate::av::{Error, Frame, Result};
 use crate::ffi::AV_PIX_FMT_RGBA;
 use tsm_core::image_headers::DEFAULT_FRAME_MS;
+use tsm_core::model::Size;
 
 /// 逐帧解码的动图
 pub struct Animation {
@@ -158,5 +159,70 @@ pub fn encode(rgba: &[u8], width: i32, height: i32, mode: Mode) -> Result<Vec<u8
         w::WebPPictureFree(&mut picture);
         w::WebPMemoryWriterClear(&mut writer);
         if ok { Ok(out) } else { Err(fail(code)) }
+    }
+}
+
+/// 编码动态 WebP
+pub struct AnimationEncoder {
+    encoder: *mut w::WebPAnimEncoder,
+    config: w::WebPConfig,
+    size: Size,
+}
+
+impl Drop for AnimationEncoder {
+    fn drop(&mut self) {
+        // SAFETY: 指针由 WebPAnimEncoderNew 得到，只释放一次
+        unsafe { w::WebPAnimEncoderDelete(self.encoder) }
+    }
+}
+
+impl AnimationEncoder {
+    pub fn new(size: Size, quality: f32) -> Result<Self> {
+        let fail = || Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = -1), 0);
+        // SAFETY: 按 libwebp 约定初始化
+        unsafe {
+            let mut config = MaybeUninit::<w::WebPConfig>::zeroed().assume_init();
+            let mut options = MaybeUninit::<w::WebPAnimEncoderOptions>::zeroed().assume_init();
+            if w::WebPConfigInit(&mut config) == 0 || w::WebPAnimEncoderOptionsInit(&mut options) == 0 {
+                return Err(fail());
+            }
+            config.quality = quality;
+            // 再高要慢几倍，体积只小百分之几
+            config.method = 3;
+            config.thread_level = 1;
+            let encoder = w::WebPAnimEncoderNew(size.w, size.h, &options);
+            if encoder.is_null() { Err(fail()) } else { Ok(Self { encoder, config, size }) }
+        }
+    }
+
+    /// 加一帧，从 `at` 毫秒开始显示
+    pub fn add(&mut self, rgba: &[u8], at: i32) -> Result<()> {
+        assert!(rgba.len() >= self.size.w as usize * self.size.h as usize * 4);
+        // SAFETY: 像素数量已核对；picture 在所有分支都会释放
+        unsafe {
+            let mut picture = MaybeUninit::<w::WebPPicture>::zeroed().assume_init();
+            let mut ok = w::WebPPictureInit(&mut picture) != 0;
+            picture.use_argb = 1;
+            (picture.width, picture.height) = (self.size.w, self.size.h);
+            ok = ok
+                && w::WebPPictureImportRGBA(&mut picture, rgba.as_ptr(), self.size.w * 4) != 0
+                && w::WebPAnimEncoderAdd(self.encoder, &mut picture, at, &self.config) != 0;
+            let code = picture.error_code as i32;
+            w::WebPPictureFree(&mut picture);
+            if ok { Ok(()) } else { Err(Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = code), 0)) }
+        }
+    }
+
+    /// `end`：最后一帧显示到第几毫秒
+    pub fn finish(self, end: i32) -> Result<Vec<u8>> {
+        // SAFETY: 空帧表示结束；取出的数据复制后立即释放
+        unsafe {
+            let mut data = w::WebPData { bytes: std::ptr::null(), size: 0 };
+            let ok = w::WebPAnimEncoderAdd(self.encoder, std::ptr::null_mut(), end, std::ptr::null()) != 0
+                && w::WebPAnimEncoderAssemble(self.encoder, &mut data) != 0;
+            let out = if ok { std::slice::from_raw_parts(data.bytes, data.size).to_vec() } else { Vec::new() };
+            w::WebPFree(data.bytes.cast_mut().cast());
+            if ok { Ok(out) } else { Err(Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = -1), 0)) }
+        }
     }
 }

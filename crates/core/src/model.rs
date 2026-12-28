@@ -160,8 +160,8 @@ impl StickerTask {
         }
     }
 
-    pub fn output_extension(&self) -> &'static str {
-        if self.info.is_video { "webm" } else { "webp" }
+    pub fn output_extension(&self, mode: spec::OutputMode) -> &'static str {
+        mode.extension(self.info.is_video)
     }
 }
 

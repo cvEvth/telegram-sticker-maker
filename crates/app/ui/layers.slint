@@ -179,7 +179,7 @@ component DoneLayer {
                     Button { text: T.t("打开位置"); clicked => { Main.reveal-output(); } }
                 }
             }
-            Rectangle {
+            if Main.telegram: Rectangle {
                 border-radius: Theme.r-md;
                 border-width: 1px;
                 border-color: Theme.accent.with-alpha(0.45);

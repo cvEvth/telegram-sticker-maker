@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, Image, ModelRc, VecModel};
 use tsm_core::model::StickerTask;
+use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 
 use crate::app::{App, SITE_URL, with};
@@ -33,23 +34,24 @@ pub enum Action {
     Site,
     Log,
     Clear,
+    Platform(OutputMode),
 }
 
 struct Item {
     action: Action,
     text: String,
     icon: Option<Image>,
-    hint: &'static str,
+    hint: String,
     danger: bool,
     enabled: bool,
 }
 
 fn item(action: Action, icon: Image, text: String, hint: &'static str) -> Item {
-    Item { action, text, icon: Some(icon), hint, danger: false, enabled: true }
+    Item { action, text, icon: Some(icon), hint: hint.into(), danger: false, enabled: true }
 }
 
 fn line() -> Item {
-    Item { action: Action::None, text: String::new(), icon: None, hint: "", danger: false, enabled: false }
+    Item { action: Action::None, text: String::new(), icon: None, hint: String::new(), danger: false, enabled: false }
 }
 
 impl App {
@@ -137,6 +139,29 @@ impl App {
         self.show_menu(items, x, y);
     }
 
+    /// 输出给哪个平台
+    fn platform_menu(&mut self, x: f32, y: f32) {
+        let check = self.ui.global::<Icons>().get_check();
+        let now = self.settings.output_mode;
+        let mut items = Vec::new();
+        for mode in OutputMode::ALL {
+            // Telegram 的两种单独一组，通用 GIF 也单独一组
+            if matches!(mode, OutputMode::Wechat | OutputMode::Gif) {
+                items.push(line());
+            }
+            let icon = (mode == now).then(|| check.clone());
+            items.push(Item {
+                action: Action::Platform(mode),
+                text: mode.name(),
+                icon,
+                hint: mode.size_label(),
+                danger: false,
+                enabled: true,
+            });
+        }
+        self.show_menu(items, x, y);
+    }
+
     fn run(&mut self, action: Action) {
         let ids = self.selected_ids();
         match action {
@@ -169,6 +194,7 @@ impl App {
             Action::OpenOutput => self.open_output(),
             Action::Site => platform::open_url(SITE_URL),
             Action::Log => self.open_layer(Layer::Log),
+            Action::Platform(mode) => self.set(|s| s.output_mode = mode),
             Action::Clear => {
                 let all: Vec<String> = self.doc.tasks().iter().map(|t| t.id.clone()).collect();
                 self.remove(&all);
@@ -219,4 +245,5 @@ pub fn connect(ui: &AppWindow) {
     let m = ui.global::<Main>();
     m.on_add_menu(|x, y| with(move |a| a.add_menu(x, y)));
     m.on_more_menu(|x, y| with(move |a| a.more_menu(x, y)));
+    m.on_platform_menu(|x, y| with(move |a| a.platform_menu(x, y)));
 }

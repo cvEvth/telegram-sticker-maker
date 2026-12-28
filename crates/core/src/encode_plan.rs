@@ -34,7 +34,7 @@ fn fit_long_side(source: Size, side: i32, multiple: i32, min_side: i32) -> Size 
 pub fn video_content_size(source: Size, mode: OutputMode) -> Size {
     match mode {
         OutputMode::Emoji => fit_long_side(source, spec::EMOJI_SIDE, 2, 2),
-        OutputMode::Sticker => fit_long_side(source, spec::STICKER_SIDE, 16, 16),
+        _ => fit_long_side(source, spec::STICKER_SIDE, 16, 16),
     }
 }
 
@@ -42,7 +42,7 @@ pub fn video_content_size(source: Size, mode: OutputMode) -> Size {
 pub fn static_content_size(source: Size, mode: OutputMode) -> Size {
     match mode {
         OutputMode::Emoji => fit_long_side(source, spec::EMOJI_SIDE, 1, 1),
-        OutputMode::Sticker => fit_long_side(source, spec::STICKER_SIDE, 1, 1),
+        _ => fit_long_side(source, spec::STICKER_SIDE, 1, 1),
     }
 }
 
@@ -50,7 +50,7 @@ pub fn static_content_size(source: Size, mode: OutputMode) -> Size {
 pub fn canvas_size(content: Size, mode: OutputMode) -> Size {
     match mode {
         OutputMode::Emoji => Size::new(spec::EMOJI_SIDE, spec::EMOJI_SIDE),
-        OutputMode::Sticker => content,
+        _ => content,
     }
 }
 
@@ -58,7 +58,7 @@ pub fn canvas_size(content: Size, mode: OutputMode) -> Size {
 pub fn target_bytes(mode: OutputMode) -> u64 {
     match mode {
         OutputMode::Emoji => spec::EMOJI_VIDEO_TARGET,
-        OutputMode::Sticker => spec::STICKER_VIDEO_TARGET,
+        _ => spec::STICKER_VIDEO_TARGET,
     }
 }
 
@@ -66,7 +66,7 @@ pub fn target_bytes(mode: OutputMode) -> u64 {
 pub fn video_limit_bytes(mode: OutputMode) -> u64 {
     match mode {
         OutputMode::Emoji => spec::EMOJI_LIMIT,
-        OutputMode::Sticker => spec::STICKER_VIDEO_LIMIT,
+        _ => spec::STICKER_VIDEO_LIMIT,
     }
 }
 
@@ -74,7 +74,7 @@ pub fn video_limit_bytes(mode: OutputMode) -> u64 {
 pub fn static_limit_bytes(mode: OutputMode) -> u64 {
     match mode {
         OutputMode::Emoji => spec::EMOJI_LIMIT,
-        OutputMode::Sticker => spec::STICKER_STATIC_LIMIT,
+        _ => spec::STICKER_STATIC_LIMIT,
     }
 }
 

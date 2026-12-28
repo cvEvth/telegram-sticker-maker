@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffe
 use tsm_core::format::format_bytes;
 use tsm_core::model::StickerTask;
 use tsm_core::mosaic::Mosaic;
-use tsm_core::spec::{self, OutputMode};
+use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 use tsm_media::cancel_flag;
 use tsm_media::stills::{self, Picture};
@@ -42,15 +42,6 @@ impl Status {
     }
     pub fn is_todo(&self) -> bool {
         !matches!(self.state, CardState::Failed | CardState::Done)
-    }
-}
-
-/// 这张贴纸的体积上限
-pub fn size_limit(t: &StickerTask, mode: OutputMode) -> u64 {
-    match mode {
-        OutputMode::Emoji => spec::EMOJI_LIMIT,
-        OutputMode::Sticker if t.info.is_video => spec::STICKER_VIDEO_LIMIT,
-        OutputMode::Sticker => spec::STICKER_STATIC_LIMIT,
     }
 }
 
@@ -314,7 +305,7 @@ impl App {
             1 => format!("{first:03}"),
             n => format!("{first:03}–{:03}", first + n - 1),
         };
-        let limit = size_limit(&t, self.settings.output_mode);
+        let limit = self.settings.output_mode.size_limit(t.info.is_video);
         let size_text = match s.state {
             CardState::Done => format_bytes(s.size),
             CardState::Failed => tr!("失败"),

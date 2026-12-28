@@ -106,7 +106,7 @@ libwebp / libvpx / opus 用 vcpkg 静态库；FFmpeg 从源码编译成共享库
 ```
 crates/
   core/       数据模型与规则：任务、命名、裁切、画质规划、关键词、清单格式、多语言。不依赖 FFmpeg 和界面
-  media/      视频引擎：解析、取帧、播放、贴纸编码、WebP、原画质导出
+  media/      视频引擎：解析、取帧、播放、贴纸编码、各平台输出、WebP、原画质导出
   services/   设置、会话、清单、压缩包、导入导出、密钥、AI、更新检查
   app/        桌面程序：src 是逻辑，ui 是界面（.slint），assets 是图标和 Emoji 数据
 translations/ 英语 / 俄语译文，说明见其中的 README
@@ -119,6 +119,16 @@ docs/         开发文档与 README 截图
 `app/src` 的主要文件：`app.rs` 是全局状态和界面刷新，`doc.rs` 是列表与撤销，`editor.rs` 是剪辑页，`convert.rs` 是批量转换，`jobs.rs` 是添加 / 导入 / 导出 / AI 等后台任务，`links.rs` 是从链接导入，`results.rs` 是转换结果缓存。
 
 画面的处理顺序是先镜像、再裁切，`StickerTask.crop` 用的是镜像后画面的坐标。
+
+## 输出平台
+
+各平台的尺寸、格式、体积和时长要求都在 `core/src/platforms.rs`；`OutputMode::target()` 为 `None` 的是 Telegram，走 `media/src/encoder.rs` 的 WebM / WebP 流程，其余走 `media/src/platform.rs`：
+
+- 画面只按最高帧率处理一次，留在内存或临时文件里；体积超限时从一串由好到差的设置（帧数、颜色数、容差或 WebP 质量）里二分查找装得下的最好一档
+- `palette.rs` 为整段动画选一张颜色表，`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形；动态 WebP 用 libwebp 的 WebPAnimEncoder
+- 随程序分发的 FFmpeg 不含 GIF、APNG 编码器，也不需要
+
+增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs` 和 README 的规格表；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。
 
 ## 从链接导入
 
