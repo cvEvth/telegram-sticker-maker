@@ -41,7 +41,7 @@
 - **Size control with quality priority**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
-- **Import from links**: paste links from X (Twitter), pixiv, Bilibili, YouTube and other sites to download their images and videos into the list; multi-image posts, pixiv animations and several links at once are supported
+- **Import from links**: paste links from X (Twitter), pixiv, Bilibili, YouTube and other sites to download their images and videos into the list, or import whole sticker packs from LINE, QQ, Bilibili, sticker.ly, 7TV and Signal; several links at once are supported
 - **Custom emoji**: 100×100 mode for making Custom Emoji sets in bulk
 - **Automatic splitting**: the bottom bar shows the current count against the pack limit (120 stickers or 200 emoji); larger sets are split into several zip files
 - **Incremental conversion**: parallel processing across CPU cores; finished results are kept, and only modified stickers are converted again
@@ -156,6 +156,11 @@ Recognition uses the final sticker area (with crop, rounded corners and mirrorin
 
 - **X (Twitter)**: images, videos and GIFs in a post, or in the post it quotes if it has none of its own. Posts are looked up through the public third-party API [FixTweet](https://github.com/FxEmbed/FxEmbed), with [vxTwitter](https://github.com/dylanpdx/BetterTwitFix) as a fallback; only the post ID is sent
 - **pixiv**: all original images of illustrations and manga; animations keep the duration of each frame
+- **Sticker packs** (animated stickers stay animated)
+  - LINE: stickers and emoji, e.g. `store.line.me/stickershop/…`, `line.me/S/sticker/…`
+  - QQ: packs from the emoticon store, e.g. `zb.vip.qq.com/…/emoticonmall/detail?id=…`
+  - Bilibili: emote packs in decorations and collections, e.g. `bilibili.com/h5/mall/…`
+  - sticker.ly (`sticker.ly/s/…`), 7TV emotes and emote sets (`7tv.app/…`), Signal (`signal.art/addstickers/…`)
 - **Direct image and video addresses**
 - **Other sites**: Bilibili, YouTube, TikTok and more, downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp) at up to 1080p. On first use, and with your confirmation, yt-dlp is fetched from GitHub and checked against its SHA-256; if a site changes and downloads start failing, update it in "Import from links"
 

@@ -58,7 +58,8 @@ pub fn install(dir: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -
 }
 
 fn install_from(base: &str, dir: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<bool, String> {
-    let mut reply = net::get(&format!("{base}/{SUMS}"), None, cancel)?;
+    let client = net::Client::new(base);
+    let mut reply = client.get(&format!("{base}/{SUMS}"), None, cancel)?;
     if !reply.status().is_success() {
         return Err(format!("HTTP {}", reply.status().as_u16()));
     }
@@ -69,7 +70,7 @@ fn install_from(base: &str, dir: &Path, cancel: &AtomicBool, progress: &mut dyn 
     if version(dir).is_some() && sha256(&target).is_ok_and(|s| s == expected) {
         return Ok(false);
     }
-    let (file, _) = net::download(&format!("{base}/{}", ASSET.0), None, dir, cancel, progress)?;
+    let (file, _) = client.download(&format!("{base}/{}", ASSET.0), None, dir, cancel, progress)?;
     if sha256(file.path()).map_err(|e| e.to_string())? != expected {
         return Err(tr!("yt-dlp 校验失败，请重试"));
     }

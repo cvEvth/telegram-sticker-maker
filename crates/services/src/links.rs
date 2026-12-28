@@ -1,8 +1,9 @@
 //! 从链接导入：认出链接指向的作品，下载原图或原视频。
 //!
 //! 推特没有免登录的官方接口，经公开的 FixTweet 查询，查不到时换 vxTwitter；pixiv 用网页版的接口；
-//! 其他网站交给 [`crate::ytdlp`]。
+//! 贴纸平台见 [`crate::packs`]，其他网站交给 [`crate::ytdlp`]。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -15,7 +16,8 @@ use tsm_core::media_kinds::is_supported_media;
 use tsm_core::output_naming::unique_file_name;
 use tsm_core::tr;
 
-use crate::net::PART;
+use crate::net::{PARALLEL, PART};
+use crate::packs::{self, Pack};
 use crate::{net, ytdlp, zip_io};
 
 const PIXIV: &str = "https://www.pixiv.net/";
@@ -26,6 +28,10 @@ pub enum Site {
     X(String),
     /// 作品编号
     Pixiv(String),
+    /// 贴纸包
+    Pack(Pack),
+    /// 短链接，要先看它指向哪里
+    Short,
     /// 图片或视频文件本身
     File,
     /// 交给 yt-dlp
@@ -41,6 +47,7 @@ pub struct Link {
 impl Link {
     fn parse(url: &str) -> Option<Self> {
         let (host, path, query) = split(url)?;
+        let fragment = url.split_once('#').map_or("", |u| u.1);
         let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
         let after = |names: &[&str]| parts.windows(2).find(|w| names.contains(&w[0])).and_then(|w| number(w[1]));
         let site = match host.as_str() {
@@ -49,7 +56,10 @@ impl Link {
             }
             "pixiv.net" | "phixiv.net" => after(&["artworks", "i"]).or_else(|| param(query, "illust_id").and_then(number)).map(Site::Pixiv),
             "pbs.twimg.com" | "i.pximg.net" => Some(Site::File),
-            _ => is_supported_media(Path::new(path)).then_some(Site::File),
+            "b23.tv" | "lin.ee" => Some(Site::Short),
+            _ => packs::recognize(&host, path, query, fragment)
+                .map(Site::Pack)
+                .or_else(|| is_supported_media(Path::new(path)).then_some(Site::File)),
         };
         Some(Self { url: url.to_owned(), site: site.unwrap_or(Site::Other) })
     }
@@ -60,7 +70,7 @@ impl Link {
 
     // 同一个作品的链接常带着不同的来源参数
     fn is_same(&self, other: &Self) -> bool {
-        self.url == other.url || (self.site == other.site && matches!(self.site, Site::X(_) | Site::Pixiv(_)))
+        self.url == other.url || (self.site == other.site && matches!(self.site, Site::X(_) | Site::Pixiv(_) | Site::Pack(_)))
     }
 }
 
@@ -78,11 +88,11 @@ fn split(url: &str) -> Option<(String, &str, &str)> {
     host.contains('.').then_some((host, path, query))
 }
 
-fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
     query.split('&').filter_map(|p| p.split_once('=')).find(|p| p.0 == name).map(|p| p.1)
 }
 
-fn number(text: &str) -> Option<String> {
+pub(crate) fn number(text: &str) -> Option<String> {
     let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
     (!digits.is_empty()).then_some(digits)
 }
@@ -175,7 +185,41 @@ fn sweep(dir: &Path, age: Duration) {
     }
 }
 
-/// 下载一个链接里的全部图片和视频。返回已经下载好的文件；没能下载完时附上原因
+/// 短链接换成它指向的链接，其他链接原样返回
+pub fn resolve(link: &Link, cancel: &Arc<AtomicBool>) -> Result<Link, String> {
+    if link.site != Site::Short {
+        return Ok(link.clone());
+    }
+    let (tx, rx) = mpsc::channel();
+    let (url, flag) = (link.url.clone(), cancel.clone());
+    std::thread::spawn(move || drop(tx.send(follow(&url, &flag))));
+    while !cancel.load(Ordering::Relaxed) {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(outcome) => return outcome,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err(tr!("链接无效或已过期")),
+        }
+    }
+    Err(tr!("已取消"))
+}
+
+fn follow(url: &str, cancel: &AtomicBool) -> Result<Link, String> {
+    let client = net::Client::without_redirects(url);
+    let mut url = url.to_owned();
+    // 只看跳转到哪里，不打开目标网页；失效的短链接不跳转
+    for _ in 0..5 {
+        let response = client.get(&url, None, cancel)?;
+        let Some(target) = response.headers().get("location").and_then(|v| v.to_str().ok()) else { break };
+        match Link::parse(target) {
+            Some(link) if link.site != Site::Short => return Ok(link),
+            Some(link) => url = link.url,
+            None => break,
+        }
+    }
+    Err(tr!("链接无效或已过期"))
+}
+
+/// 下载一个链接里的全部图片和视频；短链接要先 [`resolve`]。返回已经下载好的文件；没能下载完时附上原因
 pub fn fetch(link: &Link, place: &Place, cancel: &Arc<AtomicBool>, progress: &mut dyn FnMut(f64)) -> (Vec<PathBuf>, Option<String>) {
     // 网络请求没法中途打断，放到独立线程里；取消时不等它，它发现取消后自己收尾
     let (tx, rx) = mpsc::channel();
@@ -189,7 +233,8 @@ pub fn fetch(link: &Link, place: &Place, cancel: &Arc<AtomicBool>, progress: &mu
             Site::X(id) => fetch_x(&Apis::default(), id, &place, &flag, &emit),
             Site::Pixiv(id) => fetch_pixiv(&Apis::default(), id, &place, &flag, &emit),
             Site::File => fetch_file(&link.url, &place, &flag, &emit),
-            Site::Other => ytdlp::download(&link.url, &place, &flag, &emit),
+            Site::Pack(pack) => packs::fetch(&packs::Hosts::default(), pack, &place, &flag, &emit),
+            Site::Other | Site::Short => ytdlp::download(&link.url, &place, &flag, &emit),
         }
     });
     let mut files = Vec::new();
@@ -222,13 +267,87 @@ impl Default for Apis {
 }
 
 fn get_json(url: &str, referer: Option<&str>, cancel: &AtomicBool) -> Result<Value, String> {
-    let mut response = net::get(url, referer, cancel)?;
+    let mut response = net::Client::new(url).get(url, referer, cancel)?;
     let body = response.body_mut().read_to_vec().map_err(|e| tr!("网络请求失败: {error}", error = e))?;
     // 查不到时有的接口返回网页，当作没有内容
     Ok(serde_json::from_slice(&body).unwrap_or_default())
 }
 
-/// 逐个下载；`name` 不含扩展名
+/// 处理第几项，中途报告进度
+type Work<'a, T> = dyn Fn(usize, &mut dyn FnMut(f64)) -> Result<T, String> + Sync + 'a;
+
+/// 同时处理几项，按原来的顺序交出结果。个别失败时继续处理其余的，失败多了就停下
+pub(crate) fn in_parallel<T: Send>(
+    count: usize,
+    cancel: &AtomicBool,
+    emit: &dyn Fn(Step),
+    work: &Work<T>,
+    keep: &mut dyn FnMut(usize, T) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    enum Message<T> {
+        Progress(f64),
+        Done(Result<T, String>),
+    }
+    let (next, failures) = (&AtomicUsize::new(0), &AtomicUsize::new(0));
+    let (tx, rx) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..PARALLEL.min(count) {
+            let tx = tx.clone();
+            scope.spawn(move || {
+                while failures.load(Ordering::Relaxed) < PARALLEL && !cancel.load(Ordering::Relaxed) {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= count {
+                        break;
+                    }
+                    let outcome = work(i, &mut |f| drop(tx.send((i, Message::Progress(f)))));
+                    if outcome.is_err() {
+                        failures.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let _ = tx.send((i, Message::Done(outcome)));
+                }
+            });
+        }
+        drop(tx);
+
+        let mut fractions = vec![0.0; count];
+        let (mut ready, mut errors) = (BTreeMap::new(), BTreeMap::new());
+        let (mut at, mut kept) = (0, 0);
+        for (i, message) in rx {
+            fractions[i] = if let Message::Progress(f) = message { f } else { 1.0 };
+            emit(Step::Progress(fractions.iter().sum::<f64>() / count as f64));
+            match message {
+                Message::Progress(_) => continue,
+                Message::Done(Ok(item)) => drop(ready.insert(i, item)),
+                Message::Done(Err(e)) => drop(errors.insert(i, e)),
+            }
+            loop {
+                if let Some(item) = ready.remove(&at) {
+                    match keep(at, item) {
+                        Ok(file) => {
+                            kept += 1;
+                            emit(Step::File(file));
+                        }
+                        Err(e) => {
+                            failures.fetch_add(1, Ordering::Relaxed);
+                            errors.insert(at, e);
+                        }
+                    }
+                } else if !errors.contains_key(&at) {
+                    break;
+                }
+                at += 1;
+            }
+        }
+        match errors.pop_first() {
+            Some((_, error)) if kept > 0 => Err(tr!("{n} 个文件下载失败: {error}", n = count - kept, error = error)),
+            Some((_, error)) => Err(error),
+            None if at < count => Err(tr!("已取消")),
+            None => Ok(()),
+        }
+    })
+}
+
+/// 下载全部文件；`name` 不含扩展名
 fn save_all(
     items: &[(String, String)],
     referer: Option<&str>,
@@ -236,18 +355,18 @@ fn save_all(
     cancel: &AtomicBool,
     emit: &dyn Fn(Step),
 ) -> Result<(), String> {
-    for (i, (url, name)) in items.iter().enumerate() {
-        let mut progress = |f: f64| emit(Step::Progress((i as f64 + f) / items.len() as f64));
-        let (temp, kind) = net::download(url, referer, &place.dir, cancel, &mut progress)?;
+    let Some(first) = items.first() else { return Ok(()) };
+    let client = net::Client::new(&first.0);
+    let work = |i: usize, progress: &mut dyn FnMut(f64)| client.download(&items[i].0, referer, &place.dir, cancel, progress);
+    in_parallel(items.len(), cancel, emit, &work, &mut |i, (temp, kind)| {
+        let (url, name) = &items[i];
         let extension = extension_for(url, &kind).ok_or_else(|| tr!("链接指向的不是图片或视频"))?;
-        let file = place.settle(&format!("{name}.{extension}"), |to| temp.persist(to).map(drop).map_err(|e| e.error))?;
-        emit(Step::File(file));
-    }
-    Ok(())
+        place.settle(&format!("{name}.{extension}"), |to| temp.persist(to).map(drop).map_err(|e| e.error))
+    })
 }
 
 /// 以服务器说的内容类型为准，它没说清楚时看网址
-fn extension_for(url: &str, content_type: &str) -> Option<String> {
+pub(crate) fn extension_for(url: &str, content_type: &str) -> Option<String> {
     let kind = content_type.split(';').next().unwrap_or_default().trim();
     let known = match kind {
         "image/jpeg" => "jpg",
@@ -269,7 +388,7 @@ fn extension_for(url: &str, content_type: &str) -> Option<String> {
 }
 
 /// 去掉文件名里不能用的字符，太长时截短
-fn clean_name(name: &str) -> String {
+pub(crate) fn clean_name(name: &str) -> String {
     let bad = |c: char| c.is_control() || "\\/:*?\"<>|".contains(c);
     let name: String = name.chars().map(|c| if bad(c) { '_' } else { c }).take(60).collect();
     let name = name.trim_matches([' ', '.']);
@@ -372,7 +491,7 @@ fn fetch_pixiv(apis: &Apis, id: &str, place: &Place, cancel: &Arc<AtomicBool>, e
 fn fetch_ugoira(meta: &str, name: &str, place: &Place, cancel: &Arc<AtomicBool>, emit: &dyn Fn(Step)) -> Result<(), String> {
     let meta = pixiv_json(meta, cancel)?;
     let url = meta["originalSrc"].as_str().or(meta["src"].as_str()).unwrap_or_default();
-    let (zip, _) = net::download(url, Some(PIXIV), &place.dir, cancel, &mut |f| emit(Step::Progress(f)))?;
+    let (zip, _) = net::Client::new(url).download(url, Some(PIXIV), &place.dir, cancel, &mut |f| emit(Step::Progress(f)))?;
     let work = place.work_dir()?;
     let failed = |e: String| tr!("解压失败: {error}", error = e);
     zip_io::extract_all(zip.path(), work.path(), cancel, &mut |_| {}).map_err(failed)?;
@@ -388,7 +507,7 @@ fn fetch_ugoira(meta: &str, name: &str, place: &Place, cancel: &Arc<AtomicBool>,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
 
     use super::*;
@@ -398,7 +517,7 @@ mod tests {
         extract(text).into_iter().map(|l| l.site).collect()
     }
 
-    fn place(dir: &Path) -> Place {
+    pub(crate) fn place(dir: &Path) -> Place {
         let join: JoinFn = |frames, output, _| {
             let list: Vec<String> =
                 frames.iter().map(|(p, ms)| format!("{} {ms} {}", p.file_name().unwrap().to_string_lossy(), p.is_file())).collect();
@@ -408,7 +527,7 @@ mod tests {
     }
 
     /// 运行一次，返回结果和得到的文件（名称, 内容）
-    fn run(f: impl FnOnce(&dyn Fn(Step)) -> Result<(), String>) -> (Result<(), String>, Vec<(String, String)>) {
+    pub(crate) fn run(f: impl FnOnce(&dyn Fn(Step)) -> Result<(), String>) -> (Result<(), String>, Vec<(String, String)>) {
         let files = RefCell::new(Vec::new());
         let outcome = f(&|step| {
             if let Step::File(p) = step {
@@ -448,6 +567,92 @@ mod tests {
     }
 
     #[test]
+    fn recognizes_sticker_packs() {
+        let line = |id: &str| Some(Pack::LineSticker(id.into()));
+        let emoji = || Some(Pack::LineEmoji("5ac1bfd5040ab15980c9b435".into()));
+        let suit = |id: &str| Some(Pack::Bilibili(id.into()));
+        let cards = |lottery: Option<&str>| Some(Pack::BilibiliCards { act: "10".into(), lottery: lottery.map(Into::into) });
+        let (id, key) = ("fb535407d2f6497ec074df8b9c51dd1d", "17e971c134035622781d2ee249e6473b774583750b68c11bb82b7509c68b6dfd");
+        for (url, pack) in [
+            ("https://store.line.me/stickershop/product/11537/zh-Hant", line("11537")),
+            ("https://line.me/S/sticker/11537/?lang=ja&ref=gnsh_stickerDetail", line("11537")),
+            ("https://line.me/R/shop/detail/11537", line("11537")),
+            ("https://line.me/R/shop/sticker/detail/11537", line("11537")),
+            ("https://store.line.me/emojishop/product/5ac1bfd5040ab15980c9b435/ja", emoji()),
+            ("https://line.me/S/emoji/?id=5ac1bfd5040ab15980c9b435", emoji()),
+            ("https://store.line.me/themeshop/product/3f1a0c52-1111-2222-3333-444455556666/ja", None),
+            ("https://store.line.me/stickershop/author/12345", None),
+            ("https://zb.vip.qq.com/hybrid/emoticonmall/detail?id=238503&_wv=3", Some(Pack::Qq("238503".into()))),
+            ("https://gxh.vip.qq.com/club/item/parcel/3/238503_android.json", Some(Pack::Qq("238503".into()))),
+            ("https://zb.vip.qq.com/other?id=1", None),
+            ("https://www.bilibili.com/h5/mall/suit/detail?navhide=1&id=2452", suit("2452")),
+            ("https://www.bilibili.com/blackboard/activity-Mz9T5bO5Q3.html?id=2452&type=suit", suit("2452")),
+            ("https://www.bilibili.com/h5/mall/digital-card/home?act_id=10&lottery_id=20", cards(Some("20"))),
+            ("https://www.bilibili.com/h5/mall/digital-card/home?act_id=10", cards(None)),
+            ("https://www.bilibili.com/blackboard/activity-x.html?id=2452", None),
+            ("https://sticker.ly/s/K1ERTE", Some(Pack::StickerLy("K1ERTE".into()))),
+            ("https://sticker.ly/user/a", None),
+            ("https://7tv.app/emotes/01FHPDFPMG000DWASEV07BSCYM", Some(Pack::SevenTvEmote("01FHPDFPMG000DWASEV07BSCYM".into()))),
+            ("https://7tv.app/emote-sets/01JH0VF0", Some(Pack::SevenTvSet("01JH0VF0".into()))),
+            (
+                &format!("https://signal.art/addstickers/#pack_id={id}&pack_key={key}"),
+                Some(Pack::Signal { id: id.into(), key: key.into() }),
+            ),
+            (&format!("https://signal.art/addstickers/#pack_id={id}"), None),
+        ] {
+            assert_eq!(sites(url), [pack.map_or(Site::Other, Site::Pack)], "{url}");
+        }
+        // 同一个包的不同写法只算一个
+        assert_eq!(sites("https://line.me/S/sticker/7 https://store.line.me/stickershop/product/7/ja").len(), 1);
+        assert_eq!(sites("https://b23.tv/abc https://lin.ee/abc"), [Site::Short, Site::Short]);
+    }
+
+    #[test]
+    fn short_links() {
+        let cancel = AtomicBool::new(false);
+        let api = FakeApi::start(vec![(302, "{self}/a.png".into()), (404, String::new()), (302, "/home".into())]);
+        let found = follow(&format!("{}/abc", api.url), &cancel).unwrap();
+        assert_eq!(found, Link { url: format!("{}/a.png", api.url), site: Site::File });
+        assert_eq!(api.requests.lock().unwrap().len(), 1);
+        assert_eq!(follow(&api.url, &cancel).unwrap_err(), "链接无效或已过期");
+        assert_eq!(follow(&api.url, &cancel).unwrap_err(), "链接无效或已过期");
+        let link = Link { url: format!("{}/a.png", api.url), site: Site::File };
+        assert_eq!(resolve(&link, &Arc::new(AtomicBool::new(false))), Ok(link));
+        let stopped = Link { url: api.url.clone(), site: Site::Short };
+        assert_eq!(resolve(&stopped, &Arc::new(AtomicBool::new(true))).unwrap_err(), "已取消");
+    }
+
+    #[test]
+    fn parallel_work_keeps_order_and_survives_failures() {
+        let (tmp, never) = (tempfile::tempdir().unwrap(), AtomicBool::new(false));
+        let go = |count: usize, bad: &(dyn Fn(usize) -> bool + Sync), cancel: &AtomicBool| {
+            let work = |i: usize, _: &mut dyn FnMut(f64)| {
+                // 前面的反而做得慢
+                std::thread::sleep(Duration::from_millis((20 - i as u64 % 20) / 2));
+                if bad(i) { Err(format!("坏 {i}")) } else { Ok(i) }
+            };
+            run(|emit| {
+                in_parallel(count, cancel, emit, &work, &mut |at, i: usize| {
+                    assert_eq!(at, i);
+                    let path = tmp.path().join(format!("{i}"));
+                    std::fs::write(&path, "").map_err(|e| e.to_string())?;
+                    Ok(path)
+                })
+            })
+        };
+        let names = |files: Vec<(String, String)>| files.into_iter().map(|f| f.0.parse::<usize>().unwrap()).collect::<Vec<_>>();
+        let (outcome, files) = go(30, &|_| false, &never);
+        assert_eq!((outcome, names(files)), (Ok(()), (0..30).collect()));
+        let (outcome, files) = go(10, &|i| i == 0 || i == 5, &never);
+        assert_eq!(outcome.unwrap_err(), "2 个文件下载失败: 坏 0");
+        assert_eq!(names(files), [1, 2, 3, 4, 6, 7, 8, 9]);
+        // 全都失败时很快停下，不逐个试完
+        assert_eq!(go(1000, &|_| true, &never).0.unwrap_err(), "坏 0");
+        assert_eq!(go(5, &|_| false, &AtomicBool::new(true)).0.unwrap_err(), "已取消");
+        assert_eq!(go(0, &|_| false, &never).0, Ok(()));
+    }
+
+    #[test]
     fn finds_links_inside_text() {
         let text = "【标题】 https://b23.tv/abc复制打开，看看(https://x.com/a/status/1)。\nhttps://x.com/b/status/1?t=x\nhttps://a.com/x https://a.com/x";
         let found: Vec<String> = extract(text).into_iter().map(|l| l.url).collect();
@@ -476,14 +681,20 @@ mod tests {
         let quoting = r#"{"tweet":{"author":{"screen_name":"cat"},"quote":{"media":{"all":[{"url":"{self}/q.png"}]}}}}"#;
         let vx = r#"{"user_screen_name":"dog","media_extended":[{"url":"{self}/v.mp4"}]}"#;
         let ok = |s: &str| (200, s.to_owned());
-        let api = FakeApi::start(vec![ok(two), ok("A"), ok("B"), ok(quoting), ok("Q"), (404, r#"{"code":404}"#.into()), ok(vx), ok("V")]);
+        let api = FakeApi::start_routes(vec![
+            ("/fx/status/1", two.into()),
+            ("/a.jpg?name=orig", "A".into()),
+            ("/b.mp4", "B".into()),
+            ("/fx/status/2", quoting.into()),
+            ("/q.png", "Q".into()),
+            ("/vx/i/status/3", vx.into()),
+            ("/v.mp4", "V".into()),
+        ]);
         let get = |id: &str| run(|emit| fetch_x(&apis(&api), id, &place, &cancel, emit));
         let named = |n: &str, c: &str| (n.to_owned(), c.to_owned());
         assert_eq!(get("1"), (Ok(()), vec![named("cat_1_1.jpg", "A"), named("cat_1_2.mp4", "B")]));
         assert_eq!(get("2"), (Ok(()), vec![named("cat_2.png", "Q")]));
         assert_eq!(get("3"), (Ok(()), vec![named("dog_3.mp4", "V")]));
-        let heads: Vec<String> = api.requests.lock().unwrap().iter().map(|r| r.head.lines().next().unwrap().to_owned()).collect();
-        assert!(heads[0].starts_with("GET /fx/status/1 ") && heads[6].starts_with("GET /vx/i/status/3 "), "{heads:?}");
 
         let text_only = r#"{"tweet":{"author":{"screen_name":"cat"}}}"#;
         let api = FakeApi::start(vec![ok(text_only), ok("<html>"), (404, "<html>".into()), (404, "<html>".into())]);
@@ -500,12 +711,18 @@ mod tests {
     fn pixiv_works() {
         let tmp = tempfile::tempdir().unwrap();
         let (place, cancel) = (place(tmp.path()), Arc::new(AtomicBool::new(false)));
-        let ok = |s: &str| (200, s.to_owned());
         let work = r#"{"error":false,"body":{"title":"猫/狗","illustType":0,"urls":{"original":"x"}}}"#;
         let pages = r#"{"error":false,"body":[{"urls":{"original":"{self}/1_p0.png"}},{"urls":{"original":"{self}/1_p1.jpg"}}]}"#;
         let locked = r#"{"error":false,"body":{"title":"x","illustType":0,"xRestrict":1,"urls":{"original":null}}}"#;
         let gone = r#"{"error":true,"message":"","body":[]}"#;
-        let api = FakeApi::start(vec![ok(work), ok(pages), ok("P0"), ok("P1"), ok(locked), (404, gone.into())]);
+        let api = FakeApi::start_routes(vec![
+            ("/ajax/illust/1", work.into()),
+            ("/ajax/illust/1/pages", pages.into()),
+            ("/1_p0.png", "P0".into()),
+            ("/1_p1.jpg", "P1".into()),
+            ("/ajax/illust/2", locked.into()),
+            ("/ajax/illust/3", gone.into()),
+        ]);
         let get = |id: &str| run(|emit| fetch_pixiv(&apis(&api), id, &place, &cancel, emit));
         let (outcome, files) = get("1");
         assert_eq!(outcome, Ok(()));
@@ -562,6 +779,15 @@ mod tests {
             ("https://x.com/oshtru/status/1577855540407197696", 2),
             ("https://www.pixiv.net/artworks/44298467", 1),
             ("https://www.pixiv.net/artworks/153682428", 1),
+            ("https://store.line.me/stickershop/product/11537/zh-Hant", 40),
+            ("https://zb.vip.qq.com/hybrid/emoticonmall/detail?id=238503", 15),
+            ("https://www.bilibili.com/h5/mall/digital-card/home?act_id=106950&lottery_id=109096", 15),
+            ("https://sticker.ly/s/K1ERTE", 16),
+            ("https://7tv.app/emotes/01FHPDFPMG000DWASEV07BSCYM", 1),
+            (
+                "https://signal.art/addstickers/#pack_id=fb535407d2f6497ec074df8b9c51dd1d&pack_key=17e971c134035622781d2ee249e6473b774583750b68c11bb82b7509c68b6dfd",
+                25,
+            ),
         ];
         std::thread::scope(|scope| {
             for (url, count) in links {
@@ -569,7 +795,9 @@ mod tests {
                 scope.spawn(move || {
                     let (tmp, started) = (tempfile::tempdir().unwrap(), std::time::Instant::now());
                     let (files, error) = fetch(&extract(url)[0], &place(tmp.path()), cancel, &mut |_| {});
-                    println!("{url}: {files:?} {error:?} {:.1?}", started.elapsed());
+                    let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy()).collect();
+                    let size: u64 = files.iter().map(|f| f.metadata().unwrap().len()).sum();
+                    println!("{url}: {} 个 {} KB {error:?} {:.1?} {names:?}", files.len(), size / 1024, started.elapsed());
                     assert_eq!((files.len(), error), (count, None), "{url}");
                 });
             }

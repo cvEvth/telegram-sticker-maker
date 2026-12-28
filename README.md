@@ -41,7 +41,7 @@
 - **控制体积，优先画质**：按时长和运动量规划码率与帧率，两遍编码；超过 256 KB 时降低码率或帧率重试，体积偏小时提高码率；图片优先无损
 - **支持超过 3 秒的视频**：保留全部帧，仅将文件头中的时长改写为 2.99 秒，以通过 @Stickers 机器人的时长检查。该做法依赖机器人只读取文件头时长，Telegram 调整规则后可能失效
 - **输入格式**：MP4、MKV、WebM、MOV、AVI、FLV、GIF、APNG、动态 WebP、PNG、JPG、WebP、BMP、TIFF、HEIC；保留视频、GIF 和 PNG 的透明通道
-- **从链接导入**：粘贴推特（X）、pixiv、B 站、YouTube 等网站的链接，下载其中的图片和视频并添加到列表；支持多图、pixiv 动图，一次可导入多个链接
+- **从链接导入**：粘贴推特（X）、pixiv、B 站、YouTube 等网站的链接，下载其中的图片和视频并添加到列表；也可导入 LINE、QQ、B 站、sticker.ly、7TV、Signal 的整个贴纸包，一次可导入多个链接
 - **自定义表情**：100×100 模式，批量制作自定义表情（Custom Emoji）
 - **自动分包**：底栏显示当前数量与单包上限（贴纸 120 个、表情 200 个），超出时拆分为多个压缩包
 - **增量转换**：多核并行处理；保留已完成的结果，仅重新转换修改过的贴纸
@@ -156,6 +156,11 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 
 - **推特（X）**：推文中的图片、视频和 GIF；推文自身没有时，取其引用的推文。通过第三方公开接口 [FixTweet](https://github.com/FxEmbed/FxEmbed) 查询，失败时改用 [vxTwitter](https://github.com/dylanpdx/BetterTwitFix)，发送的内容仅有推文编号
 - **pixiv**：插画、漫画的全部原图；动图保留每帧的时长
+- **贴纸包**（动图保留动画）
+  - LINE：贴图和表情，如 `store.line.me/stickershop/…`、`line.me/S/sticker/…`
+  - QQ：表情商城的表情包，如 `zb.vip.qq.com/…/emoticonmall/detail?id=…`
+  - B 站：装扮和收藏集中的表情包，如 `bilibili.com/h5/mall/…`
+  - sticker.ly（`sticker.ly/s/…`）、7TV 表情和表情合集（`7tv.app/…`）、Signal（`signal.art/addstickers/…`）
 - **图片和视频的直接地址**
 - **其他网站**：B 站、YouTube、TikTok 等，由 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 下载，最高 1080p。首次使用时，经确认后从 GitHub 下载 yt-dlp 并核对 SHA-256；网站改版导致下载失败时，可在「从链接导入」中更新
 

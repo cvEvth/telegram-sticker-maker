@@ -68,61 +68,85 @@ pub(crate) const PART: &str = ".part-";
 const TRIES: u32 = 3;
 const RETRY_PAUSE: Duration = Duration::from_millis(400);
 
-/// GET 请求。断线和服务器出错时重试；不限总时长，但每一步都有时限，网络断了不会一直等
-pub fn get(url: &str, referer: Option<&str>, cancel: &AtomicBool) -> Result<Response<Body>, String> {
-    let agent: Agent = config(url)
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_recv_response(Some(Duration::from_secs(20)))
-        .timeout_per_read(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    let mut attempt = 1;
-    loop {
-        let mut request = agent.get(url);
-        if let Some(referer) = referer {
-            request = request.header("Referer", referer);
-        }
-        let outcome = request.call();
-        if cancel.load(Ordering::Relaxed) {
-            return Err(tr!("已取消"));
-        }
-        match outcome {
-            Ok(r) if r.status().is_server_error() && attempt < TRIES => {}
-            Ok(r) => return Ok(r),
-            Err(_) if attempt < TRIES => {}
-            Err(e) => return Err(tr!("网络请求失败: {error}", error = e)),
-        }
-        std::thread::sleep(RETRY_PAUSE * attempt);
-        attempt += 1;
-    }
-}
+/// 同时下载的个数
+pub(crate) const PARALLEL: usize = 6;
 
-/// 下载到 `dir` 里的临时文件，同时返回内容类型；中途断开时从头重试
-pub fn download(
-    url: &str,
-    referer: Option<&str>,
-    dir: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(f64),
-) -> Result<(NamedTempFile, String), String> {
-    let mut attempt = 1;
-    loop {
-        let response = get(url, referer, cancel)?;
-        if !response.status().is_success() {
-            return Err(format!("HTTP {}", response.status().as_u16()));
-        }
-        let kind = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_ascii_lowercase();
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let mut file = tempfile::Builder::new().prefix(PART).tempfile_in(dir).map_err(|e| e.to_string())?;
-        match save(response.into_body(), &mut file, cancel, progress)? {
-            Ok(()) => {
-                crate::set_shared_permissions(file.as_file()).map_err(|e| e.to_string())?;
-                return Ok((file, kind));
+/// 下载用的客户端，连续请求同一网站时复用连接。不限总时长，但每一步都有时限，网络断了不会一直等
+pub(crate) struct Client(Agent);
+
+impl Client {
+    /// `url` 用来判断要不要走代理
+    pub fn new(url: &str) -> Self {
+        Self::with_redirects(url, 10)
+    }
+
+    /// 遇到跳转时不跟过去，直接返回跳转的响应
+    pub fn without_redirects(url: &str) -> Self {
+        Self::with_redirects(url, 0)
+    }
+
+    fn with_redirects(url: &str, limit: u32) -> Self {
+        let config = config(url)
+            .max_redirects(limit)
+            .max_redirects_will_error(limit > 0)
+            .max_idle_connections_per_host(PARALLEL)
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_recv_response(Some(Duration::from_secs(20)))
+            .timeout_per_read(Some(Duration::from_secs(15)));
+        Self(config.build().into())
+    }
+
+    /// GET 请求。断线和服务器出错时重试
+    pub fn get(&self, url: &str, referer: Option<&str>, cancel: &AtomicBool) -> Result<Response<Body>, String> {
+        let mut attempt = 1;
+        loop {
+            let mut request = self.0.get(url);
+            if let Some(referer) = referer {
+                request = request.header("Referer", referer);
             }
-            Err(e) if attempt >= TRIES => return Err(tr!("网络请求失败: {error}", error = e)),
-            Err(_) => std::thread::sleep(RETRY_PAUSE * attempt),
+            let outcome = request.call();
+            if cancel.load(Ordering::Relaxed) {
+                return Err(tr!("已取消"));
+            }
+            match outcome {
+                Ok(r) if r.status().is_server_error() && attempt < TRIES => {}
+                Ok(r) => return Ok(r),
+                Err(_) if attempt < TRIES => {}
+                Err(e) => return Err(tr!("网络请求失败: {error}", error = e)),
+            }
+            std::thread::sleep(RETRY_PAUSE * attempt);
+            attempt += 1;
         }
-        attempt += 1;
+    }
+
+    /// 下载到 `dir` 里的临时文件，同时返回内容类型；中途断开时从头重试
+    pub fn download(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+        dir: &Path,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(f64),
+    ) -> Result<(NamedTempFile, String), String> {
+        let mut attempt = 1;
+        loop {
+            let response = self.get(url, referer, cancel)?;
+            if !response.status().is_success() {
+                return Err(format!("HTTP {}", response.status().as_u16()));
+            }
+            let kind = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_ascii_lowercase();
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            let mut file = tempfile::Builder::new().prefix(PART).tempfile_in(dir).map_err(|e| e.to_string())?;
+            match save(response.into_body(), &mut file, cancel, progress)? {
+                Ok(()) => {
+                    crate::set_shared_permissions(file.as_file()).map_err(|e| e.to_string())?;
+                    return Ok((file, kind));
+                }
+                Err(e) if attempt >= TRIES => return Err(tr!("网络请求失败: {error}", error = e)),
+                Err(_) => std::thread::sleep(RETRY_PAUSE * attempt),
+            }
+            attempt += 1;
+        }
     }
 }
 

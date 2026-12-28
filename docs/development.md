@@ -122,11 +122,14 @@ docs/         开发文档与 README 截图
 
 ## 从链接导入
 
-`services/src/links.rs` 识别链接：推文经 FixTweet / vxTwitter 的公开接口查询，pixiv 用网页版接口，图片和视频的直接地址直接下载，其余交给 `services/src/ytdlp.rs`。
+`services/src/links.rs` 识别链接：推文经 FixTweet / vxTwitter 的公开接口查询，pixiv 用网页版接口，图片和视频的直接地址直接下载，贴纸包见 `services/src/packs.rs`，其余交给 `services/src/ytdlp.rs`。
 
 - yt-dlp 不随程序分发。用到时从 GitHub 最新的 Release 下载到数据目录的 `tools` 文件夹，与同一 Release 的 `SHA2-256SUMS` 核对
 - 程序发出的请求使用自己的 User-Agent。yt-dlp 默认冒充浏览器，会被 B 站拦截，因此下载 B 站视频时也替换为它
 - pixiv 动图是一组 JPEG 和各帧时长，由 `tsm_media::export::join_frames` 原样封装成 MKV
+- 贴纸包用各平台免登录的接口：先取清单，再由 `links::in_parallel` 同时下载 6 张，按原顺序添加
+- Signal 贴纸包是加密的，密钥在分享链接的 `#` 之后，只在本机使用，不会发送出去
+- `b23.tv`、`lin.ee` 短链接先查出实际地址再识别
 - 测试使用本机模拟接口。怀疑网站接口有变时，运行 `cargo test -p tsm-services -- --ignored --nocapture real_sites` 访问真实网站
 
 ## 界面翻译

@@ -16,6 +16,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 parking_lot = "0.12"
 sha1 = "0.10"
 sha2 = "0.10"
+hmac = "0.12"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
 log = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tempfile = "3"

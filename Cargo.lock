@@ -5346,8 +5346,11 @@ dependencies = [
 name = "tsm-services"
 version = "0.4.2"
 dependencies = [
+ "aes",
+ "cbc",
  "chrono",
  "dirs",
+ "hmac",
  "keyring",
  "log",
  "percent-encoding",

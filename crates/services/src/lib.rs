@@ -7,6 +7,7 @@ pub mod links;
 pub mod list_loader;
 pub mod net;
 pub mod packager;
+pub mod packs;
 pub mod paths;
 mod qjson;
 pub mod secrets;

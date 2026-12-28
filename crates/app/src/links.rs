@@ -86,7 +86,7 @@ impl App {
                 no_tool = ytdlp::install(&place.tool_dir, &cancel, &mut |f| post(move |a| a.report(None, f as f32))).err();
             }
             let total = links.len();
-            let (mut files, mut failed) = (Vec::new(), Vec::new());
+            let (mut files, mut failed, mut ask) = (Vec::new(), Vec::new(), false);
             for (i, link) in links.into_iter().enumerate() {
                 if cancel.load(Ordering::Relaxed) {
                     break;
@@ -102,23 +102,38 @@ impl App {
                     let at = (i as f64 + f) / total as f64;
                     post(move |a| a.report(None, at as f32));
                 };
+                let link = match links::resolve(&link, &cancel) {
+                    Ok(l) => l,
+                    Err(e) => {
+                        failed.push((link, e));
+                        continue;
+                    }
+                };
+                // 短链接指向视频网站，而 yt-dlp 还没有征得同意下载
+                if link.needs_tool() && ytdlp::version(&place.tool_dir).is_none() {
+                    ask = true;
+                    failed.push((link, tr!("需要先下载 yt-dlp")));
+                    continue;
+                }
                 let (got, error) = links::fetch(&link, &place, &cancel, &mut progress);
                 files.extend(got);
                 failed.extend(error.map(|e| (link, e)));
             }
             let stopped = cancel.load(Ordering::Relaxed);
-            post(move |a| a.links_fetched(files, failed, stopped));
+            post(move |a| a.links_fetched(files, failed, stopped, ask));
         });
         true
     }
 
-    fn links_fetched(&mut self, files: Vec<PathBuf>, failed: Vec<(Link, String)>, stopped: bool) {
+    fn links_fetched(&mut self, files: Vec<PathBuf>, failed: Vec<(Link, String)>, stopped: bool, ask: bool) {
         self.finish();
         for (link, error) in &failed {
             self.note(tr!("{name}: {error}", name = link.url, error = error));
         }
-        if stopped && files.is_empty() {
-            self.toast(tr!("已停止"));
+        if stopped {
+            if files.is_empty() {
+                self.toast(tr!("已停止"));
+            }
         } else if let Some((first, error)) = failed.first() {
             // 留着没成功的，再打开对话框就能重试
             let left: Vec<Link> = failed.iter().map(|f| f.0.clone()).collect();
@@ -128,7 +143,9 @@ impl App {
                 n => tr!("{n} 个链接无法导入", n = n),
             };
             // 网站改版后，旧的 yt-dlp 常常就下载不了了
-            if first.needs_tool() && ytdlp::version(&self.tool_dir()).is_some() {
+            if ask {
+                self.open_links();
+            } else if first.needs_tool() && ytdlp::version(&self.tool_dir()).is_some() {
                 self.offer(text, tr!("更新 yt-dlp"), ToastAction::UpdateTool);
             } else {
                 self.explain(text);
