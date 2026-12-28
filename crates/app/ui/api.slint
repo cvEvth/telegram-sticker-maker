@@ -131,7 +131,9 @@ export struct MenuEntry {
     text: string,
     icon: image,
     has-icon: bool,
+    tint: color,       // 图标颜色；透明 = 用默认的
     hint: string,
+    checked: bool,
     danger: bool,
     separator: bool,
     disabled: bool,
@@ -140,6 +142,7 @@ export struct MenuEntry {
 export global Menu {
     in-out property <bool> open;
     in property <[MenuEntry]> entries;
+    in property <bool> checkable;    // 右侧留出对勾的位置
     in property <length> x;
     in property <length> y;
     callback pick(int);

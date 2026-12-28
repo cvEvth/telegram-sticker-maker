@@ -57,7 +57,20 @@ export global T {
     }
 }
 
+export struct Platform { icon: image, color: color }
+
 export global Icons {
+    // 输出平台的图标和品牌色，顺序与 OutputMode::ALL 一致
+    out property <[Platform]> platforms: [
+        { icon: @image-url("icons/brand-telegram.svg"), color: #26a5e4 },
+        { icon: @image-url("icons/brand-telegram.svg"), color: #26a5e4 },
+        { icon: @image-url("icons/brand-wechat.svg"), color: #07c160 },
+        { icon: @image-url("icons/brand-qq.svg"), color: #12b7f5 },
+        { icon: @image-url("icons/brand-whatsapp.svg"), color: #25d366 },
+        { icon: @image-url("icons/brand-line.svg"), color: #06c755 },
+        { icon: @image-url("icons/brand-discord.svg"), color: #5865f2 },
+        { icon: @image-url("icons/brand-gif.svg"), color: Theme.ink-2 },
+    ];
     out property <image> plus: @image-url("icons/plus.svg");
     out property <image> folder: @image-url("icons/folder-open.svg");
     out property <image> link: @image-url("icons/link.svg");

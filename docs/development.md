@@ -128,7 +128,7 @@ docs/         开发文档与 README 截图
 - `palette.rs` 为整段动画选一张颜色表，`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形；动态 WebP 用 libwebp 的 WebPAnimEncoder
 - 随程序分发的 FFmpeg 不含 GIF、APNG 编码器，也不需要
 
-增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs` 和 README 的规格表；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。
+增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs`、`ui/theme.slint` 里的图标和 README 的规格表；图标取自 [Simple Icons](https://simpleicons.org/)（CC0）；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。
 
 ## 从链接导入
 
