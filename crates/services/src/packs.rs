@@ -29,10 +29,14 @@ pub enum Pack {
     StickerLy(String),
     SevenTvEmote(String),
     SevenTvSet(String),
+    /// 7TV 用户正在使用的合集
+    SevenTvUser(String),
     Signal {
         id: String,
         key: String,
     },
+    /// signalstickers.org 的页面，密钥要到它的目录里查
+    SignalCatalog(String),
 }
 
 fn digits(text: &str) -> Option<String> {
@@ -60,8 +64,10 @@ pub(crate) fn recognize(host: &str, path: &str, query: &str, fragment: &str) -> 
         "sticker.ly" => after("s").and_then(word).map(Pack::StickerLy),
         "7tv.app" | "old.7tv.app" => {
             let emote = after("emotes").and_then(word).map(Pack::SevenTvEmote);
-            emote.or_else(|| after("emote-sets").and_then(word).map(Pack::SevenTvSet))
+            let set = || after("emote-sets").and_then(word).map(Pack::SevenTvSet);
+            emote.or_else(set).or_else(|| after("users").and_then(word).map(Pack::SevenTvUser))
         }
+        "signalstickers.org" | "signalstickers.com" => hex(after("pack")?, 32).map(Pack::SignalCatalog),
         "signal.art" => {
             let part = |name| param(fragment, name).or_else(|| param(query, name));
             Some(Pack::Signal { id: hex(part("pack_id")?, 32)?, key: hex(part("pack_key")?, 64)? })
@@ -89,6 +95,7 @@ pub(crate) struct Hosts {
     sticker_ly: String,
     seven_tv: String,
     signal: String,
+    signal_catalog: String,
 }
 
 impl Default for Hosts {
@@ -101,6 +108,7 @@ impl Default for Hosts {
             sticker_ly: "https://api.sticker.ly".into(),
             seven_tv: "https://7tv.io".into(),
             signal: "https://cdn-ca.signal.org".into(),
+            signal_catalog: "https://api.signalstickers.org".into(),
         }
     }
 }
@@ -134,9 +142,19 @@ pub(crate) fn fetch(hosts: &Hosts, pack: &Pack, place: &Place, cancel: &AtomicBo
             let emote = json(&format!("{}/v3/emotes/{id}", hosts.seven_tv), cancel)?;
             (string(&emote["name"]), seven_tv_image(&emote).into_iter().collect())
         }
-        Pack::SevenTvSet(id) => {
-            let set = json(&format!("{}/v3/emote-sets/{id}", hosts.seven_tv), cancel)?;
-            (string(&set["name"]), list(&set["emotes"]).filter_map(|e| seven_tv_image(&e["data"])).collect())
+        Pack::SevenTvSet(id) => seven_tv_set(&hosts.seven_tv, id, cancel)?,
+        Pack::SevenTvUser(id) => {
+            let user = json(&format!("{}/v3/users/{id}", hosts.seven_tv), cancel)?;
+            let active = list(&user["connections"]).find_map(|c| c["emote_set_id"].as_str());
+            let set = active.or(user["emote_sets"][0]["id"].as_str()).and_then(word);
+            seven_tv_set(&hosts.seven_tv, &set.ok_or_else(|| tr!("贴纸包中没有图片"))?, cancel)?
+        }
+        Pack::SignalCatalog(id) => {
+            // 目录只能整个下载，约 1 MB
+            let catalog = json(&format!("{}/v1/packs/", hosts.signal_catalog), cancel)?;
+            let found = list(&catalog).find(|p| p["meta"]["id"].as_str() == Some(id));
+            let key = found.and_then(|p| hex(p["meta"]["key"].as_str()?, 64)).ok_or_else(|| tr!("贴纸包不存在或已下架"))?;
+            return fetch_signal(&hosts.signal, id, &key, place, cancel, emit);
         }
         Pack::Signal { id, key } => return fetch_signal(&hosts.signal, id, key, place, cancel, emit),
     };
@@ -347,6 +365,11 @@ fn sticker_ly(host: &str, id: &str, cancel: &AtomicBool) -> Result<Listing, Stri
     Ok((string(&pack["name"]), files.map(|f| Image::new(&format!("{prefix}{f}"), "")).collect()))
 }
 
+fn seven_tv_set(host: &str, id: &str, cancel: &AtomicBool) -> Result<Listing, String> {
+    let set = json(&format!("{host}/v3/emote-sets/{id}"), cancel)?;
+    Ok((string(&set["name"]), list(&set["emotes"]).filter_map(|e| seven_tv_image(&e["data"])).collect()))
+}
+
 fn seven_tv_image(emote: &Value) -> Option<Image> {
     let files = list(&emote["host"]["files"]).filter(|f| f["name"].as_str().is_some_and(|n| n.ends_with(".webp")));
     let largest = files.max_by_key(|f| f["width"].as_u64())?;
@@ -469,7 +492,16 @@ mod tests {
 
     fn hosts(api: &FakeApi) -> Hosts {
         let url = || api.url.clone();
-        Hosts { line: url(), qq: url(), qq_images: url(), bilibili: url(), sticker_ly: url(), seven_tv: url(), signal: url() }
+        Hosts {
+            line: url(),
+            qq: url(),
+            qq_images: url(),
+            bilibili: url(),
+            sticker_ly: url(),
+            seven_tv: url(),
+            signal: url(),
+            signal_catalog: url(),
+        }
     }
 
     /// 下载一个包，返回得到的文件（名称, 内容）或错误
@@ -605,6 +637,13 @@ mod tests {
         assert_eq!(one, files(&[("Steer.webp", "w")]));
         let all = get(vec![("/v3/emote-sets/01B", &set), ("/e/4x.webp", "w")], Pack::SevenTvSet("01B".into()));
         assert_eq!(all, files(&[("S_01_Steer.webp", "w"), ("S_02_Steer.webp", "w")]));
+        // 用户页：优先取直播平台上正在使用的合集
+        let active = r#"{"connections":[{"emote_set_id":null},{"emote_set_id":"01B"}],"emote_sets":[{"id":"01X"}]}"#;
+        for user in [active, r#"{"emote_sets":[{"id":"01B"}]}"#] {
+            let routes = vec![("/v3/users/01U", user), ("/v3/emote-sets/01B", &set), ("/e/4x.webp", "w")];
+            assert_eq!(get(routes, Pack::SevenTvUser("01U".into())), all);
+        }
+        assert_eq!(get(vec![("/v3/users/01U", "{}")], Pack::SevenTvUser("01U".into())).unwrap_err(), "贴纸包中没有图片");
         assert_eq!(Image::new("//cdn.7tv.app/a", "").url, "https://cdn.7tv.app/a");
     }
 
@@ -638,6 +677,15 @@ mod tests {
         assert_eq!(names, ["Zoz_01.webp", "Zoz_02.png"]);
         assert_eq!(get_raw(routes(), pack(&"0".repeat(64))).unwrap_err(), "链接中的密钥不正确");
         assert_eq!(signal_decrypt(b"short", &keys), None);
+
+        // 目录网站的链接不含密钥
+        let catalog = format!(r#"[{{"meta":{{"id":"bb","key":"x"}}}},{{"meta":{{"id":"aa","key":"{key}"}}}}]"#);
+        let mut routes = routes();
+        routes.push(("/v1/packs/", catalog.into_bytes()));
+        assert_eq!(get_raw(routes.clone(), Pack::SignalCatalog("aa".into())).unwrap().len(), 2);
+        for missing in ["bb", "cc"] {
+            assert_eq!(get_raw(routes.clone(), Pack::SignalCatalog(missing.into())).unwrap_err(), "贴纸包不存在或已下架");
+        }
     }
 
     #[test]

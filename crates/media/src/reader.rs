@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use tsm_core::media_kinds::{MediaKind, classify};
+use tsm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
 use tsm_core::tr;
 
 use crate::av::{self, Cancel, Decoder, Error, Frame, Graph, Input, Packet, Pull, Result, Rotation, Source, TileGrid};
@@ -331,6 +331,11 @@ impl AvSource {
 
 /// 解码静态图片；HEIC 的小块会拼成整图
 pub fn load_still(path: &Path, cancel: &Cancel) -> Result<(Frame, Rotation)> {
+    if is_webp(path) && is_webp_animation_format(path) {
+        let first = webp::Animation::open(path)?.next_frame()?;
+        let (frame, ..) = first.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
+        return Ok((frame, Rotation::None));
+    }
     let mut input = Input::open(path, cancel)?;
     if let Some(grid) = input.tile_grid()
         && !grid.tiles.is_empty()

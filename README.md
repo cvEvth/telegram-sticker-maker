@@ -160,7 +160,7 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
   - LINE：贴图和表情，如 `store.line.me/stickershop/…`、`line.me/S/sticker/…`
   - QQ：表情商城的表情包，如 `zb.vip.qq.com/…/emoticonmall/detail?id=…`
   - B 站：装扮和收藏集中的表情包，如 `bilibili.com/h5/mall/…`
-  - sticker.ly（`sticker.ly/s/…`）、7TV 表情和表情合集（`7tv.app/…`）、Signal（`signal.art/addstickers/…`）
+  - sticker.ly（`sticker.ly/s/…`）、7TV 表情和表情合集（`7tv.app/…`）、Signal（`signal.art/addstickers/…`、`signalstickers.org/pack/…`）
 - **图片和视频的直接地址**
 - **其他网站**：B 站、YouTube、TikTok 等，由 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 下载，最高 1080p。首次使用时，经确认后从 GitHub 下载 yt-dlp 并核对 SHA-256；网站改版导致下载失败时，可在「从链接导入」中更新
 

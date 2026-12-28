@@ -128,7 +128,7 @@ docs/         开发文档与 README 截图
 - 程序发出的请求使用自己的 User-Agent。yt-dlp 默认冒充浏览器，会被 B 站拦截，因此下载 B 站视频时也替换为它
 - pixiv 动图是一组 JPEG 和各帧时长，由 `tsm_media::export::join_frames` 原样封装成 MKV
 - 贴纸包用各平台免登录的接口：先取清单，再由 `links::in_parallel` 同时下载 6 张，按原顺序添加
-- Signal 贴纸包是加密的，密钥在分享链接的 `#` 之后，只在本机使用，不会发送出去
+- Signal 贴纸包是加密的，密钥在分享链接的 `#` 之后，只在本机使用，不会发送出去；signalstickers.org 的页面链接不含密钥，从它的公开目录中查
 - `b23.tv`、`lin.ee` 短链接先查出实际地址再识别
 - 测试使用本机模拟接口。怀疑网站接口有变时，运行 `cargo test -p tsm-services -- --ignored --nocapture real_sites` 访问真实网站
 

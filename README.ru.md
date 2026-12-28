@@ -160,7 +160,7 @@
   - LINE: стикеры и эмодзи, например `store.line.me/stickershop/…`, `line.me/S/sticker/…`
   - QQ: наборы из магазина эмотиконов, например `zb.vip.qq.com/…/emoticonmall/detail?id=…`
   - Bilibili: наборы эмодзи из оформлений и коллекций, например `bilibili.com/h5/mall/…`
-  - sticker.ly (`sticker.ly/s/…`), эмодзи и наборы 7TV (`7tv.app/…`), Signal (`signal.art/addstickers/…`)
+  - sticker.ly (`sticker.ly/s/…`), эмодзи и наборы 7TV (`7tv.app/…`), Signal (`signal.art/addstickers/…`, `signalstickers.org/pack/…`)
 - **Прямые адреса изображений и видео**
 - **Другие сайты**: Bilibili, YouTube, TikTok и прочие — через [yt-dlp](https://github.com/yt-dlp/yt-dlp), до 1080p. При первом использовании, после подтверждения, yt-dlp скачивается с GitHub и проверяется по SHA-256; если после изменений на сайте загрузка перестала работать, обновите его в окне «Импорт по ссылкам»
 

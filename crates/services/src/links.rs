@@ -599,6 +599,9 @@ pub(crate) mod tests {
                 Some(Pack::Signal { id: id.into(), key: key.into() }),
             ),
             (&format!("https://signal.art/addstickers/#pack_id={id}"), None),
+            (&format!("https://signalstickers.org/pack/{id}"), Some(Pack::SignalCatalog(id.into()))),
+            ("https://signalstickers.org/pack/1", None),
+            ("https://7tv.app/users/01FFRZJJV", Some(Pack::SevenTvUser("01FFRZJJV".into()))),
         ] {
             assert_eq!(sites(url), [pack.map_or(Site::Other, Site::Pack)], "{url}");
         }

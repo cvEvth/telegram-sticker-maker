@@ -160,7 +160,7 @@ Recognition uses the final sticker area (with crop, rounded corners and mirrorin
   - LINE: stickers and emoji, e.g. `store.line.me/stickershop/…`, `line.me/S/sticker/…`
   - QQ: packs from the emoticon store, e.g. `zb.vip.qq.com/…/emoticonmall/detail?id=…`
   - Bilibili: emote packs in decorations and collections, e.g. `bilibili.com/h5/mall/…`
-  - sticker.ly (`sticker.ly/s/…`), 7TV emotes and emote sets (`7tv.app/…`), Signal (`signal.art/addstickers/…`)
+  - sticker.ly (`sticker.ly/s/…`), 7TV emotes and emote sets (`7tv.app/…`), Signal (`signal.art/addstickers/…`, `signalstickers.org/pack/…`)
 - **Direct image and video addresses**
 - **Other sites**: Bilibili, YouTube, TikTok and more, downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp) at up to 1080p. On first use, and with your confirmation, yt-dlp is fetched from GitHub and checked against its SHA-256; if a site changes and downloads start failing, update it in "Import from links"
 
