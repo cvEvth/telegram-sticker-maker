@@ -43,10 +43,15 @@ export component MenuLayer {
                         VerticalLayout {
                             alignment: center;
                             width: 16px;
-                            if item.has-icon: Icon { source: item.icon; color: item.danger ? Theme.bad : Theme.ink-2; }
+                            if item.has-icon: Icon { source: item.icon; color: item.danger ? Theme.bad : item.tint == Colors.transparent ? Theme.ink-2 : item.tint; }
                         }
                         Text { text: item.text; color: item.danger ? Theme.bad : Theme.ink; font-size: Theme.f-md; vertical-alignment: center; horizontal-stretch: 1; }
                         Text { text: item.hint; color: Theme.muted; font-size: Theme.f-sm; vertical-alignment: center; }
+                        if Menu.checkable: VerticalLayout {
+                            alignment: center;
+                            width: 14px;
+                            if item.checked: Icon { source: Icons.check; size: 14px; color: Theme.accent-text; }
+                        }
                     }
                     ta := TouchArea {
                         enabled: !item.disabled && !item.separator;
@@ -179,7 +184,7 @@ component DoneLayer {
                     Button { text: T.t("打开位置"); clicked => { Main.reveal-output(); } }
                 }
             }
-            Rectangle {
+            if Main.telegram: Rectangle {
                 border-radius: Theme.r-md;
                 border-width: 1px;
                 border-color: Theme.accent.with-alpha(0.45);

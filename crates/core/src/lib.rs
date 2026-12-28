@@ -12,6 +12,7 @@ pub mod media_kinds;
 pub mod model;
 pub mod mosaic;
 pub mod output_naming;
+pub mod platforms;
 pub mod spec;
 pub mod timeline;
 pub mod webm_duration;

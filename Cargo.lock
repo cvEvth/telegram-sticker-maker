@@ -5295,7 +5295,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "tsm-app"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "arboard",
  "chrono",
@@ -5319,7 +5319,7 @@ dependencies = [
 
 [[package]]
 name = "tsm-core"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -5330,21 +5330,23 @@ dependencies = [
 
 [[package]]
 name = "tsm-media"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "bindgen",
  "cpal",
+ "gif",
  "image",
  "libwebp-sys2 0.2.0",
  "log",
  "parking_lot",
+ "png",
  "tempfile",
  "tsm-core",
 ]
 
 [[package]]
 name = "tsm-services"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "aes",
  "cbc",

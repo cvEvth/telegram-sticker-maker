@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use slint::{ComponentHandle, Image, ModelRc, VecModel};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
 use tsm_core::model::StickerTask;
+use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 
 use crate::app::{App, SITE_URL, with};
@@ -33,28 +34,42 @@ pub enum Action {
     Site,
     Log,
     Clear,
+    Platform(OutputMode),
 }
 
 struct Item {
     action: Action,
     text: String,
     icon: Option<Image>,
-    hint: &'static str,
+    /// 图标颜色；透明 = 用默认的
+    tint: Color,
+    hint: String,
+    checked: bool,
     danger: bool,
     enabled: bool,
 }
 
 fn item(action: Action, icon: Image, text: String, hint: &'static str) -> Item {
-    Item { action, text, icon: Some(icon), hint, danger: false, enabled: true }
+    Item { action, text, icon: Some(icon), hint: hint.into(), enabled: true, ..line() }
 }
 
 fn line() -> Item {
-    Item { action: Action::None, text: String::new(), icon: None, hint: "", danger: false, enabled: false }
+    Item {
+        action: Action::None,
+        text: String::new(),
+        icon: None,
+        tint: Color::default(),
+        hint: String::new(),
+        checked: false,
+        danger: false,
+        enabled: false,
+    }
 }
 
 impl App {
     fn show_menu(&mut self, items: Vec<Item>, x: f32, y: f32) {
         self.menu = items.iter().map(|i| i.action).collect();
+        let checkable = items.iter().any(|i| i.checked);
         let entries: Vec<MenuEntry> = items
             .into_iter()
             .map(|i| MenuEntry {
@@ -62,13 +77,16 @@ impl App {
                 has_icon: i.icon.is_some(),
                 icon: i.icon.unwrap_or_default(),
                 text: i.text.into(),
+                tint: i.tint,
                 hint: i.hint.into(),
+                checked: i.checked,
                 danger: i.danger,
                 disabled: !i.enabled,
             })
             .collect();
         let m = self.ui.global::<Menu>();
         m.set_entries(ModelRc::new(VecModel::from(entries)));
+        m.set_checkable(checkable);
         m.set_x(x);
         m.set_y(y);
         m.set_open(true);
@@ -137,6 +155,23 @@ impl App {
         self.show_menu(items, x, y);
     }
 
+    /// 输出给哪个平台
+    fn platform_menu(&mut self, x: f32, y: f32) {
+        let platforms = self.ui.global::<Icons>().get_platforms();
+        let now = self.settings.output_mode;
+        let mut items = Vec::new();
+        for mode in OutputMode::ALL {
+            // Telegram 的两种单独一组，通用 GIF 也单独一组
+            if matches!(mode, OutputMode::Wechat | OutputMode::Gif) {
+                items.push(line());
+            }
+            let platform = platforms.row_data(mode as usize).unwrap_or_default();
+            let entry = item(Action::Platform(mode), platform.icon, mode.name(), "");
+            items.push(Item { tint: platform.color, hint: mode.size_label(), checked: mode == now, ..entry });
+        }
+        self.show_menu(items, x, y);
+    }
+
     fn run(&mut self, action: Action) {
         let ids = self.selected_ids();
         match action {
@@ -169,6 +204,7 @@ impl App {
             Action::OpenOutput => self.open_output(),
             Action::Site => platform::open_url(SITE_URL),
             Action::Log => self.open_layer(Layer::Log),
+            Action::Platform(mode) => self.set(|s| s.output_mode = mode),
             Action::Clear => {
                 let all: Vec<String> = self.doc.tasks().iter().map(|t| t.id.clone()).collect();
                 self.remove(&all);
@@ -219,4 +255,5 @@ pub fn connect(ui: &AppWindow) {
     let m = ui.global::<Main>();
     m.on_add_menu(|x, y| with(move |a| a.add_menu(x, y)));
     m.on_more_menu(|x, y| with(move |a| a.more_menu(x, y)));
+    m.on_platform_menu(|x, y| with(move |a| a.platform_menu(x, y)));
 }

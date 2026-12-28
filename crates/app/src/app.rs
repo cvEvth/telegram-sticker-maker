@@ -385,8 +385,11 @@ impl App {
         m.set_can_redo(self.doc.can_redo());
         m.set_undo_tip(self.doc.undo_label().map_or(tr!("撤销 (Ctrl+Z)"), |l| tr!("撤销：{what} (Ctrl+Z)", what = l)).into());
         m.set_redo_tip(self.doc.redo_label().map_or(tr!("重做 (Ctrl+Y)"), |l| tr!("重做：{what} (Ctrl+Y)", what = l)).into());
-        m.set_mode(self.settings.output_mode as i32);
-        m.set_quality(self.settings.encode_preset as i32);
+        let mode = self.settings.output_mode;
+        m.set_mode(mode as i32);
+        m.set_telegram(mode.target().is_none());
+        m.set_mode_text(mode.name().into());
+        m.set_mode_tip(tr!("输出平台：{name}（{size}）", name = mode.name(), size = mode.size_label()).into());
         let output = match (self.settings.output_as_zip, self.settings.save_beside_source) {
             (true, _) => tr!("压缩包"),
             (false, true) => tr!("原文件位置"),
@@ -413,19 +416,21 @@ impl App {
         );
         // 离一个包的上限还有多远
         let sizes: Vec<usize> = self.status.iter().map(|s| s.parts.len()).collect();
-        let (total, limit) = (sizes.iter().sum::<usize>(), self.settings.output_mode.set_limit());
-        let over = total > limit && self.one_place();
-        let count = match over {
-            true => tr!("{n} 个，将拆分为 {sets} 包", n = total, sets = split_into_sets(&sizes, limit).len()),
-            false if total == 0 || !self.one_place() => String::new(),
-            false => format!("{total} / {limit}"),
+        let (total, limit) = (sizes.iter().sum::<usize>(), mode.set_limit());
+        let limit = limit.filter(|_| self.one_place());
+        let over = limit.is_some_and(|l| total > l);
+        let count = match limit {
+            Some(l) if over => tr!("{n} 个，将拆分为 {sets} 包", n = total, sets = split_into_sets(&sizes, l).len()),
+            Some(l) if total > 0 => format!("{total} / {l}"),
+            _ => String::new(),
         };
         m.set_count_text(count.into());
         m.set_count_over(over);
         m.set_count_tip(
-            match self.settings.output_mode {
-                OutputMode::Sticker => tr!("单个贴纸包上限 {max} 张", max = limit),
-                OutputMode::Emoji => tr!("单个表情包上限 {max} 个，拼图每格计为一个", max = limit),
+            match (mode, limit) {
+                (_, None) => String::new(),
+                (OutputMode::Emoji, Some(l)) => tr!("单个表情包上限 {max} 个，拼图每格计为一个", max = l),
+                (_, Some(l)) => tr!("单个贴纸包上限 {max} 张", max = l),
             }
             .into(),
         );

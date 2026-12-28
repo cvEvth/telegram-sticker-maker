@@ -41,6 +41,10 @@ static MEDIA: LazyLock<Media> = LazyLock::new(|| {
     ffmpeg(d, "-f|lavfi|-i|testsrc2=s=300x200:r=10|-t|1|-c:v|libwebp_anim|-lossless|1", "anim.webp");
     ffmpeg(d, "-f|lavfi|-i|mandelbrot=s=1200x800|-frames:v|1", "still.png");
     ffmpeg(d, "-f|lavfi|-i|testsrc2=s=1200x800|-frames:v|1|-q:v|2", "still.jpg");
+    // 圆形从左往右移，其余透明；第 n 帧圆心在 (20 + 8n, 60)
+    let ball = "format=rgba,geq=r=250:g=120:b=40:a='if(lt(hypot(X-20-8*N,Y-60),14),255,0)'";
+    ffmpeg(d, &format!("-f|lavfi|-i|nullsrc=s=200x120:r=20,{ball}|-t|1|-c:v|apng|-f|apng"), "ball.png");
+    ffmpeg(d, "-f|lavfi|-i|testsrc2=s=640x360:r=30,noise=alls=50:allf=t|-t|3|-c:v|mpeg4|-q:v|3", "noisy.mp4");
     Media { dir }
 });
 

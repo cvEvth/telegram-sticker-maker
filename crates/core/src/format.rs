@@ -1,7 +1,7 @@
 //! 体积、时间码、帧率的文本格式化与解析。
 
 /// 定点小数。Rust 的 `{:.n}` 在恰好一半时取偶数，这里改为远离零进位，与旧版显示一致
-pub(crate) fn fixed(value: f64, decimals: usize) -> String {
+pub fn fixed(value: f64, decimals: usize) -> String {
     let scale = 10f64.powi(decimals as i32);
     let abs = value.abs();
     let product = abs * scale;

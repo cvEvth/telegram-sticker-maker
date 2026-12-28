@@ -90,6 +90,8 @@ export component Button {
     in property <string> text;
     in property <image> icon;
     in property <bool> has-icon: false;
+    in property <color> tint: transparent;    // 图标颜色；透明 = 与文字相同
+    in property <bool> drop-down: false;      // 右侧加向下的箭头
     in property <ButtonKind> kind: ButtonKind.normal;
     in property <bool> enabled: true;
     in property <bool> checked: false;
@@ -134,7 +136,7 @@ export component Button {
             alignment: center;
             if has-icon: VerticalLayout {
                 alignment: center;
-                Icon { source: root.icon; color: root.fg; }
+                Icon { source: root.icon; color: root.tint == Colors.transparent ? root.fg : root.tint; }
             }
             Text {
                 text: root.text;
@@ -142,6 +144,10 @@ export component Button {
                 font-size: Theme.f-md;
                 font-weight: primary ? 600 : 400;
                 vertical-alignment: center;
+            }
+            if drop-down: VerticalLayout {
+                alignment: center;
+                Icon { source: Icons.chevron-down; size: 14px; color: Theme.muted; }
             }
         }
     }
@@ -233,6 +239,7 @@ export component Segmented {
     // 只由外面决定，点击时不自己改，否则绑定就断了
     in property <int> current;
     in property <bool> enabled: true;
+    in property <string> tip;
     callback selected(int);
 
     height: 34px;
@@ -277,13 +284,14 @@ export component Segmented {
                 overflow: elide;
                 animate color { duration: Theme.quick; }
             }
-            TouchArea {
+            ta := TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
                     if (root.current != i) { root.selected(i); }
                 }
             }
+            if root.tip != "": TipSpot { text: root.tip; hover: ta.has-hover; pressed: ta.pressed; }
         }
     }
 }

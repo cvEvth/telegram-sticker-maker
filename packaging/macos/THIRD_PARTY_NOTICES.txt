@@ -35,6 +35,10 @@ Lucide icons
   License: ISC (licenses/lucide.txt)
   Source:  https://lucide.dev/
 
+Simple Icons (platform icons)
+  License: CC0 1.0. The icons are trademarks of their respective owners.
+  Source:  https://simpleicons.org/
+
 Unicode CLDR data (emoji names and keywords)
   License: Unicode License v3 (see the ICU4X entries in licenses/rust-crates.txt)
   Source:  https://cldr.unicode.org/

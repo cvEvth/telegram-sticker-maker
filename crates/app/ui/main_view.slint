@@ -1,6 +1,6 @@
 // 主界面：顶栏 / 贴纸网格 / 右侧属性栏 / 底部转换栏
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Chip, Icon, Label, Hint, Segmented, Bar, Spinner, TipSpot } from "widgets.slint";
+import { Button, ButtonKind, Chip, Icon, Label, Hint, Bar, Spinner, TipSpot } from "widgets.slint";
 import { Grid, Inspector, Main, Layer } from "api.slint";
 import { StickerGrid } from "grid.slint";
 import { InspectorPanel } from "inspector.slint";
@@ -106,8 +106,8 @@ component BottomBar {
             padding: 14px;
             padding-left: 16px;
             spacing: 10px;
-            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("贴纸 512"), T.t("表情 100")]; current: Main.mode; selected(i) => { Main.set-mode(i); } }
-            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("高画质"), T.t("快速")]; current: Main.quality; selected(i) => { Main.set-quality(i); } }
+            // 菜单从按钮上方展开；放不下时菜单会自己往上收
+            platform := Button { height: 36px; text: Main.mode-text; icon: Icons.platforms[Main.mode].icon; tint: Icons.platforms[Main.mode].color; has-icon: true; drop-down: true; tip: Main.mode-tip; clicked => { Main.platform-menu(platform.absolute-position.x, platform.absolute-position.y - 312px); } }
             Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出方式和位置"); clicked => { Main.layer = Layer.output; } }
             if Main.count-text != "": Text {
                 text: Main.count-text;

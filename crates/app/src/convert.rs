@@ -276,9 +276,10 @@ impl App {
             self.converter.sheets.entry(self.status[index].key.clone()).or_default().clone()
         });
         let cancel = cancel_flag();
-        let extension = task.output_extension();
+        let extension = task.output_extension(self.settings.output_mode);
         let output = self.results.path_for(&key, extension);
-        let (mode, preset, threads) = (self.settings.output_mode, self.settings.encode_preset, self.converter.threads);
+        let (mode, threads) = (self.settings.output_mode, self.converter.threads);
+        let preset = self.settings.encode_preset;
         let stamp = self.stamps.get(&task.input_path).copied().flatten();
         self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0, weight });
         self.converter.pool.run(move || {
@@ -416,7 +417,7 @@ impl App {
                         .map(|(n, staged_file)| Item {
                             task_id: t.id.clone(),
                             staged_file,
-                            file_name: sticker_file_name(first + n, &t.emoji, t.output_extension()),
+                            file_name: sticker_file_name(first + n, &t.emoji, t.output_extension(self.settings.output_mode)),
                             target_dir: self.target_dir(t),
                             emoji: t.emoji.clone(),
                             keywords: t.keywords.clone(),
@@ -443,8 +444,8 @@ impl App {
         self.converter.packaging = true;
         self.touch();
         let (zip, dir) = (self.settings.output_as_zip, self.settings.effective_output_dir());
-        let options = packager::Options { prefix: self.settings.output_prefix().into(), ..Default::default() };
-        let limit = if self.one_place() { self.settings.output_mode.set_limit() } else { usize::MAX };
+        let options = packager::Options { prefix: self.settings.output_mode.prefix().into(), ..Default::default() };
+        let limit = self.settings.output_mode.set_limit().filter(|_| self.one_place()).unwrap_or(usize::MAX);
         spawn("打包", move || {
             let sizes: Vec<usize> = items.iter().map(Vec::len).collect();
             let count = sizes.iter().sum();
@@ -477,10 +478,10 @@ impl App {
         self.call_attention();
         // 一张拼图会做出很多个表情，所以按个数说；失败的按列表里的张数算
         let title = match (self.settings.output_mode, failed) {
-            (OutputMode::Sticker, 0) => tr!("已输出 {n} 张贴纸", n = count),
-            (OutputMode::Sticker, _) => tr!("已输出 {n} 张贴纸，{failed} 张失败", n = count, failed = failed),
             (OutputMode::Emoji, 0) => tr!("已输出 {n} 个表情", n = count),
             (OutputMode::Emoji, _) => tr!("已输出 {n} 个表情，{failed} 张失败", n = count, failed = failed),
+            (_, 0) => tr!("已输出 {n} 张贴纸", n = count),
+            (_, _) => tr!("已输出 {n} 张贴纸，{failed} 张失败", n = count, failed = failed),
         };
         if !self.settings.show_done_dialog || self.main().get_layer() != Layer::None || self.main().get_page() != 0 {
             self.offer(title, tr!("打开位置"), ToastAction::Reveal(place));
@@ -489,20 +490,22 @@ impl App {
         let m = self.main();
         m.set_done_title(title.into());
         m.set_done_failed(failed > 0);
-        let kind = match self.settings.output_mode {
+        let mode = self.settings.output_mode;
+        let telegram = mode.target().is_none();
+        let kind = match mode {
             OutputMode::Sticker => tr!("标准贴纸，512 像素"),
             OutputMode::Emoji => tr!("自定义表情，100 像素"),
+            _ => format!("{} · {}", mode.name(), mode.size_label()),
         };
         let mut text = if failed > 0 {
             tr!("{kind}。失败项已标红，选中可查看原因并重试。", kind = kind)
-        } else {
+        } else if telegram {
             tr!("{kind}，均符合 Telegram 体积限制。", kind = kind)
+        } else {
+            tr!("{kind}，体积均在上限以内。", kind = kind)
         };
-        if self.one_place() && sets > 1 {
-            text = format!(
-                "{text}\n{}",
-                tr!("单包上限 {max} 个，已拆分为 {n} 份，需分别创建。", max = self.settings.output_mode.set_limit(), n = sets)
-            );
+        if let Some(max) = mode.set_limit().filter(|_| self.one_place() && sets > 1) {
+            text = format!("{text}\n{}", tr!("单包上限 {max} 个，已拆分为 {n} 份，需分别创建。", max = max, n = sets));
         }
         m.set_done_text(text.into());
         m.set_done_place(place.to_string_lossy().as_ref().into());

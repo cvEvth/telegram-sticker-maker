@@ -10,14 +10,25 @@ pub enum OutputMode {
     Sticker,
     /// 自定义表情，100×100
     Emoji,
+    // 以下是 Telegram 以外的平台，要求见 platforms.rs
+    Wechat,
+    Qq,
+    Whatsapp,
+    Line,
+    Discord,
+    /// 不针对某个平台的 GIF
+    Gif,
 }
 
 impl OutputMode {
-    /// 一个包最多放多少个
-    pub fn set_limit(self) -> usize {
+    /// 一个包最多放多少个；没有上限时为 None
+    pub fn set_limit(self) -> Option<usize> {
         match self {
-            OutputMode::Sticker => STICKER_SET_LIMIT,
-            OutputMode::Emoji => EMOJI_SET_LIMIT,
+            OutputMode::Sticker => Some(STICKER_SET_LIMIT),
+            OutputMode::Emoji => Some(EMOJI_SET_LIMIT),
+            OutputMode::Line => Some(24),
+            OutputMode::Whatsapp => Some(30),
+            OutputMode::Wechat | OutputMode::Qq | OutputMode::Discord | OutputMode::Gif => None,
         }
     }
 }

@@ -10,7 +10,7 @@ use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_media::encoder::Encoded;
 
 /// 编码规则变化时加一，旧结果自动失效
-const ENGINE: u32 = 1;
+const ENGINE: u32 = 6;
 const KEEP_DAYS: i64 = 30;
 const KEEP_BYTES: u64 = 1 << 30;
 
@@ -189,6 +189,7 @@ mod tests {
         }
         assert_ne!(key(&base), result_key(&base, (9, 2), s, q));
         assert_ne!(key(&base), result_key(&base, (1, 2), OutputMode::Emoji, q));
+        assert_ne!(key(&base), result_key(&base, (1, 2), s, EncodePreset::Fast));
     }
 
     #[test]

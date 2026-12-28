@@ -185,6 +185,52 @@ fn video_sticker_meets_telegram_rules() {
 }
 
 #[test]
+fn trials_stay_within_limits() {
+    let mut t = task("main.mp4");
+    t.end_time = Some(5.0);
+    for (mode, name, limit) in [
+        (OutputMode::Sticker, "auto.webm", 256 * 1024),
+        (OutputMode::Emoji, "auto_emoji.webm", 64 * 1024),
+        (OutputMode::Wechat, "auto.gif", 10_000_000),
+    ] {
+        let output = file(name);
+        let mut last = 0.0;
+        let request = Request { task: &t, mode, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
+        let done = encode(&request, &cancel_flag(), &mut |f, _| {
+            assert!(f >= last - 1e-4 && f <= 1.0, "{name} 进度倒退 {last} → {f}");
+            last = f;
+        })
+        .unwrap();
+        assert_eq!(std::fs::metadata(&output).unwrap().len(), done.size);
+        assert!(done.size <= limit && done.fps > 9.0, "{name} {done:?}");
+        assert!(done.summary.contains(&format!("{}fps", tsm_core::format::format_fps(done.fps))), "{done:?}");
+        // 帧数与报告的帧率一致，画面从头到尾都在
+        let mut reader = Reader::open(&output, Options::default(), &cancel_flag()).unwrap();
+        let (mut frames, mut end) = (0, 0.0);
+        while let Some(f) = reader.next_frame().unwrap() {
+            (frames, end) = (frames + 1, f.end);
+        }
+        assert!((end - 5.0).abs() < 0.15, "{name} {end}");
+        assert!((f64::from(frames) - done.fps * 5.0).abs() < 2.0, "{name} {frames} {}", done.fps);
+        assert!(!output.with_extension("part").exists());
+    }
+}
+
+#[test]
+fn cancelled_trials_leave_nothing_behind() {
+    let output = file("auto_cancelled.webm");
+    let cancel = cancel_flag();
+    let t = task("main.mp4");
+    let request = Request { task: &t, mode: OutputMode::Sticker, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
+    let result = encode(&request, &cancel, &mut |f, _| {
+        if f > 0.5 {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert!(result.unwrap_err().is_cancelled() && !output.exists());
+}
+
+#[test]
 fn long_clip_keeps_frames_but_reports_short_duration() {
     let (path, _) = convert(&task("main.mp4"), OutputMode::Sticker, EncodePreset::Fast, "long.webm");
     assert_eq!(webm_duration::read(&path), Some(2.99));
@@ -234,7 +280,7 @@ fn mosaic_tiles_join_into_the_rounded_whole() {
         let (mut alpha_error, mut color_error, mut opaque) = (0.0, 0.0, 0);
         for i in 0..m.count() {
             let tile = Tile { shared: &shared, cols, rows, index: i };
-            let output = format!("tile-{name}-{radius}-{cols}-{i}.{}", t.output_extension());
+            let output = format!("tile-{name}-{radius}-{cols}-{i}.{}", t.output_extension(OutputMode::Emoji));
             let (path, done) = convert_part(&all, OutputMode::Emoji, EncodePreset::Fast, &output, Some(tile));
             assert!(done.size <= 64 * 1024 && done.canvas == Size::new(100, 100));
             let tile = StickerTask::from_media(path.to_string_lossy(), probe(&path).unwrap());
@@ -300,6 +346,117 @@ fn animations_and_stills_convert() {
         assert!(done.size <= 512 * 1024);
         let (_, small) = convert(&task(name), OutputMode::Emoji, EncodePreset::Quality, &format!("{name}.emoji.webp"));
         assert!(small.size <= 64 * 1024);
+    }
+}
+
+const PLATFORMS: [OutputMode; 6] =
+    [OutputMode::Wechat, OutputMode::Qq, OutputMode::Whatsapp, OutputMode::Line, OutputMode::Discord, OutputMode::Gif];
+
+/// 依次读出成品的每一帧：(画面, 开始, 结束)
+fn frames_of(path: &Path) -> Vec<(stills::Picture, f64, f64)> {
+    let mut reader = Reader::open(path, Options::default(), &cancel_flag()).unwrap();
+    let mut all = Vec::new();
+    while let Some(f) = reader.next_frame().unwrap() {
+        let size = Size::new(f.frame.width(), f.frame.height());
+        let image = tsm_media::render::Renderer::preview(size, tsm_media::av::Rotation::None, 1).once(&f.frame).unwrap();
+        all.push((stills::Picture::from_frame(&image), f.at, f.end));
+    }
+    all
+}
+
+#[test]
+fn platforms_get_their_own_format_and_size() {
+    let mut t = task("main.mp4");
+    (t.start_time, t.end_time) = (Some(1.0), Some(3.0));
+    for mode in PLATFORMS {
+        let target = mode.target().unwrap();
+        let started = Instant::now();
+        let (path, done) = convert(&t, mode, EncodePreset::Quality, &format!("{mode:?}.{}", mode.extension(true)));
+        println!("{mode:?}: {} KB {} {:?}", done.size / 1024, done.summary, started.elapsed());
+        let i = probe(&path).unwrap();
+        let (_, canvas) = target.motion.sizes(t.info.size(), 1.0);
+        assert_eq!((i.size(), i.is_animated_image, done.canvas), (canvas, true, canvas), "{mode:?}");
+        assert!((i.duration - 2.0).abs() < 0.011, "{mode:?} {}", i.duration);
+        assert!(done.size <= target.motion_limit);
+        // 画面和时刻都要对得上：片段从第 30 帧开始，每秒 30 帧
+        let frames = frames_of(&path);
+        for (picture, from, to) in &frames {
+            let got = luma_index(&picture.rgba, (canvas.h / 2 * canvas.w + canvas.w / 2) as usize);
+            let expected = (30.0 + (from + to) / 2.0 * 30.0).round() as i32 % 25;
+            let off = (got - expected).rem_euclid(25);
+            assert!(off <= 2 || off >= 23, "{mode:?} {from:.2}：{got} {expected}");
+        }
+        if mode == OutputMode::Line {
+            assert_eq!(frames.len(), 20);
+        }
+    }
+}
+
+/// 透明背景上移动的圆：不留残影，也不缺一块
+#[test]
+fn moving_shapes_leave_no_trail() {
+    let t = task("ball.png");
+    assert!(t.info.has_alpha && t.info.is_animated_image);
+    for mode in PLATFORMS {
+        let (path, _) = convert(&t, mode, EncodePreset::Fast, &format!("ball-{mode:?}.{}", mode.extension(true)));
+        let info = probe(&path).unwrap();
+        assert!(info.has_alpha, "{mode:?}");
+        let (content, canvas) = mode.target().unwrap().motion.sizes(t.info.size(), 1.0);
+        let k = f64::from(content.w) / 200.0;
+        let top = f64::from(canvas.h - content.h) / 2.0;
+        let frames = frames_of(&path);
+        assert_eq!(frames.len(), 20, "{mode:?}");
+        for (n, (p, ..)) in frames.iter().enumerate() {
+            let (mut area, mut x, mut y) = (0.0, 0.0, 0.0);
+            for (at, px) in p.rgba.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[3] >= 128) {
+                area += 1.0;
+                x += f64::from((at % canvas.w as usize) as u32) + 0.5;
+                y += f64::from((at / canvas.w as usize) as u32) + 0.5;
+                assert!(px[0] > 220 && px[2] < 80, "{mode:?} 第 {n} 帧颜色 {px:?}");
+            }
+            let expected = std::f64::consts::PI * 14.0 * 14.0 * k * k;
+            assert!((area / expected - 1.0).abs() < 0.12, "{mode:?} 第 {n} 帧面积 {area} {expected}");
+            let (cx, cy) = (x / area / k, (y / area - top) / k);
+            assert!((cx - 20.5 - 8.0 * n as f64).abs() < 1.0 && (cy - 60.5).abs() < 1.0, "{mode:?} 第 {n} 帧 {cx} {cy}");
+        }
+    }
+}
+
+/// 满屏噪点的视频最难压，各平台仍要压到上限以内
+#[test]
+fn noisy_video_fits_every_limit() {
+    let t = task("noisy.mp4");
+    std::thread::scope(|s| {
+        for mode in PLATFORMS {
+            let t = &t;
+            s.spawn(move || {
+                let started = Instant::now();
+                let (path, done) = convert(t, mode, EncodePreset::Quality, &format!("noisy-{mode:?}.{}", mode.extension(true)));
+                println!("{mode:?}: {} KB {} {:?}", done.size / 1024, done.summary, started.elapsed());
+                assert!(done.size <= mode.size_limit(true));
+                assert!((probe(&path).unwrap().duration - 3.0).abs() < 0.05);
+            });
+        }
+    });
+}
+
+#[test]
+fn platform_stills_and_long_clips() {
+    for mode in PLATFORMS {
+        let (path, done) = convert(&task("still.png"), mode, EncodePreset::Quality, &format!("still-{mode:?}.{}", mode.extension(false)));
+        println!("{mode:?}: {} KB {}", done.size / 1024, done.summary);
+        let (_, canvas) = mode.target().unwrap().still.sizes(Size::new(1200, 800), 1.0);
+        assert_eq!((probe(&path).unwrap().size(), done.canvas), (canvas, canvas), "{mode:?}");
+        assert!(done.size <= mode.size_limit(false));
+    }
+    // 6 秒的视频放不进 LINE 和 Discord，要说明原因而不是悄悄截断
+    let t = task("main.mp4");
+    for mode in [OutputMode::Line, OutputMode::Discord] {
+        let output = file("too-long.png");
+        let request = Request { task: &t, mode, preset: EncodePreset::Fast, output: &output, threads: 4, tile: None };
+        let error = encode(&request, &cancel_flag(), &mut |_, _| {}).unwrap_err().to_string();
+        assert!(error.starts_with("动态贴纸最长"), "{error}");
+        assert!(!output.exists());
     }
 }
 

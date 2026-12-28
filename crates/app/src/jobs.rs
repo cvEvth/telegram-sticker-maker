@@ -368,7 +368,7 @@ impl App {
             .enumerate()
             .map(|(i, t)| ExportJob {
                 task: (**t).clone(),
-                file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension()),
+                file_name: sticker_file_name(i + 1, &t.emoji, t.output_extension(self.settings.output_mode)),
                 target_dir: self.target_dir(t),
             })
             .collect();

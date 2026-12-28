@@ -4,7 +4,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tsm_core::ai_emoji::{default_prompt, filter_models};
 use tsm_core::crop_math::aspect_label;
 use tsm_core::format::{format_bytes, parse_timecode};
-use tsm_core::spec::{CropAspect, EncodePreset, OutputMode};
+use tsm_core::spec::{CropAspect, EncodePreset};
 use tsm_core::tr;
 use tsm_services::ai::{AiConfig, list_models, validate};
 use tsm_services::paths;
@@ -55,6 +55,7 @@ impl App {
         p.set_language(LANGUAGES.iter().position(|l| l.0 == s.language).unwrap_or(0) as i32);
         p.set_zip(s.output_as_zip);
         p.set_beside(s.save_beside_source);
+        p.set_fast(s.encode_preset == EncodePreset::Fast);
         p.set_output_dir(s.effective_output_dir().to_string_lossy().as_ref().into());
         p.set_aspects(ModelRc::new(VecModel::from(CropAspect::ALL.map(|a| aspect_label(a).into()).to_vec())));
         p.set_aspect(CropAspect::ALL.iter().position(|a| *a == s.default_crop_aspect).unwrap_or(0) as i32);
@@ -241,6 +242,7 @@ pub fn connect(ui: &AppWindow) {
     });
     p.on_set_zip(|on| with(move |a| a.set(|s| s.output_as_zip = on)));
     p.on_set_beside(|on| with(move |a| a.set(|s| s.save_beside_source = on)));
+    p.on_set_fast(|on| with(move |a| a.set(|s| s.encode_preset = if on { EncodePreset::Fast } else { EncodePreset::Quality })));
     p.on_pick_output(|| {
         with(|a| {
             let dir = a.settings.output_root();
@@ -275,10 +277,6 @@ pub fn connect(ui: &AppWindow) {
     p.on_clear_cache(|| with(App::clear_cache));
     p.on_check_update(|| with(|a| a.check_update(true)));
     p.on_open_log(|| with(|a| a.open_layer(Layer::Log)));
-
-    let m = ui.global::<Main>();
-    m.on_set_mode(|i| with(move |a| a.set(|s| s.output_mode = if i == 0 { OutputMode::Sticker } else { OutputMode::Emoji })));
-    m.on_set_quality(|i| with(move |a| a.set(|s| s.encode_preset = if i == 0 { EncodePreset::Quality } else { EncodePreset::Fast })));
 }
 
 #[cfg(test)]

@@ -106,7 +106,7 @@ libwebp / libvpx / opus 用 vcpkg 静态库；FFmpeg 从源码编译成共享库
 ```
 crates/
   core/       数据模型与规则：任务、命名、裁切、画质规划、关键词、清单格式、多语言。不依赖 FFmpeg 和界面
-  media/      视频引擎：解析、取帧、播放、贴纸编码、WebP、原画质导出
+  media/      视频引擎：解析、取帧、播放、贴纸编码、各平台输出、WebP、原画质导出
   services/   设置、会话、清单、压缩包、导入导出、密钥、AI、更新检查
   app/        桌面程序：src 是逻辑，ui 是界面（.slint），assets 是图标和 Emoji 数据
 translations/ 英语 / 俄语译文，说明见其中的 README
@@ -119,6 +119,22 @@ docs/         开发文档与 README 截图
 `app/src` 的主要文件：`app.rs` 是全局状态和界面刷新，`doc.rs` 是列表与撤销，`editor.rs` 是剪辑页，`convert.rs` 是批量转换，`jobs.rs` 是添加 / 导入 / 导出 / AI 等后台任务，`links.rs` 是从链接导入，`results.rs` 是转换结果缓存。
 
 画面的处理顺序是先镜像、再裁切，`StickerTask.crop` 用的是镜像后画面的坐标。
+
+## 输出平台
+
+各平台的尺寸、格式、体积和时长要求都在 `core/src/platforms.rs`；`OutputMode::target()` 为 `None` 的是 Telegram，走 `media/src/encoder.rs` 的 WebM / WebP 流程，其余走 `media/src/platform.rs`：
+
+- 画面只处理一次，留在内存或临时文件里，之后各次尝试都从这里取。Telegram 的 60、50 帧原片全部留着，挑 20 帧时间隔才均匀
+- `timeline.rs` 决定留下哪些帧：没有变化的画面合并，其余用动态规划求总差距最小的分法。帧数只按固定比例减少（`KEEP`），间隔才均匀
+- 帧率的原则是不显得卡的前提下画质尽量好。`motion.rs` 把画面缩小后按块匹配，量出东西每秒移动多少个画面；闪烁和切换场景找不到对应的位置，不算在动。`encode_plan.rs` 的 `smooth_fps` 由此算出最低帧率
+- Telegram：先按最高帧率快速编一份，由 `judge.rs` 估计画面还原（与编码前的画面比较轮廓，GMSD，按 VMAF 拟合到 0～98.5 分）。达到 `CLEAN` 就用最高帧率；否则再按最低帧率编一份，两次的分数定出其他档的估计值，选出够清楚的最高一档。都不够清楚时用最低帧率，并再编一份柔化的（先缩到 `SOFT_SCALE` 再放回来，去掉细纹理），分数相差在 `soft_margin` 以内也选柔化：分数把发软和色块算得一样重，看起来却是色块刺眼得多。低于 `BROKEN` 时已经碎成色块，才再降帧率。动得快时不靠降帧换画质：每帧之间差得更多，画面也干净不了多少。表情拼图的各块必须同步，不试编，按比特数估计
+- 其他平台：`platforms.rs` 的 `least_quality` 是每种帧数下的画质下限，低于下限就再减几帧；定下帧数后按体积把画质提到刚好装满。`setting()` 是画质 0～1 对应的颜色数、容差和 WebP 质量
+- 以上阈值和各档组合都是在实拍和动漫素材上看画面定的，改动后要重新对比
+- `palette.rs` 选颜色表，GIF 的各个场景颜色差得多时各用一张；`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形，颜色容差按局部纹理分配：平整处收紧，否则会留下残影和杂点。动态 WebP 用 libwebp 的 WebPAnimEncoder
+- 改动会影响成品时，把 `app/src/results.rs` 的 `ENGINE` 加一，否则会继续用以前的缓存
+- 随程序分发的 FFmpeg 不含 GIF、APNG 编码器，也不需要
+
+增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs`、`ui/theme.slint` 里的图标和 README 的规格表；图标取自 [Simple Icons](https://simpleicons.org/)（CC0）；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。
 
 ## 从链接导入
 
