@@ -101,7 +101,7 @@ impl Timeline {
     /// 只留从这些帧开始的画面时有多流畅；全部保留是 1。`fps`：处理好的画面每秒几帧。
     ///
     /// 每次画面变化看它落在多长的一格里：停得越久越卡，动得越快越看得出来。
-    /// 每秒 30 帧以后再多也看不出差别，15 帧还算流畅，10 帧以下明显变差。
+    /// 动得慢时 15 帧就够顺，动得快时 24 帧和 12 帧的差别一眼就能看出来。
     pub fn smoothness(&self, kept: impl Iterator<Item = usize>, fps: f64) -> f64 {
         let total = self.shots.len();
         if total < 2 {
@@ -112,7 +112,7 @@ impl Timeline {
             let near = &steps[k.saturating_sub(3)..(k + 4).min(steps.len())];
             f64::from(near.iter().sum::<f32>() / near.len() as f32)
         };
-        let feel = |hold: f64, speed: f64| 1.0 - (-(8.5 - 3.5 * (speed / 12.0).min(1.0)) / (hold.min(2.0 * HOLD) * 30.0)).exp();
+        let feel = |hold: f64, speed: f64| 1.0 - (-(8.5 - 5.0 * (speed / 12.0).min(1.0)) / (hold.min(2.0 * HOLD) * 30.0)).exp();
         let starts: Vec<usize> = self.shots.iter().map(|(start, _)| *start).collect();
         let shot_at = |frame: usize| starts.partition_point(|&s| s <= frame) - 1;
         // 相同的画面连着放，等于停得更久
@@ -260,10 +260,15 @@ mod tests {
 
     #[test]
     fn smoothness_drops_with_longer_holds() {
-        let t = timeline((0..60).map(|i| shade(i * 4)));
-        let all: Vec<f64> = [1, 2, 3, 5].map(|step| t.smoothness((0..60).step_by(step), 30.0)).to_vec();
-        assert_eq!(all[0], 1.0);
-        assert!(all[1] > 0.95 && all[1] < 0.995 && all[2] > 0.85 && all[2] < 0.95 && all[3] < 0.8, "{all:?}");
+        let every = |change: usize| {
+            let t = timeline((0..60).map(|i| shade(i * change)));
+            [1, 2, 3, 5].map(|step| t.smoothness((0..60).step_by(step), 30.0))
+        };
+        let (slow, fast) = (every(3), every(12));
+        assert_eq!((slow[0], fast[0]), (1.0, 1.0));
+        assert!(slow.windows(2).chain(fast.windows(2)).all(|w| w[1] < w[0]), "{slow:?} {fast:?}");
+        // 动得慢时 15 帧几乎看不出差别；动得快时少几帧更显眼
+        assert!(slow[1] > 0.95 && (1..4).all(|i| fast[i] < slow[i] - 0.02), "{slow:?} {fast:?}");
         // 原片每张画面停两帧，隔帧取什么也不丢
         let twos = timeline((0..60).map(|i| shade(i / 2 * 8)));
         assert_eq!(twos.smoothness((0..60).step_by(2), 30.0), 1.0);

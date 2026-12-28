@@ -1,7 +1,7 @@
 //! 按微信、QQ、WhatsApp 等平台的要求输出。
 //!
 //! 画面按最高帧率处理一次留着。装不下时先看保留全部的帧画质能到多少，低于 [`Priority::least_quality`]
-//! 就减帧再试；定下帧数后，把画质提到刚好装满。选“自动”时再和多几帧、少几帧的比一比（[`crate::judge`]）。
+//! 就减帧再试；定下帧数后，把画质提到刚好装满。“自动”是按画质、流畅各编一份，留下更好看的（[`crate::judge`]）。
 
 use std::io::Write;
 use std::path::Path;
@@ -53,17 +53,17 @@ fn setting(quality: f64, format: Format) -> Setting {
     Setting { colors: colors as usize, loss, webp: between(WEBP[i], WEBP[i + 1]) as f32 }
 }
 
-/// 找出装得下的最高画质，不低于 `least`。`first`：已经知道这个画质装不下，以及那时有多大。
+/// 找出装得下的最高画质，不低于 `least`。`first`：已经知道画质为 1 时有多大。
 /// 连最低的画质都装不下时，返回那时的体积
 fn best_quality(
     limit: u64,
     least: f64,
-    first: Option<(f64, u64)>,
+    first: Option<u64>,
     mut attempt: impl FnMut(f64) -> Result<Vec<u8>>,
 ) -> Result<std::result::Result<(f64, Vec<u8>), u64>> {
     let goal = (limit as f64 * 0.985).ln();
     let ln = |size: usize| (size as f64).max(1.0).ln();
-    let mut high = first.map(|(q, size)| (q, ln(size as usize)));
+    let mut high = first.map(|size| (1.0, ln(size as usize)));
     let data = attempt(least)?;
     if data.len() as u64 > limit {
         return Ok(Err(data.len() as u64));
@@ -148,7 +148,7 @@ fn encode_motion(request: &Request<'_>, target: &Target, cancel: &Cancel, progre
         let last = from + 1 == scales.len();
         let mut report = |f: f32| progress(at(0.3 + 0.7 * f), &tr!("编码中…"));
         let mut search = Search { clip: &mut clip, canvas, target, timing, cancel, progress: &mut report, scenes: Vec::new(), tries: 0 };
-        let found = match search.run(request.priority(), last)? {
+        let found = match search.run(request.priority, last)? {
             Ok(found) => found,
             Err(size) => {
                 // 按超出的程度估计要缩到多小
@@ -159,7 +159,7 @@ fn encode_motion(request: &Request<'_>, target: &Target, cancel: &Cancel, progre
         };
         progress(0.97, &tr!("写入文件…"));
         let size = write(request.output, &found.data)?;
-        let fps = timing.frames as f64 / timing.seconds * found.share;
+        let fps = timing.frames as f64 / timing.seconds * (found.kept.len() as f64 / found.distinct as f64).min(1.0);
         let rate =
             if fps < source_fps - 0.05 { format!("{}→{}", format_fps(source_fps.min(999.0)), format_fps(fps)) } else { format_fps(fps) };
         let setting = setting(found.quality, target.format);
@@ -168,17 +168,23 @@ fn encode_motion(request: &Request<'_>, target: &Target, cancel: &Cancel, progre
             (0, _) => tr!("无损"),
             (n, _) => format!("{} ±{}", tr!("{n} 色", n = n), setting.loss.swap),
         };
-        let summary = format!("{}s {}x{} {rate}fps | {detail}", fixed(timing.seconds, 1), canvas.w, canvas.h);
+        let mut summary = format!("{}s {}x{} {rate}fps | {detail}", fixed(timing.seconds, 1), canvas.w, canvas.h);
+        if let Some(chosen) = found.chosen {
+            summary += &format!(" | {}", judge::label(chosen));
+        }
         return Ok(Encoded { size, canvas, fps, summary });
     }
     Err(too_big(target.motion_limit))
 }
 
 struct Found {
-    /// 留下了几成的画面，重复的不算
-    share: f64,
+    kept: Vec<Kept>,
+    /// 一共有多少张不同的画面
+    distinct: usize,
     quality: f64,
     data: Vec<u8>,
+    /// “自动”选了哪个；不用比较时没有
+    chosen: Option<Priority>,
 }
 
 struct Search<'a> {
@@ -206,24 +212,50 @@ impl Search<'_> {
             timeline.add(&f.packed(4), size.w as usize, size.h as usize);
             Ok(())
         })?;
-        let fps = self.clip.count() as f64 / self.timing.seconds;
-        let stages = self.target.stages(timeline.distinct(), timeline.moving(fps) / fps, priority);
-        self.count_colors(&timeline.pick(stages[0].frames))?;
+        let all = timeline.pick(self.stages(&timeline, priority)[0].frames);
+        self.count_colors(&all)?;
 
-        let share = |frames: usize| (frames as f64 / timeline.distinct() as f64).min(1.0);
         let limit = self.target.motion_limit;
-        let all = timeline.pick(stages[0].frames);
         let mut full = self.hopeless(&all, 1.0, limit)?;
         if full.is_none() {
             let whole = self.attempt(&all, 1.0)?;
             if whole.len() as u64 <= limit {
-                return Ok(Ok(Found { share: share(all.len()), quality: 1.0, data: whole }));
+                return Ok(Ok(Found { kept: all, distinct: timeline.distinct(), quality: 1.0, data: whole, chosen: None }));
             }
             full = Some(whole.len() as u64);
         }
+        if priority != Priority::Auto {
+            return self.fit(&timeline, priority, last, full);
+        }
+        // 两种各编一份，比一比哪个更好看
+        let motion = self.fit(&timeline, Priority::Motion, last, full)?;
+        let detail = self.fit(&timeline, Priority::Detail, last, full)?;
+        let (mut motion, mut detail) = match (motion, detail) {
+            (Ok(motion), Ok(detail)) if motion.kept.len() != detail.kept.len() => (motion, detail),
+            (Ok(found), _) | (_, Ok(found)) => return Ok(Ok(found)),
+            (Err(a), Err(b)) => return Ok(Err(a.min(b))),
+        };
+        let score = [self.score(&timeline, &detail)?, self.score(&timeline, &motion)?];
+        let chosen = Some(judge::prefer(score[0], score[1]));
+        (detail.chosen, motion.chosen) = (chosen, chosen);
+        Ok(Ok(if chosen == Some(Priority::Detail) { detail } else { motion }))
+    }
 
-        // 每一档：试过、装不下的画质和体积
-        let mut missed: Vec<Option<(f64, u64)>> = vec![None; stages.len()];
+    fn stages(&self, timeline: &Timeline, priority: Priority) -> Vec<Stage> {
+        let fps = self.clip.count() as f64 / self.timing.seconds;
+        self.target.stages(timeline.distinct(), timeline.moving(fps) / fps, priority)
+    }
+
+    /// 按侧重决定留几帧，再把画质提到刚好装满。`full`：保留全部帧、画质为 1 时有多大
+    fn fit(
+        &mut self,
+        timeline: &Timeline,
+        priority: Priority,
+        last: bool,
+        mut full: Option<u64>,
+    ) -> Result<std::result::Result<Found, u64>> {
+        let limit = self.target.motion_limit;
+        let stages = self.stages(timeline, priority);
         let mut closest = u64::MAX;
         for (i, stage) in stages.iter().enumerate() {
             let mut least = stage.least_quality;
@@ -234,78 +266,28 @@ impl Search<'_> {
                 least = least.max(SMALLER_BELOW.1);
             }
             let kept = timeline.pick(stage.frames);
-            let first = full.take().map(|size| (1.0, size));
+            let first = full.take();
             if i + 1 < stages.len()
                 && let Some(size) = self.hopeless(&kept, least, limit)?
             {
                 closest = closest.min(size);
-                missed[i] = Some((least, size));
                 continue;
             }
             match best_quality(limit, least, first, |quality| self.attempt(&kept, quality))? {
-                Ok((quality, data)) => {
-                    let found = Found { share: share(kept.len()), quality, data };
-                    if priority != Priority::Auto {
-                        return Ok(Ok(found));
-                    }
-                    // 尺寸还能缩小时，太卡的、太糊的都不考虑
-                    let usable = stages.iter().take_while(|s| last || s.fps >= SMALLER_BELOW.0).count().max(i + 1);
-                    let least = if last { 0.0 } else { SMALLER_BELOW.1 };
-                    return self.compare(&timeline, &stages[..usable], i, found, &missed, least, share).map(Ok);
-                }
-                Err(size) => {
-                    closest = closest.min(size);
-                    missed[i] = Some((least, size));
-                }
+                Ok((quality, data)) => return Ok(Ok(Found { kept, distinct: timeline.distinct(), quality, data, chosen: None })),
+                Err(size) => closest = closest.min(size),
             }
         }
         Ok(Err(closest))
     }
 
-    /// “自动”：从按规则选出的第 `start` 档开始，和相邻的几档比一比，留下看起来最好的
-    #[allow(clippy::too_many_arguments)]
-    fn compare(
-        &mut self,
-        timeline: &Timeline,
-        stages: &[Stage],
-        start: usize,
-        found: Found,
-        missed: &[Option<(f64, u64)>],
-        least: f64,
-        share: impl Fn(usize) -> f64,
-    ) -> Result<Found> {
-        let (count, seconds, limit) = (self.clip.count() as f64, self.timing.seconds, self.target.motion_limit);
-        let picks: Vec<Vec<Kept>> = stages.iter().map(|s| timeline.pick(s.frames)).collect();
-        let smooth: Vec<f64> = picks.iter().map(|p| timeline.smoothness(p.iter().map(|k| k.start), count / seconds)).collect();
-        let known = found.quality;
-        let mut all: Vec<Option<Found>> = stages.iter().map(|_| None).collect();
-        all[start] = Some(found);
-        let best = judge::climb(&smooth, start, |i| {
-            let kept = &picks[i];
-            if all[i].is_none() {
-                // 帧更少时，同样的画质一定装得下
-                let least = if i > start { known } else { least };
-                let first = missed[i].filter(|(quality, _)| *quality > least);
-                if i < start && (missed[i].is_some() && first.is_none() || self.hopeless(kept, least, limit)?.is_some()) {
-                    return Ok(None);
-                }
-                let Ok((quality, data)) = best_quality(limit, least, first, |quality| self.attempt(kept, quality))? else {
-                    return Ok(None);
-                };
-                all[i] = Some(Found { share: share(kept.len()), quality, data });
-            }
-            let done = all[i].as_ref().unwrap();
-            let picture = self.fidelity(kept, &done.data)?;
-            log::debug!(
-                "自动 {}fps q{:.2}：画面 {picture:.1} × 流畅 {:.3} = {:.1}",
-                format_fps(stages[i].fps),
-                done.quality,
-                smooth[i],
-                picture * smooth[i]
-            );
-            Ok(Some(picture))
-        })?;
-        Ok(all[best.unwrap_or(start)].take().unwrap())
+    /// 看起来有多好
+    fn score(&mut self, timeline: &Timeline, found: &Found) -> Result<f64> {
+        let smooth = timeline.smoothness(found.kept.iter().map(|k| k.start), self.clip.count() as f64 / self.timing.seconds);
+        let picture = self.fidelity(&found.kept, &found.data)?;
+        let (frames, quality) = (found.kept.len(), found.quality);
+        log::debug!("自动 {frames} 帧 q{quality:.2}：画面 {picture:.1} × 流畅 {smooth:.3} = {:.1}", judge::total(picture, smooth));
+        Ok(judge::total(picture, smooth))
     }
 
     /// 成品的画面还原得多好
@@ -513,7 +495,7 @@ mod tests {
         // 高处几乎一样大、都差一点装不下
         for edge in [0.3, 0.5, 0.7, 0.9] {
             let size = |q: f64| if q < edge { (100_000.0 * (1.0 + q)) as usize } else { 1_020_000 };
-            let (found, data) = best_quality(1_000_000, 0.0, Some((1.0, 1_020_000)), |q| Ok(vec![0; size(q)])).unwrap().unwrap();
+            let (found, data) = best_quality(1_000_000, 0.0, Some(1_020_000), |q| Ok(vec![0; size(q)])).unwrap().unwrap();
             assert!(data.len() <= 1_000_000 && found > edge * 0.5, "{edge}：{found}");
         }
     }

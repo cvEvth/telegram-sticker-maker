@@ -1,4 +1,4 @@
-//! 给成品打分，“自动”靠它在几种帧率之间挑选。
+//! 给成品打分，“自动”靠它在画质和流畅之间挑选。
 //!
 //! 分数 = 画面还原 × 流畅程度。画面还原：成品解码后与编码前的画面逐张比较轮廓（GMSD），
 //! 换算到 VMAF 的尺度；流畅程度见 [`crate::timeline::Timeline::smoothness`]。
@@ -6,6 +6,8 @@
 use std::path::Path;
 
 use tsm_core::model::Size;
+use tsm_core::spec::Priority;
+use tsm_core::tr;
 
 use crate::av::{Cancel, Frame, Graph, Pull, Result, Source};
 use crate::encoder::{Clip, check};
@@ -16,6 +18,8 @@ use crate::reader::{Options, Reader};
 const SHOTS: usize = 40;
 /// 画面还原的满分
 pub(crate) const FULL: f64 = 98.5;
+/// 低于这个分数，动作快的地方会有大片色块
+const BROKEN: f64 = 66.0;
 
 /// 缩小一半的亮度图；透明处按中灰色算
 struct Picture {
@@ -146,44 +150,19 @@ pub(crate) fn at_full_size(picture: f64, fill: f64) -> f64 {
     FULL - (FULL - picture) * (1.0 + 0.9 * fill.ln()).max(0.5)
 }
 
-/// 从 `start` 开始往两边找得分最高的一档。`smooth`：每一档的流畅程度，从流畅到不流畅；
-/// `attempt`：编出这一档并给画面打分，编不出来返回 None
-pub(crate) fn climb(smooth: &[f64], start: usize, mut attempt: impl FnMut(usize) -> Result<Option<f64>>) -> Result<Option<usize>> {
-    let mut best: Option<(usize, f64, f64)> = None;
-    let mut go = |i: usize, best: &mut Option<(usize, f64, f64)>| -> Result<bool> {
-        let Some(picture) = attempt(i)? else { return Ok(false) };
-        let score = picture * smooth[i];
-        let better = best.is_none_or(|(_, _, s)| score > s);
-        if better {
-            *best = Some((i, picture, score));
-        }
-        Ok(better)
-    };
-    // 起点装不下就继续减帧
-    let mut first = start;
-    while !go(first, &mut best)? {
-        first += 1;
-        if first == smooth.len() {
-            return Ok(None);
-        }
-    }
-    // 帧更多，画面只会更糊；这样还赢不了就不用试。起点都装不下时，帧更多的也装不下
-    let more = if first == start { start } else { 0 };
-    for i in (0..more).rev() {
-        let (_, picture, score) = best.unwrap();
-        if (picture + 0.5).min(FULL) * smooth[i] <= score || !go(i, &mut best)? {
-            break;
-        }
-    }
-    if best.is_some_and(|(i, ..)| i == first) {
-        for (i, smooth) in smooth.iter().enumerate().skip(first + 1) {
-            // 帧更少，画面最多到满分
-            if FULL * smooth <= best.unwrap().2 || !go(i, &mut best)? {
-                break;
-            }
-        }
-    }
-    Ok(best.map(|(i, ..)| i))
+/// 画面还原和流畅程度合成总分。低于 [`BROKEN`] 时画面已经碎成色块，再流畅也不好看，往下加倍扣分
+pub(crate) fn total(picture: f64, smooth: f64) -> f64 {
+    (picture - 1.5 * (BROKEN - picture).max(0.0)).max(0.0) * smooth
+}
+
+/// 画质、流畅各得了多少分，选哪个
+pub(crate) fn prefer(detail: f64, motion: f64) -> Priority {
+    if detail > motion { Priority::Detail } else { Priority::Motion }
+}
+
+/// 写在结果里的说明
+pub(crate) fn label(chosen: Priority) -> String {
+    tr!("自动：{choice}", choice = if chosen == Priority::Detail { tr!("画质") } else { tr!("流畅") })
 }
 
 #[cfg(test)]
@@ -227,33 +206,20 @@ mod tests {
     }
 
     #[test]
+    fn smoothness_wins_until_pictures_break_up() {
+        let choose = |detail: (f64, f64), motion: (f64, f64)| prefer(total(detail.0, detail.1), total(motion.0, motion.1));
+        // 都是真实素材的分数，选择与肉眼一致：清楚时、略糊时都是流畅更好
+        assert_eq!(choose((91.8, 0.835), (90.5, 0.975)), Priority::Motion);
+        assert_eq!(choose((79.0, 0.813), (68.3, 0.955)), Priority::Motion);
+        // 碎成色块时画质更好；动得慢时少几帧看不出来，也是画质更好
+        assert_eq!(choose((67.5, 0.773), (63.2, 0.856)), Priority::Detail);
+        assert_eq!(choose((92.0, 0.98), (85.0, 1.0)), Priority::Detail);
+    }
+
+    #[test]
     fn size_differences_are_made_up_for() {
         assert_eq!(at_full_size(80.0, 1.0), 80.0);
         assert!(at_full_size(80.0, 0.9) > 81.0 && at_full_size(80.0, 1.1) < 79.0);
         assert!(at_full_size(97.0, 0.9) < 97.5);
-    }
-
-    /// 各档的画面分；返回选中的一档和试过的
-    fn run(smooth: &[f64], start: usize, pictures: &[Option<f64>]) -> (Option<usize>, Vec<usize>) {
-        let mut tried = Vec::new();
-        let best = climb(smooth, start, |i| {
-            tried.push(i);
-            Ok(pictures[i])
-        });
-        (best.unwrap(), tried)
-    }
-
-    #[test]
-    fn climbs_to_the_best_and_skips_hopeless_ones() {
-        let smooth = [1.0, 0.98, 0.95, 0.9, 0.8];
-        // 画面足够好时往流畅的方向走到头
-        assert_eq!(run(&smooth, 2, &[Some(96.0), Some(96.5), Some(97.0), None, None]), (Some(0), vec![2, 1, 0]));
-        // 糊得厉害时减帧
-        assert_eq!(run(&smooth, 2, &[Some(40.0), Some(50.0), Some(70.0), Some(82.0), Some(84.0)]), (Some(3), vec![2, 1, 3, 4]));
-        // 起点已经最好
-        assert_eq!(run(&smooth, 2, &[None, Some(80.0), Some(90.0), Some(92.0), None]), (Some(2), vec![2, 1, 3]));
-        // 装不下就往后找；都装不下就没有
-        assert_eq!(run(&smooth, 1, &[None, None, None, Some(60.0), Some(62.0)]), (Some(3), vec![1, 2, 3, 4]));
-        assert_eq!(run(&smooth, 3, &[None; 5]), (None, vec![3, 4]));
     }
 }

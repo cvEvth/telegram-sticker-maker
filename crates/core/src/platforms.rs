@@ -279,7 +279,7 @@ const MIN_FPS: f64 = 5.5;
 impl Priority {
     /// 动得已经这么顺（每秒 `fps` 帧）时，画质至少要有多好；达不到就再减几帧
     pub fn least_quality(self, fps: f64) -> f64 {
-        // (每秒帧数, 均衡, 画质优先, 流畅优先)
+        // (每秒帧数, 折中, 画质优先, 流畅优先)
         const TABLE: [(f64, [f64; 3]); 6] = [
             (6.0, [0.05, 0.40, 0.00]),
             (8.0, [0.15, 0.60, 0.02]),
@@ -289,7 +289,7 @@ impl Priority {
             (30.0, [0.75, 0.95, 0.30]),
         ];
         let column = match self {
-            Priority::Auto | Priority::Balanced => 0,
+            Priority::Auto => 0,
             Priority::Detail => 1,
             Priority::Motion => 2,
         };
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(line.timing(1.2, 2.0), Ok(Timing { seconds: 1.0, frames: 5, plays: 4 }));
         assert_eq!(line.timing(4.4, 30.0).unwrap().seconds, 4.0);
         assert_eq!(line.timing(4.6, 30.0).unwrap_err(), "动态贴纸最长 4 秒，请截短片段");
-        let counts = |distinct, moving| line.stages(distinct, moving, Priority::Balanced).iter().map(|s| s.frames).collect::<Vec<_>>();
+        let counts = |distinct, moving| line.stages(distinct, moving, Priority::Auto).iter().map(|s| s.frames).collect::<Vec<_>>();
         assert_eq!(counts(60, 2.0), [20, 13]);
         assert_eq!(counts(2, 0.4), [5]);
     }
@@ -350,7 +350,7 @@ mod tests {
     fn stages_trade_frames_for_quality() {
         let gif = OutputMode::Gif.target().unwrap();
         let stages = |priority| gif.stages(90, 3.0, priority);
-        let counts: Vec<_> = stages(Priority::Balanced).iter().map(|s| s.frames).collect();
+        let counts: Vec<_> = stages(Priority::Auto).iter().map(|s| s.frames).collect();
         assert_eq!(counts, [90, 60, 45, 36, 30, 23, 18]);
         assert_eq!(gif.stages(241, 8.017 + 0.05, Priority::Detail).last().unwrap().frames, 48, "时长有零头也能减到 6 帧");
         for priority in Priority::ALL {
@@ -359,10 +359,10 @@ mod tests {
             assert_eq!(all.last().unwrap().least_quality, 0.0, "再也减不动时画质不设下限");
         }
         for fps in [5.0, 8.0, 13.0, 24.0, 60.0] {
-            let [auto, balanced, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
-            assert!(auto == balanced && motion < balanced && balanced < detail, "{fps}");
+            let [middle, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
+            assert!(motion < middle && middle < detail, "{fps}");
         }
-        assert_eq!(gif.stages(240, 60.0, Priority::Balanced).len(), 1, "本来就慢的不再减");
+        assert_eq!(gif.stages(240, 60.0, Priority::Auto).len(), 1, "本来就慢的不再减");
     }
 
     #[test]

@@ -10,7 +10,7 @@ use tsm_core::spec::{EncodePreset, OutputMode, Priority};
 use tsm_media::encoder::Encoded;
 
 /// 编码规则变化时加一，旧结果自动失效
-const ENGINE: u32 = 2;
+const ENGINE: u32 = 3;
 const KEEP_DAYS: i64 = 30;
 const KEEP_BYTES: u64 = 1 << 30;
 
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn key_follows_everything_that_changes_the_picture() {
-        let (q, s) = ((EncodePreset::Quality, Priority::Balanced), OutputMode::Sticker);
+        let (q, s) = ((EncodePreset::Quality, Priority::Auto), OutputMode::Sticker);
         let base = task();
         let key = |t: &StickerTask| result_key(t, (1, 2), s, q);
         let mut same = base.clone();
@@ -190,7 +190,7 @@ mod tests {
         }
         assert_ne!(key(&base), result_key(&base, (9, 2), s, q));
         assert_ne!(key(&base), result_key(&base, (1, 2), OutputMode::Emoji, q));
-        assert_ne!(key(&base), result_key(&base, (1, 2), s, (EncodePreset::Fast, Priority::Balanced)));
+        assert_ne!(key(&base), result_key(&base, (1, 2), s, (EncodePreset::Fast, Priority::Auto)));
         assert_ne!(key(&base), result_key(&base, (1, 2), s, (EncodePreset::Quality, Priority::Motion)));
     }
 

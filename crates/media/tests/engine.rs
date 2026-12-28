@@ -150,7 +150,7 @@ fn convert_part(
 ) -> (PathBuf, tsm_media::encoder::Encoded) {
     let output = file(name);
     let mut last = 0.0;
-    let request = Request { task: t, mode, preset, priority: Priority::Balanced, output: &output, threads: 4, tile };
+    let request = Request { task: t, mode, preset, priority: Priority::Auto, output: &output, threads: 4, tile };
     let done = encode(&request, &cancel_flag(), &mut |f, text| {
         assert!(f >= last - 1e-4 && f <= 1.0 && !text.is_empty(), "进度倒退 {last} → {f}");
         last = f;
@@ -463,7 +463,7 @@ fn platform_stills_and_long_clips() {
     for mode in [OutputMode::Line, OutputMode::Discord] {
         let output = file("too-long.png");
         let request =
-            Request { task: &t, mode, preset: EncodePreset::Fast, priority: Priority::Balanced, output: &output, threads: 4, tile: None };
+            Request { task: &t, mode, preset: EncodePreset::Fast, priority: Priority::Auto, output: &output, threads: 4, tile: None };
         let error = encode(&request, &cancel_flag(), &mut |_, _| {}).unwrap_err().to_string();
         assert!(error.starts_with("动态贴纸最长"), "{error}");
         assert!(!output.exists());
@@ -479,7 +479,7 @@ fn cancelled_encode_leaves_nothing_behind() {
         task: &t,
         mode: OutputMode::Sticker,
         preset: EncodePreset::Quality,
-        priority: Priority::Balanced,
+        priority: Priority::Auto,
         output: &output,
         threads: 4,
         tile: None,
