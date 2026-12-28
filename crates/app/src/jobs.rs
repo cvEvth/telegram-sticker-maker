@@ -16,6 +16,7 @@ use tsm_media::{Cancel, cancel_flag, export, probe, stills};
 use tsm_services::ai::{self, AiConfig, AiEvent};
 use tsm_services::exporter::{self, ExportEvent, ExportJob, ExportSettings, ExportSummary, TrimOutput};
 use tsm_services::import_source;
+use tsm_services::links;
 use tsm_services::list_loader::{self, LoadError};
 use tsm_services::paths;
 use tsm_services::sticker_list::Entry;
@@ -52,7 +53,7 @@ struct Tally {
 
 impl App {
     /// 占用后台事项的位置；已有别的在做时返回 None
-    fn begin(&mut self, text: String) -> Option<Cancel> {
+    pub fn begin(&mut self, text: String) -> Option<Cancel> {
         if let Some(a) = &self.activity {
             let text = tr!("{what}，请稍后再试", what = a.text.trim_end_matches('…'));
             self.toast(text);
@@ -64,7 +65,7 @@ impl App {
         Some(cancel)
     }
 
-    fn report(&mut self, text: Option<String>, progress: f32) {
+    pub fn report(&mut self, text: Option<String>, progress: f32) {
         if let Some(a) = &mut self.activity {
             if let Some(text) = text {
                 a.text = text;
@@ -76,7 +77,7 @@ impl App {
         }
     }
 
-    fn finish(&mut self) {
+    pub fn finish(&mut self) {
         self.activity = None;
         self.touch();
         self.next_in_inbox();
@@ -140,7 +141,7 @@ impl App {
         });
     }
 
-    /// 粘贴复制的文件，或剪贴板里的图片
+    /// 粘贴复制的文件、剪贴板里的图片，或文字里的链接
     pub fn paste(&mut self) {
         let Ok(mut board) = arboard::Clipboard::new() else { return };
         if let Ok(files) = board.get().file_list()
@@ -150,7 +151,12 @@ impl App {
             return;
         }
         let Ok(image) = board.get_image() else {
-            self.toast(tr!("剪贴板中没有文件或图片"));
+            let links = board.get_text().map(|t| links::extract(&t)).unwrap_or_default();
+            if links.is_empty() {
+                self.toast(tr!("剪贴板中没有文件、图片或链接"));
+            } else {
+                self.paste_links(links);
+            }
             return;
         };
         self.paste_picture(stills::Picture { width: image.width as u32, height: image.height as u32, rgba: image.bytes.into_owned() });

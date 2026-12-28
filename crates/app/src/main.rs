@@ -9,6 +9,7 @@ mod editor;
 mod emoji;
 mod grid;
 mod jobs;
+mod links;
 mod menu;
 mod mosaic;
 mod platform;
@@ -103,6 +104,7 @@ fn connect(ui: &AppWindow) {
     emoji::connect(ui);
     menu::connect(ui);
     mosaic::connect(ui);
+    links::connect(ui);
     shape::connect(ui);
     prefs::connect(ui);
     editor::connect(ui);

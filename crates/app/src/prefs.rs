@@ -16,6 +16,10 @@ const LANGUAGES: [(&str, &str); 4] = [("", ""), ("zh_CN", "简体中文"), ("en"
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 /// 数据目录里存放粘贴图片的文件夹
 pub const PASTED_DIR: &str = "pasted";
+/// 数据目录里存放从链接下载的素材的文件夹
+pub const LINKS_DIR: &str = "links";
+/// 数据目录里存放 yt-dlp 的文件夹
+pub const TOOLS_DIR: &str = "tools";
 
 /// 接口提供的模型；地址或密钥变了才重新获取
 #[derive(Default)]
@@ -149,10 +153,16 @@ impl App {
         p.set_ai_models(ModelRc::new(VecModel::from(names)));
     }
 
-    /// 旧版的预览副本、导入的素材、粘贴的图片、转换结果
-    fn cache_dirs(&self) -> [std::path::PathBuf; 4] {
+    /// 旧版的预览副本、导入的素材、粘贴的图片、从链接下载的素材、转换结果
+    fn cache_dirs(&self) -> [std::path::PathBuf; 5] {
         let data = &self.data_dir;
-        [paths::preview_cache_dir(data), paths::import_cache_dir(data), data.join(PASTED_DIR), self.results.dir().to_path_buf()]
+        [
+            paths::preview_cache_dir(data),
+            paths::import_cache_dir(data),
+            data.join(PASTED_DIR),
+            data.join(LINKS_DIR),
+            self.results.dir().to_path_buf(),
+        ]
     }
 
     /// 数据目录还在配置目录时（0.3 及以前的默认位置）留下、现在用不到的缓存
@@ -179,10 +189,10 @@ impl App {
             self.toast(tr!("任务进行中，请稍后清除"));
             return;
         }
-        // 列表里正在用的导入素材和粘贴图片不能删
+        // 列表里正在用的素材不能删
         let used: Vec<std::path::PathBuf> = self.doc.tasks().iter().map(|t| t.input_path.as_str().into()).collect();
         self.results.clear();
-        let [preview, import, pasted, _] = self.cache_dirs();
+        let [preview, import, pasted, links, _] = self.cache_dirs();
         let stale = self.stale_dirs();
         spawn("清除缓存", move || {
             for dir in stale.iter().chain([&preview]) {
@@ -190,6 +200,7 @@ impl App {
             }
             remove_unused(&import, &used);
             remove_unused(&pasted, &used);
+            remove_unused(&links, &used);
             post(|a| {
                 a.measure_cache();
                 a.touch();

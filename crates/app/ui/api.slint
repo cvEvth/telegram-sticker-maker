@@ -177,7 +177,19 @@ export global MosaicView {
     callback clear();
 }
 
-export enum Layer { none, settings, done, log, output, mosaic }
+// 从链接导入
+export global LinkView {
+    in-out property <string> text;
+    in property <int> count;             // 认出的链接数
+    in property <bool> need-tool;        // 有链接要用 yt-dlp，但还没有下载它
+    in property <string> tool-note;
+    in property <string> tool-version;   // "yt-dlp 2026.12.12"；没有下载时为空
+    callback edited();
+    callback apply();
+    callback update-tool();
+}
+
+export enum Layer { none, settings, done, log, output, mosaic, link }
 
 export global Main {
     in property <int> page;              // 0 列表  1 剪辑
@@ -218,6 +230,7 @@ export global Main {
     callback key(string, bool, bool) -> bool;  // 按键、Ctrl、Shift
     callback add();
     callback add-folder();
+    callback open-links();
     callback add-menu(length, length);
     callback more-menu(length, length);
     callback undo();

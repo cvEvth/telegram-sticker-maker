@@ -12,8 +12,10 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 chrono = { workspace = true }
 log = { workspace = true }
 sha1 = { workspace = true }
+sha2 = { workspace = true }
 tempfile = { workspace = true }
 dirs = "7"
+percent-encoding = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
 

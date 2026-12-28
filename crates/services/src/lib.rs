@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod exporter;
 pub mod import_source;
+pub mod links;
 pub mod list_loader;
 pub mod net;
 pub mod packager;
@@ -13,6 +14,7 @@ pub mod session;
 pub mod settings;
 pub mod sticker_list;
 pub mod update;
+pub mod ytdlp;
 pub mod zip_io;
 
 use std::io::{self, Write};

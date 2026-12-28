@@ -39,6 +39,7 @@ component Welcome {
                 spacing: 10px;
                 Button { height: 40px; pad: 18px; text: T.t("选择文件"); icon: Icons.plus; has-icon: true; kind: ButtonKind.primary; clicked => { Main.add(); } }
                 Button { height: 40px; pad: 18px; text: T.t("选择文件夹"); icon: Icons.folder; has-icon: true; clicked => { Main.add-folder(); } }
+                Button { height: 40px; pad: 18px; text: T.t("从链接导入"); icon: Icons.link; has-icon: true; clicked => { Main.open-links(); } }
             }
             Rectangle { height: 4px; }
             Text { text: "MP4 · MKV · WebM · MOV · AVI · GIF · APNG · WebP · PNG · JPG · HEIC"; color: Theme.muted; font-size: Theme.f-sm; horizontal-alignment: center; }

@@ -1,8 +1,8 @@
 // 盖在主界面上的东西：菜单、提示条、完成提示、输出位置、日志、拖放提示
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Toggle } from "widgets.slint";
-import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, MosaicView } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Toggle, TextArea } from "widgets.slint";
+import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, MosaicView, LinkView } from "api.slint";
 
 export component MenuLayer {
     if Menu.open: Rectangle {
@@ -322,6 +322,43 @@ component MosaicLayer {
     }
 }
 
+component LinkLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("从链接导入");
+        dialog-width: 560px;
+        closed => { Main.close-layer(); }
+        Hint { text: T.t("支持推特（X）、pixiv、B 站、YouTube 等网站，以及图片和视频的直接地址。每行一个链接。"); wrap: word-wrap; }
+        TextArea {
+            height: 124px;
+            label: T.t("链接");
+            text <=> LinkView.text;
+            edited => { LinkView.edited(); }
+            init => { self.focus(); }
+        }
+        if LinkView.need-tool: Rectangle {
+            border-radius: Theme.r-md;
+            background: Theme.soft;
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 14px;
+                spacing: 10px;
+                VerticalLayout { alignment: center; Icon { source: Icons.download; color: Theme.accent-text; } }
+                Text { text: LinkView.tool-note; color: Theme.ink-2; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if LinkView.tool-version != "": Hint { text: LinkView.tool-version; vertical-alignment: center; }
+            if LinkView.tool-version != "": Button { text: T.t("更新"); kind: ButtonKind.ghost; tip: T.t("更新 yt-dlp"); clicked => { LinkView.update-tool(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { Main.close-layer(); } }
+            Button { text: LinkView.need-tool ? T.t("下载 yt-dlp 并导入") : T.t("导入"); kind: ButtonKind.primary; enabled: LinkView.count > 0; clicked => { LinkView.apply(); } }
+        }
+    }
+}
+
 component LogLayer {
     Dialog {
         width: 100%;
@@ -377,6 +414,7 @@ export component Layers {
     if Main.layer == Layer.output: OutputLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.done: DoneLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.mosaic: MosaicLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.link: LinkLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.log: LogLayer { width: 100%; height: 100%; }
     ToastLayer { width: 100%; height: 100%; }
     MenuLayer { width: 100%; height: 100%; }

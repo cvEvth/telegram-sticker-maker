@@ -303,17 +303,22 @@ pub(crate) mod fake_api {
     }
 
     impl FakeApi {
-        /// 响应用完后挂住连接不回复
+        /// 响应用完后挂住连接不回复；内容里的 `{self}` 换成本机地址
         pub fn start(responses: Vec<(u16, String)>) -> Self {
+            Self::start_raw(responses.into_iter().map(|(status, body)| (status, body.into_bytes())).collect())
+        }
+
+        pub fn start_raw(responses: Vec<(u16, Vec<u8>)>) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());
             let requests = Arc::new(Mutex::new(Vec::new()));
             let responses = Arc::new(Mutex::new(VecDeque::from(responses)));
             let seen = requests.clone();
+            let own = url.clone();
             std::thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(mut stream) = stream else { break };
-                    let (seen, responses) = (seen.clone(), responses.clone());
+                    let (seen, responses, own) = (seen.clone(), responses.clone(), own.clone());
                     std::thread::spawn(move || {
                         let mut data = Vec::new();
                         let mut chunk = [0; 4096];
@@ -339,11 +344,12 @@ pub(crate) mod fake_api {
                             std::thread::sleep(std::time::Duration::from_secs(30));
                             return;
                         };
+                        let body = String::from_utf8(body).map_or_else(|e| e.into_bytes(), |s| s.replace("{self}", &own).into_bytes());
                         let reply = format!(
-                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
                             body.len()
                         );
-                        let _ = stream.write_all(reply.as_bytes());
+                        let _ = stream.write_all(&[reply.as_bytes(), &body].concat());
                     });
                 }
             });

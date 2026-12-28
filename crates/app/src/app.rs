@@ -47,6 +47,7 @@ pub enum ToastAction {
     RetryFailed,
     AiSettings,
     AiAll,
+    UpdateTool,
     Log,
 }
 
@@ -331,6 +332,7 @@ impl App {
             Some(ToastAction::RetryFailed) => self.start_batch(None),
             Some(ToastAction::Log) => self.open_layer(Layer::Log),
             Some(ToastAction::AiSettings) => self.open_settings(3),
+            Some(ToastAction::UpdateTool) => self.update_tool(),
             Some(ToastAction::AiAll) => self.start_ai(self.doc.tasks().iter().map(|t| t.id.clone()).collect()),
             None => {}
         }
@@ -492,6 +494,7 @@ impl App {
                 "o" => self.pick_files(),
                 "d" => self.duplicate(),
                 "v" => self.paste(),
+                "l" => self.open_links(),
                 "," => self.open_settings(0),
                 _ if is(Key::Return) => self.start_or_stop(),
                 _ => return false,
@@ -563,6 +566,7 @@ impl App {
         self.save_session(true);
         self.results.save();
         self.write_settings();
+        tsm_services::links::wait_for_cleanup(Duration::from_secs(2));
     }
 
     fn stop_everything(&mut self) {
