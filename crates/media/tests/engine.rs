@@ -45,6 +45,31 @@ fn probe_reads_every_kind() {
     assert!(probe(&file("missing.mp4")).is_err());
 }
 
+/// 7TV 上有些“动图”只有一帧
+#[test]
+fn single_frame_animated_webp_is_a_still_image() {
+    let rgba = [200, 40, 40, 255].repeat(64 * 64);
+    let still = tsm_media::webp::encode(&rgba, 64, 64, tsm_media::webp::Mode::Lossless { effort: 0 }).unwrap();
+    let chunk = |kind: &[u8], body: &[u8]| {
+        let mut c = [kind, &(body.len() as u32).to_le_bytes(), body].concat();
+        c.resize(c.len() + (body.len() & 1), 0);
+        c
+    };
+    // 画面放在 128×128 画布的 (32, 32) 处
+    let frame = [&[16, 0, 0, 16, 0, 0, 63, 0, 0, 63, 0, 0, 100, 0, 0, 0][..], &still[12..]].concat();
+    let body = [b"WEBP".to_vec(), chunk(b"VP8X", &[0x12, 0, 0, 0, 127, 0, 0, 127, 0, 0]), chunk(b"ANIM", &[0; 6]), chunk(b"ANMF", &frame)]
+        .concat();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("one.webp");
+    std::fs::write(&path, chunk(b"RIFF", &body)).unwrap();
+    let info = probe(&path).unwrap();
+    assert_eq!((info.size(), info.is_video, info.is_animated_image, info.has_alpha), (Size::new(128, 128), false, false, true));
+    let mut reader = Reader::open(&path, Options::default(), &cancel_flag()).unwrap();
+    let shown = reader.next_frame().unwrap().unwrap();
+    assert_eq!((shown.frame.width(), shown.frame.height()), (128, 128));
+    assert!(reader.next_frame().unwrap().is_none());
+}
+
 #[test]
 fn seek_lands_on_the_exact_frame() {
     for name in ["main.mp4", "silent.mkv"] {
@@ -334,4 +359,34 @@ fn heic_tiles_are_joined_and_rotated() {
     assert_eq!([at(10, 10), at(70, 10), at(10, 90), at(70, 90)], [blue, red, white, green]);
     let (out, _) = convert(&t, OutputMode::Sticker, EncodePreset::Quality, "heic.webp");
     assert_eq!(probe(&out).unwrap().size(), Size::new(410, 512));
+}
+
+#[test]
+fn joined_frames_keep_their_own_durations() {
+    let dir = tempfile::tempdir().unwrap();
+    let frames: Vec<_> = [120, 120, 300, 700]
+        .iter()
+        .enumerate()
+        .map(|(i, ms)| {
+            let path = dir.path().join(format!("00000{i}.jpg"));
+            let gray = [40 + 50 * i as u8; 64 * 48 * 3];
+            image::save_buffer(&path, &gray, 64, 48, image::ExtendedColorType::Rgb8).unwrap();
+            (path, *ms)
+        })
+        .collect();
+    let output = dir.path().join("动图.mkv");
+    export::join_frames(&frames, &output, &cancel_flag()).unwrap();
+    let info = probe(&output).unwrap();
+    assert_eq!((info.size(), info.is_video), (Size::new(64, 48), true));
+    assert!((info.duration - 1.24).abs() < 0.01 && (info.fps - 4.0 / 1.24).abs() < 0.1, "{} {}", info.duration, info.fps);
+    // 各帧中间的时刻看到的是哪一张
+    let mut reader = Reader::open(&output, Options::default(), &cancel_flag()).unwrap();
+    for (i, at) in [0.06, 0.18, 0.39, 0.89, 1.2].into_iter().enumerate() {
+        let shot = reader.frame_at(at, None).unwrap().unwrap();
+        let start = [0.0, 0.12, 0.24, 0.54, 0.54][i];
+        assert!((shot.at - start).abs() < 0.002, "{at}: {}", shot.at);
+    }
+    assert!(export::join_frames(&[], &output, &cancel_flag()).is_err());
+    let odd = [(dir.path().join("a'b.jpg"), 100)];
+    assert!(export::join_frames(&odd, &output, &cancel_flag()).is_err());
 }

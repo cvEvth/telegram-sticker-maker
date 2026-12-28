@@ -14,6 +14,7 @@ pub enum Action {
     None,
     AddFiles,
     AddFolder,
+    AddLinks,
     Paste,
     Edit,
     Emoji,
@@ -114,6 +115,7 @@ impl App {
         let items = vec![
             item(Action::AddFiles, icons.get_plus(), tr!("选择文件…"), "Ctrl+O"),
             item(Action::AddFolder, icons.get_folder(), tr!("选择文件夹…"), "Ctrl+Shift+O"),
+            item(Action::AddLinks, icons.get_link(), tr!("从链接导入…"), "Ctrl+L"),
             item(Action::Paste, icons.get_copy(), tr!("从剪贴板粘贴"), "Ctrl+V"),
         ];
         self.show_menu(items, x, y);
@@ -141,6 +143,7 @@ impl App {
             Action::None => {}
             Action::AddFiles => self.pick_files(),
             Action::AddFolder => self.pick_folder(),
+            Action::AddLinks => self.open_links(),
             Action::Paste => self.paste(),
             Action::Edit => self.edit_current(),
             Action::Emoji => self.open_emoji(),

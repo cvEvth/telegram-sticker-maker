@@ -205,6 +205,34 @@ fn webp_frames(task: &StickerTask, work_dir: &Path, cancel: &Cancel) -> Result<P
     Ok(path)
 }
 
+/// 把一组图片按各自的显示时长（毫秒）封装成 MKV，图片数据原样放入，画质不变。
+/// 图片要在同一个文件夹里，文件名只含字母、数字、`.`、`_`、`-`
+pub fn join_frames(frames: &[(PathBuf, u32)], output: &Path, cancel: &Cancel) -> std::result::Result<(), String> {
+    let total: u32 = frames.iter().map(|f| f.1).sum();
+    let (Some((last, last_ms)), true) = (frames.last(), total > 0) else { return Err(tr!("无法读取画面")) };
+    let entry = |path: &Path| {
+        let name = path.file_name().and_then(|n| n.to_str()).filter(|n| n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)));
+        // 按毫秒计时，默认的 25 帧时基会把时长凑成 40 毫秒的倍数
+        name.map(|n| format!("file '{n}'\noption framerate 1000\n")).ok_or_else(|| tr!("无法读取画面"))
+    };
+    let mut list = String::from("ffconcat version 1.0\n");
+    for (path, ms) in frames {
+        list += &format!("{}duration {:.3}\n", entry(path)?, f64::from(*ms) / 1000.0);
+    }
+    let list_file = last.with_file_name("frames.ffconcat");
+    std::fs::write(&list_file, list).map_err(|e| tr!("无法写入临时文件: {reason}", reason = e))?;
+    let mut args: Vec<String> = ["-f", "concat", "-safe", "0", "-i"].map(text).to_vec();
+    args.push(list_file.to_string_lossy().into_owned());
+    // 图片自带的时长是 1 毫秒，改成到下一帧为止
+    let durations = format!("setts=duration=if(eq(NEXT_PTS\\,NOPTS)\\,{last_ms}\\,NEXT_PTS-PTS)");
+    args.extend([text("-bsf:v"), durations]);
+    // 不写明平均帧率的话，会被当成 1000 fps；写明后时基会跟着帧率走，要改回毫秒
+    let rate = format!("{}/{total}", frames.len() * 1000);
+    args.extend([text("-c"), text("copy"), text("-r"), rate, text("-time_base"), text("1:1000"), text("-f"), text("matroska")]);
+    args.push(output.to_string_lossy().into_owned());
+    run_ffmpeg(&args, 0.0, cancel, &mut |_| {}).map_err(|e| e.to_string())
+}
+
 fn reencode(task: &StickerTask, work_dir: &Path, output: &Path, cancel: &Cancel, progress: &dyn Fn(u8, &str)) -> Result<()> {
     let (start, duration) = (task.start(), task.effective_duration());
     let size = content_size(task);

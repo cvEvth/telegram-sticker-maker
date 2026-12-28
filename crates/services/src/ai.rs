@@ -284,7 +284,7 @@ pub fn match_batch(
 pub(crate) mod fake_api {
     //! 极简 HTTP 服务：按顺序返回预设的响应，记录收到的请求
 
-    use std::collections::VecDeque;
+    use std::collections::{HashMap, VecDeque};
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
@@ -305,15 +305,32 @@ pub(crate) mod fake_api {
     impl FakeApi {
         /// 响应用完后挂住连接不回复
         pub fn start(responses: Vec<(u16, String)>) -> Self {
+            Self::start_raw(responses.into_iter().map(|(status, body)| (status, body.into_bytes())).collect())
+        }
+
+        pub fn start_raw(responses: Vec<(u16, Vec<u8>)>) -> Self {
+            let responses = Mutex::new(VecDeque::from(responses));
+            Self::serve(move |_| responses.lock().unwrap().pop_front())
+        }
+
+        /// 按路径返回响应，没有列出的返回 404；请求的先后不确定时用
+        pub fn start_routes(routes: Vec<(&str, Vec<u8>)>) -> Self {
+            let routes: HashMap<String, Vec<u8>> = routes.into_iter().map(|(path, body)| (path.to_owned(), body)).collect();
+            Self::serve(move |path| Some(routes.get(path).map_or((404, Vec::new()), |body| (200, body.clone()))))
+        }
+
+        /// `answer` 按路径给出响应，返回 None 时挂住连接；内容里的 `{self}` 换成本机地址，重定向时内容是新地址
+        fn serve(answer: impl Fn(&str) -> Option<(u16, Vec<u8>)> + Send + Sync + 'static) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());
             let requests = Arc::new(Mutex::new(Vec::new()));
-            let responses = Arc::new(Mutex::new(VecDeque::from(responses)));
+            let answer = Arc::new(answer);
             let seen = requests.clone();
+            let own = url.clone();
             std::thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(mut stream) = stream else { break };
-                    let (seen, responses) = (seen.clone(), responses.clone());
+                    let (seen, answer, own) = (seen.clone(), answer.clone(), own.clone());
                     std::thread::spawn(move || {
                         let mut data = Vec::new();
                         let mut chunk = [0; 4096];
@@ -334,16 +351,20 @@ pub(crate) mod fake_api {
                                 break (head, data[end + 4..end + 4 + length].to_vec());
                             }
                         };
+                        let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
                         seen.lock().unwrap().push(Request { head, body, at: Instant::now() });
-                        let Some((status, body)) = responses.lock().unwrap().pop_front() else {
+                        let Some((status, body)) = answer(&path) else {
                             std::thread::sleep(std::time::Duration::from_secs(30));
                             return;
                         };
+                        let body = String::from_utf8(body).map_or_else(|e| e.into_bytes(), |s| s.replace("{self}", &own).into_bytes());
+                        let location =
+                            if status == 302 { format!("Location: {}\r\n", String::from_utf8_lossy(&body)) } else { String::new() };
                         let reply = format!(
-                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                            "HTTP/1.1 {status} X\r\n{location}Content-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
                             body.len()
                         );
-                        let _ = stream.write_all(reply.as_bytes());
+                        let _ = stream.write_all(&[reply.as_bytes(), &body].concat());
                     });
                 }
             });

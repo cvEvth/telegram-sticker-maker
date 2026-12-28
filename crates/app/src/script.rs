@@ -3,7 +3,7 @@
 //! 环境变量 `TSM_SCRIPT` 指向脚本文件，每行一条命令：
 //! `wait 毫秒`、`click x y`、`rclick x y`、`dclick x y`、`hover x y`、`drag x1 y1 x2 y2`、`wheel x y dy`、
 //! `key 名称`（可写 `ctrl+shift+z`）、`type 文字`、`drop 路径`、`size 宽 高`、`shot 文件`、
-//! `answer 路径`（代替下一个文件对话框的选择）、`paste 图片`（当作剪贴板里的图片）、`dump`、`quit`
+//! `answer 路径`（代替下一个文件对话框的选择）、`paste 图片`（当作剪贴板里的图片）、`link 文字`（当作剪贴板里的文字，导入其中的链接）、`dump`、`quit`
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -86,6 +86,10 @@ fn next(weak: slint::Weak<AppWindow>, mut lines: VecDeque<String>) {
             let image = slint::Image::load_from_path(rest.as_ref()).ok().and_then(|i| i.to_rgba8()).expect("读不到图片");
             let picture = Picture { width: image.width(), height: image.height(), rgba: image.as_bytes().to_vec() };
             app::with(move |a| a.paste_picture(picture));
+        }
+        "link" => {
+            let links = tsm_services::links::extract(rest);
+            app::with(move |a| a.paste_links(links));
         }
         "size" => ui.window().set_size(slint::LogicalSize::new(n[0], n[1])),
         "shot" => match ui.window().take_snapshot() {

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use tsm_core::format::normalize_frame_rate;
 use tsm_core::image_headers;
-use tsm_core::media_kinds::{MediaKind, classify};
+use tsm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
 use tsm_core::model::MediaInfo;
 use tsm_core::tr;
 
@@ -32,8 +32,8 @@ pub fn probe(path: &Path) -> Result<MediaInfo, String> {
     let header = image_headers::scan_file(path);
 
     // FFmpeg 不能解码动态 WebP，信息全部来自文件头
-    if kind == MediaKind::AnimatedImage && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("webp")) {
-        if !header.parsed || !header.animated {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("webp")) && is_webp_animation_format(path) {
+        if !header.parsed || header.animated != info.is_animated_image {
             return Err(tr!("无法解析动态 WebP"));
         }
         info.width = header.width;

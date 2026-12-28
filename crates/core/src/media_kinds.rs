@@ -87,8 +87,24 @@ pub fn is_animated_png(path: &Path) -> bool {
     scan().unwrap_or(false)
 }
 
-/// 读文件头判断 WebP 是否为动图
+/// 判断 WebP 是否为动图；用动图格式存的单帧图片算静态图
 pub fn is_animated_webp(path: &Path) -> bool {
+    let count = || -> std::io::Result<usize> {
+        let mut file = File::open(path)?;
+        file.seek(SeekFrom::Start(12))?;
+        let (mut frames, mut header) = (0, [0u8; 8]);
+        while frames < 2 && file.read_exact(&mut header).is_ok() {
+            frames += usize::from(&header[..4] == b"ANMF");
+            let length = i64::from(u32::from_le_bytes([header[4], header[5], header[6], header[7]]));
+            file.seek(SeekFrom::Current(length + (length & 1)))?;
+        }
+        Ok(frames)
+    };
+    is_webp_animation_format(path) && count().is_ok_and(|n| n != 1)
+}
+
+/// WebP 是否用动图格式存放，不管有几帧；FFmpeg 读不了这种格式
+pub fn is_webp_animation_format(path: &Path) -> bool {
     let mut head = [0u8; 21];
     if File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_err() {
         return false;
