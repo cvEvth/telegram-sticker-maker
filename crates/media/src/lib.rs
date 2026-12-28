@@ -14,6 +14,7 @@ pub mod reader;
 pub mod render;
 pub mod sheet;
 pub mod stills;
+mod timeline;
 pub mod webp;
 
 pub use av::{Cancel, Error, Result};

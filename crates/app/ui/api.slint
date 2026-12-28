@@ -210,7 +210,7 @@ export global Main {
     in property <bool> telegram: true;    // 输出给 Telegram，而不是其他平台
     in property <string> mode-text;
     in property <string> mode-tip;
-    in property <int> quality;
+    in property <int> priority;
     in property <string> output-text;
     in property <string> count-text;     // "150 / 200"
     in property <string> count-tip;
@@ -247,7 +247,7 @@ export global Main {
     callback stop();
     callback stop-activity();
     callback set-filter(int);
-    callback set-quality(int);
+    callback set-priority(int);
     callback open-update();
     callback open-site();
     callback open-bot();
@@ -264,6 +264,7 @@ export global Prefs {
     in property <int> language;
     in property <bool> zip;
     in property <bool> beside;
+    in property <bool> fast;
     in property <string> output-dir;
     in property <[string]> aspects;
     in property <int> aspect;
@@ -292,6 +293,7 @@ export global Prefs {
     callback set-language(int);
     callback set-zip(bool);
     callback set-beside(bool);
+    callback set-fast(bool);
     callback pick-output();
     callback reset-output();
     callback set-aspect(int);

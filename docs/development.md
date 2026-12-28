@@ -124,8 +124,11 @@ docs/         开发文档与 README 截图
 
 各平台的尺寸、格式、体积和时长要求都在 `core/src/platforms.rs`；`OutputMode::target()` 为 `None` 的是 Telegram，走 `media/src/encoder.rs` 的 WebM / WebP 流程，其余走 `media/src/platform.rs`：
 
-- 画面只按最高帧率处理一次，留在内存或临时文件里；体积超限时从一串由好到差的设置（帧数、颜色数、容差或 WebP 质量）里二分查找装得下的最好一档
-- `palette.rs` 为整段动画选一张颜色表，`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形；动态 WebP 用 libwebp 的 WebPAnimEncoder
+- 画面只按最高帧率处理一次，留在内存或临时文件里，之后各次尝试都从这里取
+- `timeline.rs` 决定留下哪些帧：没有变化的画面合并，其余用动态规划求总差距最小的分法。帧数只按固定比例减少（`KEEP`），间隔才均匀
+- 侧重选项（`Priority`）在 Telegram 流程里由 `encode_plan.rs` 的 `wanted_bpp` 体现，视频按固定比例降帧率；其他平台用 `Priority::least_quality`，它是每种帧率下的画质下限，低于下限就再减几帧；定下帧数后按体积把画质提到刚好装满。`setting()` 是画质 0～1 对应的颜色数、容差和 WebP 质量，各档组合是在实拍和动漫素材上看画面定的，改动后要重新对比
+- `palette.rs` 选颜色表，GIF 的各个场景颜色差得多时各用一张；`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形，颜色容差按局部纹理分配：平整处收紧，否则会留下残影和杂点。动态 WebP 用 libwebp 的 WebPAnimEncoder
+- 改动会影响成品时，把 `app/src/results.rs` 的 `ENGINE` 加一，否则会继续用以前的缓存
 - 随程序分发的 FFmpeg 不含 GIF、APNG 编码器，也不需要
 
 增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs`、`ui/theme.slint` 里的图标和 README 的规格表；图标取自 [Simple Icons](https://simpleicons.org/)（CC0）；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。

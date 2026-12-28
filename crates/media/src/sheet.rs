@@ -8,7 +8,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use tsm_core::encode_plan::Plan;
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
+use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode, Priority};
 use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Result};
@@ -70,7 +70,7 @@ impl Sheet {
     pub fn prepare(
         task: &StickerTask,
         tile: &Tile<'_>,
-        preset: EncodePreset,
+        (preset, priority): (EncodePreset, Priority),
         threads: i32,
         cancel: &Cancel,
         progress: &mut dyn FnMut(f32),
@@ -78,8 +78,11 @@ impl Sheet {
         let size = Size::new(EMOJI_SIDE * tile.cols, EMOJI_SIDE * tile.rows);
         let tiles = (tile.cols * tile.rows) as usize;
         let video = task.info.is_video;
-        let plan =
-            if video { Some(plan_for(task, Size::new(EMOJI_SIDE, EMOJI_SIDE), OutputMode::Emoji, preset, threads, cancel)?) } else { None };
+        let plan = if video {
+            Some(plan_for(task, Size::new(EMOJI_SIDE, EMOJI_SIDE), OutputMode::Emoji, (preset, priority), threads, cancel)?)
+        } else {
+            None
+        };
         let spec = spec_for(task, size, size, plan.as_ref().map_or(preset, plan_preset), !video);
         let format = match (video, spec.alpha_output) {
             (false, _) => AV_PIX_FMT_RGBA,

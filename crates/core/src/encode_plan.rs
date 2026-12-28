@@ -2,11 +2,17 @@
 
 use crate::format::{fixed, format_fps};
 use crate::model::Size;
-use crate::spec::{self, EncodePreset, OutputMode};
+use crate::spec::{self, EncodePreset, OutputMode, Priority};
 use crate::tr;
 
-pub const BPP_TARGET: f64 = 0.055;
-pub const BPP_EMERGENCY: f64 = 0.040;
+/// 每像素每帧至少要有这么多比特，不够就降帧率；第二个是低到 15 帧以后的
+const fn wanted_bpp(priority: Priority) -> (f64, f64) {
+    match priority {
+        Priority::Balanced => (0.055, 0.040),
+        Priority::Detail => (0.090, 0.075),
+        Priority::Motion => (0.034, 0.024),
+    }
+}
 pub const BPP_CONSTANT_QUALITY: f64 = 0.10;
 pub const SHORT_CLIP_SECONDS: f64 = 4.0;
 pub const STILL_MOTION: f64 = 0.007;
@@ -15,8 +21,11 @@ pub const MAX_RETRIES: u32 = 4;
 pub const MIN_BITRATE_KBPS: i32 = 16;
 pub const MAX_BITRATE_KBPS: i32 = 2000;
 
-const FPS_TIERS: [f64; 6] = [30.0, 24.0, 20.0, 18.0, 15.0, 12.0];
-const CANDIDATE_FPS: [f64; 5] = [30.0, 24.0, 20.0, 18.0, 15.0];
+/// 降帧只用这些比例：每隔几帧取一帧的规律短，动起来才不会一顿一顿的
+const FPS_RATIOS: [f64; 5] = [1.0, 0.8, 2.0 / 3.0, 0.5, 0.4];
+/// 一般最多降到这么低，体积实在紧张时可以再低一档
+const COMMON_FPS: f64 = 14.5;
+const LOWEST_FPS: f64 = 11.5;
 
 fn fit_long_side(source: Size, side: i32, multiple: i32, min_side: i32) -> Size {
     if source.w <= 0 || source.h <= 0 {
@@ -111,15 +120,27 @@ pub fn constant_quality_for(preset: EncodePreset, mode: OutputMode) -> i32 {
     }
 }
 
-/// 帧率档位 30 → 24 → 20 → 18 → 15 → 12，取下一档
-pub fn next_lower_fps(fps: f64) -> f64 {
-    // 找不到说明已经是最低档（或原生更低的帧率）
-    FPS_TIERS.into_iter().find(|&t| t < fps - 0.01).unwrap_or(fps)
+/// 不超过 30 的最高帧率。60、50 帧的隔帧取，间隔才均匀
+pub fn highest_fps(source: f64) -> f64 {
+    let source = if source > 0.0 { source } else { spec::MAX_FPS };
+    source / (source / spec::MAX_FPS - 1e-3).ceil().max(1.0)
 }
 
-/// 取上一档，不超过 `cap`
-pub fn next_higher_fps(fps: f64, cap: f64) -> f64 {
-    FPS_TIERS.into_iter().rev().find(|&t| t > fps + 0.01).unwrap_or(fps).min(cap)
+/// 可用的帧率，从高到低。30 帧的原片是 30、24、20、15、12；本来就慢的只有原帧率
+fn fps_tiers(source: f64) -> impl DoubleEndedIterator<Item = f64> {
+    let highest = highest_fps(source);
+    FPS_RATIOS.into_iter().map(move |r| highest * r).filter(move |&f| f >= highest.min(LOWEST_FPS))
+}
+
+/// 下一档帧率
+pub fn next_lower_fps(fps: f64, source: f64) -> f64 {
+    // 找不到说明已经是最低档
+    fps_tiers(source).find(|&t| t < fps - 0.01).unwrap_or(fps)
+}
+
+/// 上一档帧率
+pub fn next_higher_fps(fps: f64, source: f64) -> f64 {
+    fps_tiers(source).rev().find(|&t| t > fps + 0.01).unwrap_or(fps)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -132,6 +153,7 @@ pub struct Input {
     pub duration: f64,
     pub mode: OutputMode,
     pub preset: EncodePreset,
+    pub priority: Priority,
     /// 仅片段 > 4 秒时探测
     pub motion: Option<f64>,
 }
@@ -144,6 +166,7 @@ pub struct Plan {
     pub canvas: Size,
     pub source_fps: f64,
     pub fps: f64,
+    pub priority: Priority,
     pub duration: f64,
     pub target_bytes: u64,
     pub limit_bytes: u64,
@@ -182,24 +205,22 @@ impl Plan {
 
 /// 按目标体积、时长和运动量选帧率
 pub fn choose_fps(input: &Input, canvas: Size, target: u64) -> f64 {
-    let source = if input.source_fps > 0.0 { input.source_fps } else { spec::MAX_FPS };
-    let cap = spec::MAX_FPS.min(source);
+    let (wanted, emergency) = wanted_bpp(input.priority);
     let bpp_at = |fps| bits_per_pixel(target, input.duration, canvas, fps);
-
-    let mut candidates = CANDIDATE_FPS.into_iter().filter(|&c| c <= cap + 0.01).peekable();
-    let mut fps = if candidates.peek().is_none() {
-        cap // 原生低帧率保持原样，不升帧
-    } else {
-        candidates.find(|&c| bpp_at(c) >= BPP_TARGET).unwrap_or_else(|| if bpp_at(15.0) < BPP_EMERGENCY { 12.0 } else { 15.0 })
-    };
+    let highest = highest_fps(input.source_fps);
+    let common = || fps_tiers(input.source_fps).filter(|&f| f >= highest.min(COMMON_FPS));
+    let mut fps = common().find(|&f| bpp_at(f) >= wanted).unwrap_or_else(|| {
+        let lowest = common().next_back().unwrap_or(highest);
+        if bpp_at(lowest) < emergency { next_lower_fps(lowest, input.source_fps) } else { lowest }
+    });
 
     if let Some(m) = input.motion
         && input.duration > SHORT_CLIP_SECONDS
     {
         if m < STILL_MOTION {
-            fps = cap;
+            fps = highest;
         } else if m < MEDIUM_MOTION {
-            fps = next_higher_fps(fps, cap);
+            fps = next_higher_fps(fps, input.source_fps);
         }
     }
     fps
@@ -232,6 +253,7 @@ pub fn plan(input: &Input) -> Plan {
         canvas,
         source_fps: input.source_fps,
         fps,
+        priority: input.priority,
         duration,
         target_bytes: target,
         limit_bytes: video_limit_bytes(input.mode),
@@ -286,11 +308,17 @@ pub fn evaluate(plan: &Plan, state: &mut RetryState, actual: u64) -> Decision {
         }
         let scaled = f64::from(old_rate) * (plan.limit_bytes as f64 / actual as f64) * 0.97;
         let new_rate = (scaled.floor() as i32).min(old_rate - 1).max(MIN_BITRATE_KBPS);
-        let note = if state.overshoots == 0 {
+        // 画质优先的先降帧率，流畅优先的尽量不降
+        let by_rate = match plan.priority {
+            Priority::Balanced => 1,
+            Priority::Detail => 0,
+            Priority::Motion => 3,
+        };
+        let note = if state.overshoots < by_rate {
             tr!("体积 {size} 超限，码率 {old}k→{new}k…", size = kb(actual), old = old_rate, new = new_rate)
         } else {
             let old_fps = state.fps;
-            state.fps = next_lower_fps(old_fps);
+            state.fps = next_lower_fps(old_fps, plan.source_fps);
             tr!("体积 {size} 超限，帧率 {old}→{new}fps…", size = kb(actual), old = format_fps(old_fps), new = format_fps(state.fps))
         };
         state.bitrate_kbps = new_rate;
@@ -354,13 +382,15 @@ mod tests {
     }
 
     #[test]
-    fn fps_tiers() {
-        assert_eq!(next_lower_fps(30.0), 24.0);
-        assert_eq!(next_lower_fps(15.0), 12.0);
-        assert_eq!(next_lower_fps(12.0), 12.0);
+    fn tiers() {
+        assert_eq!(next_lower_fps(30.0, 30.0), 24.0);
+        assert_eq!(next_lower_fps(15.0, 30.0), 12.0);
+        assert_eq!(next_lower_fps(12.0, 30.0), 12.0);
         assert_eq!(next_higher_fps(20.0, 30.0), 24.0);
-        assert_eq!(next_higher_fps(24.0, 25.0), 25.0);
+        assert_eq!(next_higher_fps(20.0, 25.0), 25.0);
         assert_eq!(next_higher_fps(30.0, 30.0), 30.0);
+        assert_eq!(fps_tiers(10.0).collect::<Vec<_>>(), [10.0]);
+        assert_eq!([60.0, 50.0, 48.0, 30.0, 24.0, 0.0].map(highest_fps), [30.0, 25.0, 24.0, 30.0, 24.0, 30.0]);
     }
 
     #[test]
@@ -393,7 +423,7 @@ mod tests {
         assert_eq!(plan(&input(HD, 30.0, 5.0)).fps, 30.0);
         // 6 秒 512x512：30→0.044、24→0.0547、20→0.066 → 选 20
         assert_eq!(plan(&input(SQ, 30.0, 6.0)).fps, 20.0);
-        // 8 秒 512x512：18→0.0547 仍不足 0.055 → 15
+        // 8 秒 512x512：20→0.049 不足 0.055 → 15
         assert_eq!(plan(&input(SQ, 30.0, 8.0)).fps, 15.0);
     }
 
@@ -401,8 +431,17 @@ mod tests {
     fn native_low_fps_kept() {
         // GIF 10fps：不升帧
         assert_eq!(plan(&input(Size::new(480, 480), 10.0, 3.0)).fps, 10.0);
-        // 原生 25fps：候选从 24 开始
-        assert_eq!(plan(&input(HD, 25.0, 3.0)).fps, 24.0);
+        // 原生 25fps：降到 24 会每秒跳一下
+        assert_eq!(plan(&input(HD, 25.0, 3.0)).fps, 25.0);
+    }
+
+    #[test]
+    fn priority_moves_the_balance() {
+        let fps = |duration, priority| plan(&Input { priority, ..input(SQ, 30.0, duration) }).fps;
+        // 短到不用取舍时都一样
+        assert_eq!(Priority::ALL.map(|p| fps(2.0, p)), [30.0; 3]);
+        assert_eq!(Priority::ALL.map(|p| fps(6.0, p)), [20.0, 15.0, 30.0]);
+        assert_eq!(Priority::ALL.map(|p| fps(10.0, p)), [15.0, 12.0, 20.0]);
     }
 
     #[test]
@@ -411,7 +450,7 @@ mod tests {
         i.motion = Some(0.003); // 几乎静止 → 原帧率
         assert_eq!(plan(&i).fps, 30.0);
         i.motion = Some(0.010); // 中运动 → 升一档
-        assert_eq!(plan(&i).fps, 18.0);
+        assert_eq!(plan(&i).fps, 20.0);
         i.motion = Some(0.030); // 剧烈运动 → 保持
         let p = plan(&i);
         assert_eq!(p.fps, 15.0);

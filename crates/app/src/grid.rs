@@ -223,7 +223,8 @@ impl App {
     /// 这张会输出的每个文件对应的结果
     pub fn parts_of(&self, t: &StickerTask) -> Vec<String> {
         let stamp = self.stamps.get(&t.input_path).copied().flatten().unwrap_or_default();
-        let key = |t: &StickerTask| result_key(t, stamp, self.settings.output_mode, self.settings.encode_preset);
+        let choice = (self.settings.encode_preset, self.settings.priority);
+        let key = |t: &StickerTask| result_key(t, stamp, self.settings.output_mode, choice);
         match self.tiling(t) {
             // 各块的画面来自同一张，改了什么都要一起重来
             Some(m) => {

@@ -1,6 +1,6 @@
 //! 把画面归并成有限的几种颜色，GIF 和索引色 PNG 用。
 //!
-//! 整段动画共用一个颜色表，同一处颜色不会逐帧跳变。颜色都先乘过透明度，0 号固定为全透明。
+//! 同一段画面共用一个颜色表，同一处颜色不会逐帧跳变。颜色都先乘过透明度，0 号固定为全透明。
 
 use std::collections::HashMap;
 
@@ -88,8 +88,10 @@ impl Histogram {
             let exact = colors.iter().enumerate().map(|(i, &c)| (c, i as u8 + 1)).collect();
             return Palette::new(colors, 0.0, exact);
         }
+        // 面积小的颜色多照顾一些，嘴唇、草地之类的才不会先被并掉
+        let weight = |n: u32| (n as f32).powf(0.7);
         let mut bins: Vec<Bin> =
-            self.sums.iter().map(|(n, s)| Bin { n: *n as f32, color: s.map(|v| (v as f64 / f64::from(*n)) as f32) }).collect();
+            self.sums.iter().map(|(n, s)| Bin { n: weight(*n), color: s.map(|v| (v as f64 / f64::from(*n)) as f32) }).collect();
         let mut centers = split(&mut bins, room);
         let mut error = 0.0;
         // 再让每个颜色移到离它最近的那些颜色的平均处
@@ -198,6 +200,8 @@ const BAYER: [u8; 64] = {
 pub struct Palette {
     /// 预乘颜色，0 号为全透明
     pub colors: Vec<Pixel>,
+    /// 平均每个像素与原来的颜色差多少
+    pub error: f32,
     /// 抖动幅度；颜色够用时为 0
     dither: f32,
     exact: HashMap<Pixel, u8>,
@@ -212,7 +216,7 @@ impl Palette {
         let centers = colors.iter().map(|c| c.map(f32::from)).collect();
         let known = if exact.is_empty() { vec![0; 1 << 22] } else { Vec::new() };
         let colors = std::iter::once([0; 4]).chain(colors).collect();
-        Self { colors, dither: (error * 2.0).min(28.0), exact, centers, known, last: ([0; 4], 0) }
+        Self { colors, error, dither: (error * 2.0).min(28.0), exact, centers, known, last: ([0; 4], 0) }
     }
 
     fn lookup(&mut self, p: Pixel) -> u8 {
@@ -233,16 +237,18 @@ impl Palette {
         }
         if !self.exact.is_empty() {
             if p != self.last.0 {
-                self.last = (p, self.exact.get(&p).copied().unwrap_or(0));
+                let code = self.exact.get(&p).copied();
+                self.last = (p, code.unwrap_or_else(|| closest(&self.centers, p.map(f32::from)).0 as u8 + 1));
             }
             return self.last.1;
         }
         let plain = self.lookup(p);
-        // 本来就很接近的不抖动，平涂的地方保持干净
-        if self.dither < 1.0 || self.distance(plain, p) <= 3 {
+        // 本来就很接近的不抖动，差得不多的少抖动，平涂的地方才没有杂点
+        let off = self.distance(plain, p);
+        if self.dither < 1.0 || off <= 3 {
             return plain;
         }
-        let shift = ((f32::from(BAYER[(y % 8) * 8 + x % 8]) + 0.5) / 64.0 - 0.5) * self.dither;
+        let shift = ((f32::from(BAYER[(y % 8) * 8 + x % 8]) + 0.5) / 64.0 - 0.5) * self.dither.min(f32::from(off) * 2.0);
         let move_by = |v: u8| (f32::from(v) + shift).round().clamp(0.0, f32::from(p[3])) as u8;
         self.lookup([move_by(p[0]), move_by(p[1]), move_by(p[2]), p[3]])
     }

@@ -239,6 +239,7 @@ export component Segmented {
     // 只由外面决定，点击时不自己改，否则绑定就断了
     in property <int> current;
     in property <bool> enabled: true;
+    in property <string> tip;
     callback selected(int);
 
     height: 34px;
@@ -283,13 +284,14 @@ export component Segmented {
                 overflow: elide;
                 animate color { duration: Theme.quick; }
             }
-            TouchArea {
+            ta := TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
                     if (root.current != i) { root.selected(i); }
                 }
             }
+            if root.tip != "": TipSpot { text: root.tip; hover: ta.has-hover; pressed: ta.pressed; }
         }
     }
 }

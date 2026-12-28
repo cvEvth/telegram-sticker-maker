@@ -13,7 +13,7 @@ use tsm_core::encode_plan::{self, Plan, RetryState, Verdict};
 use tsm_core::filter_graph::Spec;
 use tsm_core::format::normalize_frame_rate;
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{self, EncodePreset, OutputMode};
+use tsm_core::spec::{self, EncodePreset, OutputMode, Priority};
 use tsm_core::{tr, webm_duration};
 
 use crate::av::{self, Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
@@ -27,6 +27,7 @@ pub struct Request<'a> {
     pub task: &'a StickerTask,
     pub mode: OutputMode,
     pub preset: EncodePreset,
+    pub priority: Priority,
     /// 成功时写到这里；失败或取消时不会留下文件
     pub output: &'a Path,
     /// 这个任务可以用的线程数
@@ -89,13 +90,21 @@ pub(crate) fn plan_for(
     task: &StickerTask,
     source: Size,
     mode: OutputMode,
-    preset: EncodePreset,
+    (preset, priority): (EncodePreset, Priority),
     threads: i32,
     cancel: &Cancel,
 ) -> Result<Plan> {
     let duration = task.effective_duration();
     let motion = if duration > encode_plan::SHORT_CLIP_SECONDS { measure_motion(task, threads, cancel)? } else { None };
-    Ok(encode_plan::plan(&encode_plan::Input { source, source_fps: normalize_frame_rate(task.info.fps), duration, mode, preset, motion }))
+    Ok(encode_plan::plan(&encode_plan::Input {
+        source,
+        source_fps: normalize_frame_rate(task.info.fps),
+        duration,
+        mode,
+        preset,
+        priority,
+        motion,
+    }))
 }
 
 /// 拼图共用的画面；还没有就现在准备
@@ -103,9 +112,9 @@ fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: P
     // 其他块都在等这一份，多用些线程
     let threads = (request.threads * 2).min(8);
     let label = tr!("处理画面…");
-    let sheet = tile
-        .shared
-        .get(|| Sheet::prepare(request.task, tile, request.preset, threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label)))?;
+    let sheet = tile.shared.get(|| {
+        Sheet::prepare(request.task, tile, (request.preset, request.priority), threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label))
+    })?;
     check(cancel)?;
     Ok(sheet)
 }
@@ -120,7 +129,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
             if duration > encode_plan::SHORT_CLIP_SECONDS {
                 progress(0.02, &tr!("分析画面运动…"));
             }
-            plan_for(task, content_size(task), request.mode, request.preset, request.threads, cancel)?
+            plan_for(task, content_size(task), request.mode, (request.preset, request.priority), request.threads, cancel)?
         }
     };
     let mut state = RetryState { fps: plan.fps, bitrate_kbps: plan.bitrate_kbps, ..Default::default() };

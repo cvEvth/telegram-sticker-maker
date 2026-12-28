@@ -1,8 +1,9 @@
 //! 各平台对贴纸的要求。Telegram 的规则另见 [`crate::encode_plan`]。
 
+use crate::encode_plan::highest_fps;
 use crate::format::{fixed, trim_zeros};
 use crate::model::Size;
-use crate::spec::{self, OutputMode};
+use crate::spec::{self, OutputMode, Priority};
 use crate::tr;
 
 /// 动态贴纸的文件格式
@@ -40,9 +41,6 @@ pub struct Target {
 }
 
 const KB: u64 = 1024;
-const MAX_FPS: f64 = 20.0;
-/// 压缩体积时帧率最多降到这么低
-const MIN_FPS: f64 = 6.0;
 
 impl OutputMode {
     /// 顺序与底栏的菜单一致
@@ -227,15 +225,20 @@ impl Fit {
 pub struct Timing {
     /// 播放一遍的秒数
     pub seconds: f64,
+    /// 从原片取多少帧来处理，留下哪些另说
     pub frames: usize,
     /// 播放几遍；0 = 一直循环
     pub plays: u32,
 }
 
-impl Timing {
-    pub fn fps(&self) -> f64 {
-        self.frames as f64 / self.seconds
-    }
+/// 减到这么多帧时的取舍
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stage {
+    pub frames: usize,
+    /// 画面在动的时候平均每秒几帧
+    pub fps: f64,
+    /// 画质（0~1）低于这么多就宁可再少几帧
+    pub least_quality: f64,
 }
 
 impl Target {
@@ -247,16 +250,54 @@ impl Target {
         if self.max_seconds > 0.0 && seconds > self.max_seconds + 0.05 {
             return Err(tr!("动态贴纸最长 {max} 秒，请截短片段", max = trim_zeros(fixed(self.max_seconds, 1))));
         }
-        let fps = if source_fps > 0.0 { source_fps.min(MAX_FPS) } else { MAX_FPS };
-        let frames = ((duration * fps - 1e-3).ceil() as usize).max(1).clamp(self.min_frames, self.max_frames);
+        let frames = ((duration * highest_fps(source_fps) - 1e-3).ceil() as usize).max(self.min_frames);
         let plays = if self.whole_seconds { (self.max_seconds / seconds) as u32 } else { 0 };
         Ok(Timing { seconds, frames, plays })
     }
 
-    /// 帧数减到原来的几成；太慢的不再减
-    pub fn fewer_frames(&self, t: &Timing, ratio: f64) -> usize {
-        let least = (t.seconds * MIN_FPS).ceil().max(self.min_frames as f64).min(t.frames as f64);
-        (t.frames as f64 * ratio).round().max(least) as usize
+    /// 从全部留下开始，一步步减帧。`distinct`：有多少张不同的画面；`moving`：画面在动的时间共几秒
+    pub fn stages(&self, distinct: usize, moving: f64, priority: Priority) -> Vec<Stage> {
+        let most = distinct.clamp(self.min_frames, self.max_frames);
+        let mut stages: Vec<Stage> = Vec::new();
+        for ratio in KEEP {
+            let frames = ((most as f64 * ratio).round() as usize).max(self.min_frames);
+            let fps = frames as f64 / moving.max(0.01);
+            if stages.last().is_none_or(|s| frames < s.frames && fps >= MIN_FPS) {
+                stages.push(Stage { frames, fps, least_quality: priority.least_quality(fps) });
+            }
+        }
+        stages.last_mut().unwrap().least_quality = 0.0;
+        stages
+    }
+}
+
+/// 减帧只按这些比例，留下的帧间隔才均匀
+const KEEP: [f64; 7] = [1.0, 2.0 / 3.0, 0.5, 0.4, 1.0 / 3.0, 0.25, 0.2];
+/// 画面在动时，减帧最多减到每秒 6 帧；时长常有零头，留一点余地
+const MIN_FPS: f64 = 5.5;
+
+impl Priority {
+    /// 动得已经这么顺（每秒 `fps` 帧）时，画质至少要有多好；达不到就再减几帧
+    pub fn least_quality(self, fps: f64) -> f64 {
+        // (每秒帧数, 均衡, 画质优先, 流畅优先)
+        const TABLE: [(f64, [f64; 3]); 6] = [
+            (6.0, [0.05, 0.40, 0.00]),
+            (8.0, [0.15, 0.60, 0.02]),
+            (12.0, [0.40, 0.78, 0.10]),
+            (15.0, [0.50, 0.85, 0.14]),
+            (20.0, [0.62, 0.90, 0.20]),
+            (30.0, [0.75, 0.95, 0.30]),
+        ];
+        let column = self as usize;
+        let after = TABLE.iter().position(|(f, _)| *f >= fps);
+        match after {
+            Some(0) => TABLE[0].1[column],
+            None => TABLE[TABLE.len() - 1].1[column],
+            Some(i) => {
+                let ((f0, q0), (f1, q1)) = (TABLE[i - 1], TABLE[i]);
+                q0[column] + (q1[column] - q0[column]) * (fps - f0) / (f1 - f0)
+            }
+        }
     }
 }
 
@@ -283,24 +324,41 @@ mod tests {
     #[test]
     fn line_plays_whole_seconds_within_twenty_frames() {
         let line = OutputMode::Line.target().unwrap();
-        assert_eq!(line.timing(2.0, 30.0), Ok(Timing { seconds: 2.0, frames: 20, plays: 2 }));
-        assert_eq!(line.timing(0.3, 30.0), Ok(Timing { seconds: 1.0, frames: 6, plays: 4 }));
+        assert_eq!(line.timing(2.0, 30.0), Ok(Timing { seconds: 2.0, frames: 60, plays: 2 }));
+        assert_eq!(line.timing(0.3, 30.0), Ok(Timing { seconds: 1.0, frames: 9, plays: 4 }));
         assert_eq!(line.timing(1.2, 2.0), Ok(Timing { seconds: 1.0, frames: 5, plays: 4 }));
         assert_eq!(line.timing(4.4, 30.0).unwrap().seconds, 4.0);
         assert_eq!(line.timing(4.6, 30.0).unwrap_err(), "动态贴纸最长 4 秒，请截短片段");
-        let t = line.timing(1.0, 30.0).unwrap();
-        assert_eq!(line.fewer_frames(&t, 0.5), 10);
-        assert_eq!(line.fewer_frames(&t, 0.1), 6);
+        let counts = |distinct, moving| line.stages(distinct, moving, Priority::Balanced).iter().map(|s| s.frames).collect::<Vec<_>>();
+        assert_eq!(counts(60, 2.0), [20, 13]);
+        assert_eq!(counts(2, 0.4), [5]);
     }
 
     #[test]
-    fn other_platforms_keep_the_length() {
+    fn frame_rate_follows_the_source() {
         let discord = OutputMode::Discord.target().unwrap();
-        assert_eq!(discord.timing(2.5, 60.0), Ok(Timing { seconds: 2.5, frames: 50, plays: 0 }));
+        let frames = |fps| discord.timing(2.0, fps).unwrap().frames;
+        assert_eq!([60.0, 50.0, 48.0, 30.0, 25.0, 12.0].map(frames), [60, 50, 48, 60, 50, 24]);
         assert!(discord.timing(5.04, 25.0).is_ok() && discord.timing(5.5, 25.0).is_err());
+    }
+
+    #[test]
+    fn stages_trade_frames_for_quality() {
         let gif = OutputMode::Gif.target().unwrap();
-        let slow = gif.timing(60.0, 4.0).unwrap();
-        assert_eq!((slow.frames, gif.fewer_frames(&slow, 0.5)), (240, 240), "本来就慢的不再减");
+        let stages = |priority| gif.stages(90, 3.0, priority);
+        let counts: Vec<_> = stages(Priority::Balanced).iter().map(|s| s.frames).collect();
+        assert_eq!(counts, [90, 60, 45, 36, 30, 23, 18]);
+        assert_eq!(gif.stages(241, 8.017 + 0.05, Priority::Detail).last().unwrap().frames, 48, "时长有零头也能减到 6 帧");
+        for priority in Priority::ALL {
+            let all = stages(priority);
+            assert!(all.windows(2).all(|w| w[1].least_quality <= w[0].least_quality));
+            assert_eq!(all.last().unwrap().least_quality, 0.0, "再也减不动时画质不设下限");
+        }
+        for fps in [5.0, 8.0, 13.0, 24.0, 60.0] {
+            let [balanced, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
+            assert!(motion < balanced && balanced < detail, "{fps}");
+        }
+        assert_eq!(gif.stages(240, 60.0, Priority::Balanced).len(), 1, "本来就慢的不再减");
     }
 
     #[test]

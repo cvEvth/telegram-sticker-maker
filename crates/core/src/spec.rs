@@ -43,6 +43,22 @@ pub enum EncodePreset {
     Fast,
 }
 
+/// 体积不够用时先保什么
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    #[default]
+    Balanced,
+    /// 画质
+    Detail,
+    /// 流畅
+    Motion,
+}
+
+impl Priority {
+    pub const ALL: [Priority; 3] = [Priority::Balanced, Priority::Detail, Priority::Motion];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CropAspect {

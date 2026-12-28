@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tsm_core::spec::{CropAspect, EncodePreset, OutputMode};
+use tsm_core::spec::{CropAspect, EncodePreset, OutputMode, Priority};
 use tsm_core::tr;
 
 use crate::secrets::SecretStore;
@@ -20,6 +20,8 @@ const INI_NAME: &str = "settings.ini";
 pub struct Settings {
     pub output_mode: OutputMode,
     pub encode_preset: EncodePreset,
+    /// 体积不够用时先保画质还是先保流畅
+    pub priority: Priority,
     pub save_beside_source: bool,
     /// 空 = 默认位置，取值用 [`Settings::effective_output_dir`]
     pub output_dir: String,
@@ -61,6 +63,7 @@ impl Default for Settings {
         Self {
             output_mode: OutputMode::Sticker,
             encode_preset: EncodePreset::Quality,
+            priority: Priority::Balanced,
             save_beside_source: false,
             output_dir: String::new(),
             output_as_zip: true,

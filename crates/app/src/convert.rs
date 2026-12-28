@@ -278,7 +278,8 @@ impl App {
         let cancel = cancel_flag();
         let extension = task.output_extension(self.settings.output_mode);
         let output = self.results.path_for(&key, extension);
-        let (mode, preset, threads) = (self.settings.output_mode, self.settings.encode_preset, self.converter.threads);
+        let (mode, threads) = (self.settings.output_mode, self.converter.threads);
+        let (preset, priority) = (self.settings.encode_preset, self.settings.priority);
         let stamp = self.stamps.get(&task.input_path).copied().flatten();
         self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0, weight });
         self.converter.pool.run(move || {
@@ -303,7 +304,7 @@ impl App {
                 }
             };
             let tile = tiling.zip(shared.as_deref()).map(|(m, shared)| Tile { shared, cols: m.cols, rows: m.rows, index: part });
-            let request = Request { task: &task, mode, preset, output: &output, threads, tile };
+            let request = Request { task: &task, mode, preset, priority, output: &output, threads, tile };
             let result = std::panic::catch_unwind(AssertUnwindSafe(|| encoder::encode(&request, &cancel, &mut report)));
             let result = match result {
                 Ok(Ok(done)) => Ok(done),

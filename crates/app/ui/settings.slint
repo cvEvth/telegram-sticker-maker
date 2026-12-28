@@ -93,6 +93,7 @@ component OutputPage {
                 title: T.t("输出方式");
                 OutputForm { pad: 0; }
             }
+            Toggle { text: T.t("快速转换（画质略低）"); checked: Prefs.fast; toggled(v) => { Prefs.set-fast(v); } }
         }
     }
 }
