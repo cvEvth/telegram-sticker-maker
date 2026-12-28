@@ -390,7 +390,6 @@ impl App {
         m.set_telegram(mode.target().is_none());
         m.set_mode_text(mode.name().into());
         m.set_mode_tip(tr!("输出平台：{name}（{size}）", name = mode.name(), size = mode.size_label()).into());
-        m.set_priority(self.settings.priority as i32);
         let output = match (self.settings.output_as_zip, self.settings.save_beside_source) {
             (true, _) => tr!("压缩包"),
             (false, true) => tr!("原文件位置"),

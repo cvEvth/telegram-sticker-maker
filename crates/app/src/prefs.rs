@@ -4,7 +4,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tsm_core::ai_emoji::{default_prompt, filter_models};
 use tsm_core::crop_math::aspect_label;
 use tsm_core::format::{format_bytes, parse_timecode};
-use tsm_core::spec::{CropAspect, EncodePreset, Priority};
+use tsm_core::spec::{CropAspect, EncodePreset};
 use tsm_core::tr;
 use tsm_services::ai::{AiConfig, list_models, validate};
 use tsm_services::paths;
@@ -277,9 +277,6 @@ pub fn connect(ui: &AppWindow) {
     p.on_clear_cache(|| with(App::clear_cache));
     p.on_check_update(|| with(|a| a.check_update(true)));
     p.on_open_log(|| with(|a| a.open_layer(Layer::Log)));
-
-    let m = ui.global::<Main>();
-    m.on_set_priority(|i| with(move |a| a.set(|s| s.priority = Priority::ALL[i as usize])));
 }
 
 #[cfg(test)]

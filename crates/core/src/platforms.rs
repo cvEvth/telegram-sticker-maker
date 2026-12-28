@@ -3,7 +3,7 @@
 use crate::encode_plan::highest_fps;
 use crate::format::{fixed, trim_zeros};
 use crate::model::Size;
-use crate::spec::{self, OutputMode, Priority};
+use crate::spec::{self, OutputMode};
 use crate::tr;
 
 /// 动态贴纸的文件格式
@@ -255,15 +255,16 @@ impl Target {
         Ok(Timing { seconds, frames, plays })
     }
 
-    /// 从全部留下开始，一步步减帧。`distinct`：有多少张不同的画面；`moving`：画面在动的时间共几秒
-    pub fn stages(&self, distinct: usize, moving: f64, priority: Priority) -> Vec<Stage> {
+    /// 从全部留下开始，一步步减帧。`distinct`：有多少张不同的画面；`moving`：画面在动的时间共几秒；
+    /// `smooth`：每秒至少几帧才不显得卡
+    pub fn stages(&self, distinct: usize, moving: f64, smooth: f64) -> Vec<Stage> {
         let most = distinct.clamp(self.min_frames, self.max_frames);
         let mut stages: Vec<Stage> = Vec::new();
         for ratio in KEEP {
             let frames = ((most as f64 * ratio).round() as usize).max(self.min_frames);
             let fps = frames as f64 / moving.max(0.01);
             if stages.last().is_none_or(|s| frames < s.frames && fps >= MIN_FPS) {
-                stages.push(Stage { frames, fps, least_quality: priority.least_quality(fps) });
+                stages.push(Stage { frames, fps, least_quality: least_quality(fps, smooth) });
             }
         }
         stages.last_mut().unwrap().least_quality = 0.0;
@@ -276,33 +277,10 @@ const KEEP: [f64; 7] = [1.0, 2.0 / 3.0, 0.5, 0.4, 1.0 / 3.0, 0.25, 0.2];
 /// 画面在动时，减帧最多减到每秒 6 帧；时长常有零头，留一点余地
 const MIN_FPS: f64 = 5.5;
 
-impl Priority {
-    /// 动得已经这么顺（每秒 `fps` 帧）时，画质至少要有多好；达不到就再减几帧
-    pub fn least_quality(self, fps: f64) -> f64 {
-        // (每秒帧数, 折中, 画质优先, 流畅优先)
-        const TABLE: [(f64, [f64; 3]); 6] = [
-            (6.0, [0.05, 0.40, 0.00]),
-            (8.0, [0.15, 0.60, 0.02]),
-            (12.0, [0.40, 0.78, 0.10]),
-            (15.0, [0.50, 0.85, 0.14]),
-            (20.0, [0.62, 0.90, 0.20]),
-            (30.0, [0.75, 0.95, 0.30]),
-        ];
-        let column = match self {
-            Priority::Auto => 0,
-            Priority::Detail => 1,
-            Priority::Motion => 2,
-        };
-        let after = TABLE.iter().position(|(f, _)| *f >= fps);
-        match after {
-            Some(0) => TABLE[0].1[column],
-            None => TABLE[TABLE.len() - 1].1[column],
-            Some(i) => {
-                let ((f0, q0), (f1, q1)) = (TABLE[i - 1], TABLE[i]);
-                q0[column] + (q1[column] - q0[column]) * (fps - f0) / (f1 - f0)
-            }
-        }
-    }
+/// 每秒 `fps` 帧时画质至少要有多好，达不到就再减几帧。`smooth`：每秒至少几帧才不显得卡
+fn least_quality(fps: f64, smooth: f64) -> f64 {
+    // 还有余地时画质优先；再减就显得卡了，除非实在太糊
+    if fps > smooth * 1.2 { 0.8 } else { 0.35 * (fps / smooth).min(1.0) }
 }
 
 #[cfg(test)]
@@ -333,7 +311,7 @@ mod tests {
         assert_eq!(line.timing(1.2, 2.0), Ok(Timing { seconds: 1.0, frames: 5, plays: 4 }));
         assert_eq!(line.timing(4.4, 30.0).unwrap().seconds, 4.0);
         assert_eq!(line.timing(4.6, 30.0).unwrap_err(), "动态贴纸最长 4 秒，请截短片段");
-        let counts = |distinct, moving| line.stages(distinct, moving, Priority::Auto).iter().map(|s| s.frames).collect::<Vec<_>>();
+        let counts = |distinct, moving| line.stages(distinct, moving, 14.5).iter().map(|s| s.frames).collect::<Vec<_>>();
         assert_eq!(counts(60, 2.0), [20, 13]);
         assert_eq!(counts(2, 0.4), [5]);
     }
@@ -349,20 +327,15 @@ mod tests {
     #[test]
     fn stages_trade_frames_for_quality() {
         let gif = OutputMode::Gif.target().unwrap();
-        let stages = |priority| gif.stages(90, 3.0, priority);
-        let counts: Vec<_> = stages(Priority::Auto).iter().map(|s| s.frames).collect();
-        assert_eq!(counts, [90, 60, 45, 36, 30, 23, 18]);
-        assert_eq!(gif.stages(241, 8.017 + 0.05, Priority::Detail).last().unwrap().frames, 48, "时长有零头也能减到 6 帧");
-        for priority in Priority::ALL {
-            let all = stages(priority);
-            assert!(all.windows(2).all(|w| w[1].least_quality <= w[0].least_quality));
-            assert_eq!(all.last().unwrap().least_quality, 0.0, "再也减不动时画质不设下限");
-        }
-        for fps in [5.0, 8.0, 13.0, 24.0, 60.0] {
-            let [middle, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
-            assert!(motion < middle && middle < detail, "{fps}");
-        }
-        assert_eq!(gif.stages(240, 60.0, Priority::Auto).len(), 1, "本来就慢的不再减");
+        let stages = gif.stages(90, 3.0, 14.5);
+        assert_eq!(stages.iter().map(|s| s.frames).collect::<Vec<_>>(), [90, 60, 45, 36, 30, 23, 18]);
+        assert!(stages.windows(2).all(|w| w[1].least_quality <= w[0].least_quality));
+        // 30、20 帧要够清楚才留，15 帧起放宽
+        let strict = |smooth| gif.stages(90, 3.0, smooth).iter().filter(|s| s.least_quality > 0.5).count();
+        assert_eq!([11.5, 14.5, 20.0, 26.0].map(strict), [3, 2, 1, 0]);
+        assert_eq!(stages.last().unwrap().least_quality, 0.0, "再也减不动时画质不设下限");
+        assert_eq!(gif.stages(241, 8.017 + 0.05, 14.5).last().unwrap().frames, 48, "时长有零头也能减到 6 帧");
+        assert_eq!(gif.stages(240, 60.0, 14.5).len(), 1, "本来就慢的不再减");
     }
 
     #[test]

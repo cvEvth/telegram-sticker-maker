@@ -13,23 +13,22 @@ use tsm_core::encode_plan::{self, Plan, RetryState, Verdict};
 use tsm_core::filter_graph::Spec;
 use tsm_core::format::{format_fps, normalize_frame_rate};
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{self, EncodePreset, OutputMode, Priority};
+use tsm_core::spec::{self, EncodePreset, OutputMode};
 use tsm_core::{tr, webm_duration};
 
-use crate::av::{self, Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
+use crate::av::{Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
 use crate::ffi::*;
 use crate::judge;
+use crate::motion::Motion;
 use crate::reader::{Options, Reader};
 use crate::render::{Renderer, content_size, render_clip, spec_for};
 use crate::sheet::{Sheet, Tile, frames_at};
-use crate::timeline::Timeline;
 use crate::webp;
 
 pub struct Request<'a> {
     pub task: &'a StickerTask,
     pub mode: OutputMode,
     pub preset: EncodePreset,
-    pub priority: Priority,
     /// 成功时写到这里；失败或取消时不会留下文件
     pub output: &'a Path,
     /// 这个任务可以用的线程数
@@ -52,8 +51,6 @@ pub struct Encoded {
 /// 进度 0~1 与说明
 pub type Progress<'a> = &'a mut dyn FnMut(f32, &str);
 
-const MOTION_SAMPLES: usize = 16;
-const MOTION_SIDE: i32 = 64;
 /// 单个任务留在内存里的画面上限，再多就写临时文件
 const MEMORY_LIMIT: usize = 160 << 20;
 
@@ -87,29 +84,10 @@ pub(crate) fn commit(output: &Path, write: impl FnOnce(&Path) -> Result<()>) -> 
 
 // ------------------------------------------------------------------ 视频
 
-/// 定下编码参数；`source` 是裁切后的画面尺寸
-pub(crate) fn plan_for(
-    task: &StickerTask,
-    source: Size,
-    mode: OutputMode,
-    (preset, priority): (EncodePreset, Priority),
-    threads: i32,
-    cancel: &Cancel,
-) -> Result<Plan> {
-    Ok(encode_plan::plan(&input_for(task, source, mode, (preset, priority), threads, cancel)?))
-}
-
-fn input_for(
-    task: &StickerTask,
-    source: Size,
-    mode: OutputMode,
-    (preset, priority): (EncodePreset, Priority),
-    threads: i32,
-    cancel: &Cancel,
-) -> Result<encode_plan::Input> {
-    let duration = task.effective_duration();
-    let motion = if duration > encode_plan::SHORT_CLIP_SECONDS { measure_motion(task, threads, cancel)? } else { None };
-    Ok(encode_plan::Input { source, source_fps: normalize_frame_rate(task.info.fps), duration, mode, preset, priority, motion })
+/// 编码参数由这些决定；`source` 是裁切后的画面尺寸，`speed` 是动得多快
+pub(crate) fn input_for(task: &StickerTask, source: Size, mode: OutputMode, preset: EncodePreset, speed: f64) -> encode_plan::Input {
+    let source_fps = normalize_frame_rate(task.info.fps);
+    encode_plan::Input { source, source_fps, duration: task.effective_duration(), mode, preset, speed, fps: None }
 }
 
 /// 拼图共用的画面；还没有就现在准备
@@ -117,9 +95,9 @@ fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: P
     // 其他块都在等这一份，多用些线程
     let threads = (request.threads * 2).min(8);
     let label = tr!("处理画面…");
-    let sheet = tile.shared.get(|| {
-        Sheet::prepare(request.task, tile, (request.preset, request.priority), threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label))
-    })?;
+    let sheet = tile
+        .shared
+        .get(|| Sheet::prepare(request.task, tile, request.preset, threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label)))?;
     check(cancel)?;
     Ok(sheet)
 }
@@ -127,59 +105,47 @@ fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: P
 fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
     let task = request.task;
     let duration = task.effective_duration();
-    let sheet = request.tile.as_ref().map(|t| Ok((sheet_of(request, t, cancel, progress)?, t.index))).transpose()?;
-    let mut chosen = None;
-    let mut started = 0.0;
-    let plan = match sheet.as_ref().and_then(|(s, _)| s.plan.clone()) {
-        Some(plan) => plan,
-        None => {
-            if duration > encode_plan::SHORT_CLIP_SECONDS {
-                progress(0.02, &tr!("分析画面运动…"));
-            }
-            let choice = (request.preset, request.priority);
-            let mut input = input_for(task, content_size(task), request.mode, choice, request.threads, cancel)?;
-            // 拼图的各块要一样流畅，不能各选各的，所以不比较
-            if input.priority == Priority::Auto && sheet.is_none() {
-                let compared = compare(request, &input, cancel, &mut |f, text| progress(0.03 + 0.45 * f, text));
-                if !matches!(compared, Ok(None)) {
-                    started = 0.48;
-                }
-                let _ = std::fs::remove_file(request.output);
-                chosen = compared?;
-                input.priority = chosen.unwrap_or(Priority::Motion);
-            }
-            encode_plan::plan(&input)
-        }
+    // 画面按最高帧率处理一次，定下帧率后从里面挑
+    let (plan, mut clip, mut from) = if let Some(tile) = &request.tile {
+        let sheet = sheet_of(request, tile, cancel, progress)?;
+        let plan = sheet.plan.clone().ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
+        let clip = Clip::of_tile(&sheet, tile.index, plan.canvas, plan.fps);
+        (plan, clip, 0.32)
+    } else {
+        let input = input_for(task, content_size(task), request.mode, request.preset, 0.0);
+        let first = encode_plan::plan(&input);
+        let spec = spec_for(task, first.content, first.canvas, request.preset, false);
+        let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
+        let highest = encode_plan::highest_fps(first.source_fps);
+        let label = tr!("处理画面…");
+        let mut report = |f| progress(0.02 + 0.18 * f, &label);
+        let mut clip = Clip::prepare(task, &spec, format, first.duration, highest, request.threads, cancel, &mut report)?;
+        let mut motion = Motion::default();
+        clip.each(|_, frame| {
+            check(cancel)?;
+            motion.add(frame);
+            Ok(())
+        })?;
+        let input = encode_plan::Input { speed: motion.speed(highest), ..input };
+        let label = tr!("试编并选择帧率…");
+        let fps = settle_fps(request, &input, &mut clip, cancel, &mut |f| progress(0.2 + 0.25 * f, &label));
+        let _ = std::fs::remove_file(request.output);
+        (encode_plan::plan(&encode_plan::Input { fps: Some(fps?), ..input }), clip, 0.45)
     };
-    let progress: Progress<'_> = &mut |f, text| progress(started + (1.0 - started) * f, text);
     let mut state = RetryState { fps: plan.fps, bitrate_kbps: plan.bitrate_kbps, ..Default::default() };
 
-    let mut clip: Option<Clip> = None;
     let mut stats: Option<String> = None;
     let mut best: Option<Vec<Coded>> = None;
     let (mut best_fps, mut best_kbps) = (plan.fps, plan.bitrate_kbps);
     let mut note = String::new();
-    let mut from = 0.05;
     let (width, height) = (plan.canvas.w, plan.canvas.h);
 
     loop {
-        // 帧率变了才需要重新处理画面
-        if clip.as_ref().is_none_or(|c| (c.fps - state.fps).abs() > 1e-6) {
-            let label = join(&note, &tr!("处理画面…"));
-            let to = from + (0.95 - from) * 0.3;
-            clip = Some(match &sheet {
-                Some((sheet, index)) => Clip::of_tile(sheet, *index, plan.canvas, state.fps),
-                None => {
-                    let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(&plan), false);
-                    let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
-                    let mut report = |f| progress(from + (to - from) * f, &label);
-                    Clip::prepare(request.task, &spec, format, plan.duration, state.fps, request.threads, cancel, &mut report)?
-                }
-            });
+        if (clip.fps - state.fps).abs() > 1e-6 {
+            clip.choose(state.fps);
             stats = None;
-            from = to;
         }
-        let source = clip.as_mut().unwrap();
+        let source = &mut clip;
 
         if plan.two_pass && stats.is_none() {
             let label = join(&note, &tr!("第一遍分析…"));
@@ -224,13 +190,13 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         }
     }
 
-    let (Some(coded), Some(source)) = (best, clip.as_mut()) else {
+    let Some(coded) = best else {
         let _ = std::fs::remove_file(request.output);
         return Err(Error::new(tr!("无法将体积压缩至 {limit}KB 以内", limit = plan.limit_bytes / 1024), 0));
     };
     progress(0.97, &tr!("写入文件…"));
-    source.fps = best_fps;
-    let size = mux(&plan, source, &state, request.threads, &coded, request.output)?;
+    clip.fps = best_fps;
+    let size = mux(&plan, &clip, &state, request.threads, &coded, request.output)?;
     // 3 秒破限：保留全部帧，只把文件头时长改写为 2.99 秒
     if duration > spec::OFFICIAL_MAX_DURATION
         && let Err(e) = webm_duration::write(request.output, spec::PATCHED_DURATION)
@@ -238,42 +204,35 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let _ = std::fs::remove_file(request.output);
         return Err(Error::new(tr!("改写时长失败: {reason}", reason = e), 0));
     }
-    let summary = plan.summary(best_fps, best_kbps) + &chosen.map_or_else(String::new, |p| format!(" | {}", judge::label(p)));
-    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary })
+    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary: plan.summary(best_fps, best_kbps) })
 }
 
-/// 画质、流畅各快速编一份，解码后与原画面比较，返回看起来更好的；两种帧率一样时不用比，返回 None
-fn compare(request: &Request<'_>, input: &encode_plan::Input, cancel: &Cancel, progress: Progress<'_>) -> Result<Option<Priority>> {
-    let plans = [Priority::Detail, Priority::Motion].map(|priority| encode_plan::plan(&encode_plan::Input { priority, ..*input }));
-    if (plans[0].fps - plans[1].fps).abs() < 0.01 {
-        return Ok(None);
+/// 用不同的帧率各快速编一份，看画面能还原得多好，定下最合适的帧率
+fn settle_fps(
+    request: &Request<'_>,
+    input: &encode_plan::Input,
+    clip: &mut Clip,
+    cancel: &Cancel,
+    progress: &mut dyn FnMut(f32),
+) -> Result<f64> {
+    let (source, speed, highest) = (input.source_fps, input.speed, clip.fps);
+    // 本来就慢的没有别的帧率可选
+    if encode_plan::next_lower_fps(highest, source) >= highest {
+        return Ok(highest);
     }
-    let plan = &plans[1];
-    let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(plan), false);
-    let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
-    let highest = encode_plan::highest_fps(plan.source_fps);
-    let label = tr!("比较画质与流畅度…");
-    let mut report = |f| progress(0.25 * f, &label);
-    let mut clip = Clip::prepare(request.task, &spec, format, plan.duration, highest, request.threads, cancel, &mut report)?;
-    let mut timeline = Timeline::default();
-    clip.each(|_, frame| {
-        check(cancel)?;
-        timeline.add_yuv(frame);
-        Ok(())
-    })?;
-    let mut scores = [0.0; 2];
     // 码率相近，后一份从前一份的结果开始
     let mut kbps = None;
-    for (i, plan) in plans.iter().enumerate().rev() {
-        let smooth = timeline.smoothness(clip.frames_at(plan.fps).into_iter(), highest);
-        clip.choose(plan.fps);
-        let from = if i == 1 { 0.25 } else { 0.625 };
-        let mut report = |f: f32| progress(from + 0.375 * f, &label);
-        let picture = draft(request, plan, &mut clip, &mut kbps, cancel, &mut report)?;
-        scores[i] = judge::total(picture, smooth);
-        log::debug!("自动 {}fps：画面 {picture:.1} × 流畅 {smooth:.3} = {:.1}", format_fps(plan.fps), scores[i]);
-    }
-    Ok(Some(judge::prefer(scores[0], scores[1])))
+    let mut attempt = |fps: f64, from: f32| {
+        clip.choose(fps);
+        let plan = encode_plan::plan(&encode_plan::Input { fps: Some(fps), ..*input });
+        let picture = draft(request, &plan, clip, &mut kbps, cancel, &mut |f| progress(from + 0.5 * f))?;
+        log::debug!("试编 {}fps：画面 {picture:.1}，每秒移动 {speed:.2}", format_fps(fps));
+        Ok(picture)
+    };
+    let first = attempt(highest, 0.0)?;
+    let Some(fps) = encode_plan::second_try(source, speed, first) else { return Ok(highest) };
+    let second = attempt(fps, 0.5)?;
+    Ok(encode_plan::settle_fps(source, speed, (highest, first), (fps, second)))
 }
 
 /// 快速编一份，估计装满时画面还原得多好。体积差得不多就按比例折算，不重编
@@ -469,10 +428,6 @@ impl Clip {
     }
 }
 
-pub(crate) fn plan_preset(plan: &Plan) -> EncodePreset {
-    if plan.two_pass { EncodePreset::Quality } else { EncodePreset::Fast }
-}
-
 fn rational(fps: f64) -> AVRational {
     // 24000/1001 之类的帧率保留三位小数已足够准确
     let mut r = AVRational { num: (fps * 1000.0).round().max(1.0) as i32, den: 1000 };
@@ -577,42 +532,6 @@ fn mux(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, packets: &[Co
         }
         out.finish()
     })
-}
-
-/// 片段的运动量：均匀抽 16 帧缩小成灰度图，返回相邻帧平均亮度差（0~1）
-fn measure_motion(task: &StickerTask, threads: i32, cancel: &Cancel) -> Result<Option<f64>> {
-    let (start, duration) = (task.start(), task.effective_duration());
-    let mut reader = Reader::open(Path::new(&task.input_path), Options { threads, audio: false }, cancel)?;
-    reader.seek(start)?;
-    let mut graph: Option<av::Graph> = None;
-    let mut shots: Vec<Vec<u8>> = Vec::new();
-    while shots.len() < MOTION_SAMPLES {
-        let Some(f) = reader.next_frame()? else { break };
-        if f.at - start >= duration {
-            break;
-        }
-        if f.end - start <= shots.len() as f64 * duration / MOTION_SAMPLES as f64 {
-            continue;
-        }
-        if graph.is_none() {
-            let chain = format!("[in0]scale={MOTION_SIDE}:{MOTION_SIDE}:flags=area,format=gray[out]");
-            graph = Some(av::Graph::new(&chain, &[av::Source::Video { like: &f.frame, time_base: TIME_BASE_Q }], 1)?);
-        }
-        let g = graph.as_mut().unwrap();
-        g.push(0, Some(&f.frame))?;
-        let mut small = Frame::new();
-        if g.pull(&mut small)? == Pull::Got {
-            shots.push(small.packed(1));
-        }
-    }
-    if shots.len() < 2 {
-        return Ok(None);
-    }
-    let total: f64 = shots
-        .windows(2)
-        .map(|w| w[0].iter().zip(&w[1]).map(|(a, b)| f64::from(a.abs_diff(*b))).sum::<f64>() / w[0].len() as f64 / 255.0)
-        .sum();
-    Ok(Some(total / (shots.len() - 1) as f64))
 }
 
 // ------------------------------------------------------------------ 静态图

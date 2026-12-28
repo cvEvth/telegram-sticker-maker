@@ -7,6 +7,7 @@ pub mod encoder;
 pub mod export;
 pub mod ffi;
 mod judge;
+mod motion;
 mod palette;
 mod platform;
 pub mod player;

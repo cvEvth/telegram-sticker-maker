@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EncodePreset, OutputMode, Priority};
+use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_media::encoder::Encoded;
 
 /// 编码规则变化时加一，旧结果自动失效
-const ENGINE: u32 = 3;
+const ENGINE: u32 = 4;
 const KEEP_DAYS: i64 = 30;
 const KEEP_BYTES: u64 = 1 << 30;
 
@@ -39,11 +39,10 @@ pub fn stamp_of(path: &str) -> Option<(i64, u64)> {
     Some((t.as_millis() as i64, m.len()))
 }
 
-pub fn result_key(t: &StickerTask, stamp: (i64, u64), mode: OutputMode, (preset, priority): (EncodePreset, Priority)) -> String {
+pub fn result_key(t: &StickerTask, stamp: (i64, u64), mode: OutputMode, preset: EncodePreset) -> String {
     let crop = t.crop.map(|c| (c.x, c.y, c.w, c.h));
     let span = t.info.is_video.then(|| ((t.start() * 1000.0).round() as i64, (t.effective_duration() * 1000.0).round() as i64));
-    let text =
-        format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}|{priority:?}", t.input_path, t.crop_radius, t.mirror);
+    let text = format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}", t.input_path, t.crop_radius, t.mirror);
     Sha1::digest(text.as_bytes())[..10].iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -170,7 +169,7 @@ mod tests {
 
     #[test]
     fn key_follows_everything_that_changes_the_picture() {
-        let (q, s) = ((EncodePreset::Quality, Priority::Auto), OutputMode::Sticker);
+        let (q, s) = (EncodePreset::Quality, OutputMode::Sticker);
         let base = task();
         let key = |t: &StickerTask| result_key(t, (1, 2), s, q);
         let mut same = base.clone();
@@ -190,8 +189,7 @@ mod tests {
         }
         assert_ne!(key(&base), result_key(&base, (9, 2), s, q));
         assert_ne!(key(&base), result_key(&base, (1, 2), OutputMode::Emoji, q));
-        assert_ne!(key(&base), result_key(&base, (1, 2), s, (EncodePreset::Fast, Priority::Auto)));
-        assert_ne!(key(&base), result_key(&base, (1, 2), s, (EncodePreset::Quality, Priority::Motion)));
+        assert_ne!(key(&base), result_key(&base, (1, 2), s, EncodePreset::Fast));
     }
 
     #[test]

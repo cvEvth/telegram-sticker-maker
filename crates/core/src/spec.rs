@@ -43,24 +43,6 @@ pub enum EncodePreset {
     Fast,
 }
 
-/// 体积不够用时先保什么
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Priority {
-    /// 画质、流畅各编一份比一比，用看起来更好的。旧的“均衡”也读成这个
-    #[default]
-    #[serde(alias = "balanced")]
-    Auto,
-    /// 画质
-    Detail,
-    /// 流畅
-    Motion,
-}
-
-impl Priority {
-    pub const ALL: [Priority; 3] = [Priority::Auto, Priority::Detail, Priority::Motion];
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CropAspect {
@@ -105,14 +87,3 @@ pub const DEFAULT_DURATION: f64 = 3.0;
 
 pub const MAX_KEYWORDS: usize = 20;
 pub const MAX_KEYWORD_CHARS: usize = 64;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn old_priority_reads_as_auto() {
-        let read = |text| serde_json::from_str::<Priority>(text).unwrap();
-        assert_eq!([read("\"auto\""), read("\"balanced\""), read("\"motion\"")], [Priority::Auto, Priority::Auto, Priority::Motion]);
-    }
-}

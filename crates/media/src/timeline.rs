@@ -3,8 +3,6 @@
 //! 没有变化的画面只留一张；还要再减时，让“显示的画面”与“本该显示的画面”的差距总和最小：
 //! 动得快的地方多留，动得慢的地方少留，匀速运动时间隔自然均匀。慢的地方也不能停太久，否则像卡住。
 
-use crate::av::Frame;
-
 /// 比较用的小图，长边这么多格
 const SIDE: usize = 48;
 /// 每一格都相差不到这么多，就当作同一张画面
@@ -62,19 +60,6 @@ fn distance(a: &[Cell], b: &[Cell]) -> f32 {
 }
 
 impl Timeline {
-    /// 同 `add`，画面是编码前的 YUV 格式
-    pub fn add_yuv(&mut self, frame: &Frame) {
-        let (w, h) = (frame.width() as usize, frame.height() as usize);
-        let mut raw = Vec::new();
-        frame.write_raw(&mut raw);
-        let area = w * h;
-        let quarter = w.div_ceil(2) * h.div_ceil(2);
-        let small = |plane: usize, i: usize| raw[area + plane * quarter + i / w / 2 * w.div_ceil(2) + i % w / 2];
-        let alpha = |i: usize| raw.get(area + 2 * quarter + i).copied().unwrap_or(255);
-        let pixels: Vec<u8> = (0..area).flat_map(|i| [raw[i], small(0, i), small(1, i), alpha(i)]).collect();
-        self.add(&pixels, w, h);
-    }
-
     pub fn add(&mut self, rgba: &[u8], width: usize, height: usize) {
         let small = shrink(rgba, width, height);
         if self.shots.last().is_none_or(|(_, last)| biggest(last, &small) > SAME) {
@@ -96,42 +81,6 @@ impl Timeline {
     pub fn moving(&self, fps: f64) -> f64 {
         let most = (HOLD * fps).max(1.0);
         (0..self.shots.len()).map(|i| ((self.end_of(i) - self.shots[i].0) as f64).min(most)).sum()
-    }
-
-    /// 只留从这些帧开始的画面时有多流畅；全部保留是 1。`fps`：处理好的画面每秒几帧。
-    ///
-    /// 每次画面变化看它落在多长的一格里：停得越久越卡，动得越快越看得出来。
-    /// 动得慢时 15 帧就够顺，动得快时 24 帧和 12 帧的差别一眼就能看出来。
-    pub fn smoothness(&self, kept: impl Iterator<Item = usize>, fps: f64) -> f64 {
-        let total = self.shots.len();
-        if total < 2 {
-            return 1.0;
-        }
-        let steps: Vec<f32> = (1..total).map(|k| distance(&self.shots[k - 1].1, &self.shots[k].1).min(CUT)).collect();
-        let near = |k: usize| {
-            let near = &steps[k.saturating_sub(3)..(k + 4).min(steps.len())];
-            f64::from(near.iter().sum::<f32>() / near.len() as f32)
-        };
-        let feel = |hold: f64, speed: f64| 1.0 - (-(8.5 - 5.0 * (speed / 12.0).min(1.0)) / (hold.min(2.0 * HOLD) * 30.0)).exp();
-        let starts: Vec<usize> = self.shots.iter().map(|(start, _)| *start).collect();
-        let shot_at = |frame: usize| starts.partition_point(|&s| s <= frame) - 1;
-        // 相同的画面连着放，等于停得更久
-        let mut shown: Vec<usize> = kept.map(shot_at).collect();
-        shown.dedup();
-        let (mut got, mut full) = (0.0, 0.0);
-        for k in 1..total {
-            let next = shown.partition_point(|&s| s < k);
-            // 这次变化落在哪两张之间
-            let from = starts[shown[next.max(1) - 1]];
-            let to = shown.get(next).map_or(self.count, |&s| starts[s]);
-            let speed = near(k - 1);
-            // 动得慢的地方也算一点，但不如动得快的重要
-            let weight = speed.sqrt();
-            let own = (starts[k] - starts[k - 1]) as f64 / fps;
-            got += weight * feel(((to - from) as f64 / fps).max(own), speed);
-            full += weight * feel(own, speed);
-        }
-        if full > 0.0 { got / full } else { 1.0 }
     }
 
     /// 留下 `frames` 张
@@ -256,23 +205,6 @@ mod tests {
         let kept = starts(&t, 12);
         let slow = kept.iter().filter(|&&s| s < 12).count();
         assert!(slow <= 6 && kept.windows(2).all(|w| w[1] - w[0] <= 3), "{kept:?}");
-    }
-
-    #[test]
-    fn smoothness_drops_with_longer_holds() {
-        let every = |change: usize| {
-            let t = timeline((0..60).map(|i| shade(i * change)));
-            [1, 2, 3, 5].map(|step| t.smoothness((0..60).step_by(step), 30.0))
-        };
-        let (slow, fast) = (every(3), every(12));
-        assert_eq!((slow[0], fast[0]), (1.0, 1.0));
-        assert!(slow.windows(2).chain(fast.windows(2)).all(|w| w[1] < w[0]), "{slow:?} {fast:?}");
-        // 动得慢时 15 帧几乎看不出差别；动得快时少几帧更显眼
-        assert!(slow[1] > 0.95 && (1..4).all(|i| fast[i] < slow[i] - 0.02), "{slow:?} {fast:?}");
-        // 原片每张画面停两帧，隔帧取什么也不丢
-        let twos = timeline((0..60).map(|i| shade(i / 2 * 8)));
-        assert_eq!(twos.smoothness((0..60).step_by(2), 30.0), 1.0);
-        assert_eq!(timeline((0..9).map(|_| shade(3))).smoothness(std::iter::once(0), 30.0), 1.0);
     }
 
     #[test]

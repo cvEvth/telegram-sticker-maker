@@ -1,13 +1,10 @@
-//! 给成品打分，“自动”靠它在画质和流畅之间挑选。
+//! 成品的画面还原得多好，选帧率时用。
 //!
-//! 分数 = 画面还原 × 流畅程度。画面还原：成品解码后与编码前的画面逐张比较轮廓（GMSD），
-//! 换算到 VMAF 的尺度；流畅程度见 [`crate::timeline::Timeline::smoothness`]。
+//! 成品解码后与编码前的画面逐张比较轮廓（GMSD），换算到 VMAF 的尺度。
 
 use std::path::Path;
 
 use tsm_core::model::Size;
-use tsm_core::spec::Priority;
-use tsm_core::tr;
 
 use crate::av::{Cancel, Frame, Graph, Pull, Result, Source};
 use crate::encoder::{Clip, check};
@@ -18,8 +15,6 @@ use crate::reader::{Options, Reader};
 const SHOTS: usize = 40;
 /// 画面还原的满分
 pub(crate) const FULL: f64 = 98.5;
-/// 低于这个分数，动作快的地方会有大片色块
-const BROKEN: f64 = 66.0;
 
 /// 缩小一半的亮度图；透明处按中灰色算
 struct Picture {
@@ -150,21 +145,6 @@ pub(crate) fn at_full_size(picture: f64, fill: f64) -> f64 {
     FULL - (FULL - picture) * (1.0 + 0.9 * fill.ln()).max(0.5)
 }
 
-/// 画面还原和流畅程度合成总分。低于 [`BROKEN`] 时画面已经碎成色块，再流畅也不好看，往下加倍扣分
-pub(crate) fn total(picture: f64, smooth: f64) -> f64 {
-    (picture - 1.5 * (BROKEN - picture).max(0.0)).max(0.0) * smooth
-}
-
-/// 画质、流畅各得了多少分，选哪个
-pub(crate) fn prefer(detail: f64, motion: f64) -> Priority {
-    if detail > motion { Priority::Detail } else { Priority::Motion }
-}
-
-/// 写在结果里的说明
-pub(crate) fn label(chosen: Priority) -> String {
-    tr!("自动：{choice}", choice = if chosen == Priority::Detail { tr!("画质") } else { tr!("流畅") })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,17 +183,6 @@ mod tests {
         uneven.extend([40.0, 40.0]);
         assert!(pool(uneven) < 75.0);
         assert_eq!(pool(Vec::new()), 0.0);
-    }
-
-    #[test]
-    fn smoothness_wins_until_pictures_break_up() {
-        let choose = |detail: (f64, f64), motion: (f64, f64)| prefer(total(detail.0, detail.1), total(motion.0, motion.1));
-        // 都是真实素材的分数，选择与肉眼一致：清楚时、略糊时都是流畅更好
-        assert_eq!(choose((91.8, 0.835), (90.5, 0.975)), Priority::Motion);
-        assert_eq!(choose((79.0, 0.813), (68.3, 0.955)), Priority::Motion);
-        // 碎成色块时画质更好；动得慢时少几帧看不出来，也是画质更好
-        assert_eq!(choose((67.5, 0.773), (63.2, 0.856)), Priority::Detail);
-        assert_eq!(choose((92.0, 0.98), (85.0, 1.0)), Priority::Detail);
     }
 
     #[test]

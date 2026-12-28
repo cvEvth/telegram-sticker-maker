@@ -6,14 +6,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use tsm_core::encode_plan::Plan;
+use tsm_core::encode_plan::{self, Plan};
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode, Priority};
+use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
 use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Result};
-use crate::encoder::{plan_for, plan_preset};
+use crate::encoder::input_for;
 use crate::ffi::*;
+use crate::motion::Motion;
 use crate::reader::{Options, Reader};
 use crate::render::{Renderer, render_clip, spec_for};
 
@@ -70,7 +71,7 @@ impl Sheet {
     pub fn prepare(
         task: &StickerTask,
         tile: &Tile<'_>,
-        (preset, priority): (EncodePreset, Priority),
+        preset: EncodePreset,
         threads: i32,
         cancel: &Cancel,
         progress: &mut dyn FnMut(f32),
@@ -78,27 +79,31 @@ impl Sheet {
         let size = Size::new(EMOJI_SIDE * tile.cols, EMOJI_SIDE * tile.rows);
         let tiles = (tile.cols * tile.rows) as usize;
         let video = task.info.is_video;
-        let plan = if video {
-            Some(plan_for(task, Size::new(EMOJI_SIDE, EMOJI_SIDE), OutputMode::Emoji, (preset, priority), threads, cancel)?)
-        } else {
-            None
-        };
-        let spec = spec_for(task, size, size, plan.as_ref().map_or(preset, plan_preset), !video);
+        let mut input = input_for(task, Size::new(EMOJI_SIDE, EMOJI_SIDE), OutputMode::Emoji, preset, 0.0);
+        let spec = spec_for(task, size, size, preset, !video);
         let format = match (video, spec.alpha_output) {
             (false, _) => AV_PIX_FMT_RGBA,
             (true, true) => AV_PIX_FMT_YUVA420P,
             (true, false) => AV_PIX_FMT_YUV420P,
         };
         let bytes = Frame::video(format, EMOJI_SIDE, EMOJI_SIDE).bytes();
-        let (fps, duration) = plan.as_ref().map_or((0.0, 0.0), |p| (p.fps, p.duration));
+        let (fps, duration) =
+            if video { (encode_plan::highest_fps(input.source_fps), encode_plan::plan(&input).duration) } else { (0.0, 0.0) };
         let room = ((duration * fps).ceil() as usize).max(1);
         let mut sheet =
-            Self { plan, fps, count: 0, format, bytes, memory: vec![Vec::new(); tiles], disk: None, room, solid: vec![true; tiles] };
+            Self { plan: None, fps, count: 0, format, bytes, memory: vec![Vec::new(); tiles], disk: None, room, solid: vec![true; tiles] };
         if room * bytes * tiles > MEMORY_LIMIT {
             sheet.disk = Some(Mutex::new(tempfile::tempfile().map_err(disk_error)?));
         }
         if video {
-            render_clip(task, &spec, duration, fps, threads, cancel, progress, &mut |f| sheet.add(&f, tile.cols))?;
+            let mut motion = Motion::default();
+            render_clip(task, &spec, duration, fps, threads, cancel, progress, &mut |f| {
+                motion.add(&f);
+                sheet.add(&f, tile.cols)
+            })?;
+            // 各块要一样流畅，按整张画面定一次
+            input.speed = motion.speed(fps);
+            sheet.plan = Some(encode_plan::plan(&input));
         } else {
             let mut reader = Reader::open(Path::new(&task.input_path), Options::default(), cancel)?;
             let shot = reader.next_frame()?.ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;

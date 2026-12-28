@@ -8,7 +8,7 @@ use std::time::Instant;
 use common::{file, luma_index};
 use tsm_core::model::{Rect, Size, StickerTask};
 use tsm_core::mosaic::Mosaic;
-use tsm_core::spec::{EncodePreset, OutputMode, Priority};
+use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_core::webm_duration;
 use tsm_media::encoder::{Request, encode};
 use tsm_media::reader::{Options, Reader};
@@ -150,7 +150,7 @@ fn convert_part(
 ) -> (PathBuf, tsm_media::encoder::Encoded) {
     let output = file(name);
     let mut last = 0.0;
-    let request = Request { task: t, mode, preset, priority: Priority::Auto, output: &output, threads: 4, tile };
+    let request = Request { task: t, mode, preset, output: &output, threads: 4, tile };
     let done = encode(&request, &cancel_flag(), &mut |f, text| {
         assert!(f >= last - 1e-4 && f <= 1.0 && !text.is_empty(), "进度倒退 {last} → {f}");
         last = f;
@@ -185,7 +185,7 @@ fn video_sticker_meets_telegram_rules() {
 }
 
 #[test]
-fn auto_compares_and_stays_within_limits() {
+fn trials_stay_within_limits() {
     let mut t = task("main.mp4");
     t.end_time = Some(5.0);
     for (mode, name, limit) in [
@@ -195,8 +195,7 @@ fn auto_compares_and_stays_within_limits() {
     ] {
         let output = file(name);
         let mut last = 0.0;
-        let request =
-            Request { task: &t, mode, preset: EncodePreset::Quality, priority: Priority::Auto, output: &output, threads: 4, tile: None };
+        let request = Request { task: &t, mode, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
         let done = encode(&request, &cancel_flag(), &mut |f, _| {
             assert!(f >= last - 1e-4 && f <= 1.0, "{name} 进度倒退 {last} → {f}");
             last = f;
@@ -218,19 +217,11 @@ fn auto_compares_and_stays_within_limits() {
 }
 
 #[test]
-fn auto_cleans_up_when_cancelled() {
+fn cancelled_trials_leave_nothing_behind() {
     let output = file("auto_cancelled.webm");
     let cancel = cancel_flag();
     let t = task("main.mp4");
-    let request = Request {
-        task: &t,
-        mode: OutputMode::Sticker,
-        preset: EncodePreset::Quality,
-        priority: Priority::Auto,
-        output: &output,
-        threads: 4,
-        tile: None,
-    };
+    let request = Request { task: &t, mode: OutputMode::Sticker, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
     let result = encode(&request, &cancel, &mut |f, _| {
         if f > 0.5 {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -462,8 +453,7 @@ fn platform_stills_and_long_clips() {
     let t = task("main.mp4");
     for mode in [OutputMode::Line, OutputMode::Discord] {
         let output = file("too-long.png");
-        let request =
-            Request { task: &t, mode, preset: EncodePreset::Fast, priority: Priority::Auto, output: &output, threads: 4, tile: None };
+        let request = Request { task: &t, mode, preset: EncodePreset::Fast, output: &output, threads: 4, tile: None };
         let error = encode(&request, &cancel_flag(), &mut |_, _| {}).unwrap_err().to_string();
         assert!(error.starts_with("动态贴纸最长"), "{error}");
         assert!(!output.exists());
@@ -475,15 +465,7 @@ fn cancelled_encode_leaves_nothing_behind() {
     let t = task("main.mp4");
     let output = file("cancelled.webm");
     let cancel = cancel_flag();
-    let request = Request {
-        task: &t,
-        mode: OutputMode::Sticker,
-        preset: EncodePreset::Quality,
-        priority: Priority::Auto,
-        output: &output,
-        threads: 4,
-        tile: None,
-    };
+    let request = Request { task: &t, mode: OutputMode::Sticker, preset: EncodePreset::Quality, output: &output, threads: 4, tile: None };
     let result = encode(&request, &cancel, &mut |f, _| {
         if f > 0.5 {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);

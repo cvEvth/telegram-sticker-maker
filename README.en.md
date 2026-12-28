@@ -40,7 +40,7 @@
 - **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
 - **Other platforms**: switch the output platform in the bottom bar to make stickers for WeChat, QQ, WhatsApp, LINE and Discord, or plain GIFs; dimensions, format and file size follow each platform, see the [specs](#-specs-for-other-platforms)
 - **Size control**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
-- **Quality and smoothness**: when size is limited, choose Quality or Smooth in the bottom bar; the default, Auto, tries both and picks by the actual result, which takes longer. When animations for other platforms have to lose frames, repeated and barely changing ones go first and fast motion keeps more
+- **Quality and frame rate**: measures how fast things move to find the lowest frame rate that still looks smooth, and spends the rest of the size on quality. If the picture is already clean, more frames are kept; the rate drops further only when the picture would break up. When animations for other platforms have to lose frames, repeated and barely changing ones go first and fast motion keeps more
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
 - **Import from links**: paste links from X (Twitter), pixiv, Bilibili, YouTube and other sites to download their images and videos into the list, or import whole sticker packs from LINE, QQ, Bilibili, sticker.ly, 7TV and Signal; several links at once are supported
@@ -189,7 +189,7 @@ Content that requires signing in, such as R-18 works on pixiv, is not supported.
 <details>
 <summary><b>Conversion fails or says the file is too large</b></summary>
 
-Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If the result looks blurry, choose "Quality" in the bottom bar and make sure "Fast conversion" is off under "Settings" → "Output". Failed stickers are marked red; select one to see the reason and retry. The full record is under "Settings" → "About" → "View log".
+Long clips with complex, fast-moving content may exceed 256 KB even at the lowest frame rate. Shorten the clip or crop away unneeded area. If the result looks blurry, make sure "Fast conversion" is off under "Settings" → "Output". Failed stickers are marked red; select one to see the reason and retry. The full record is under "Settings" → "About" → "View log".
 </details>
 
 <details>
