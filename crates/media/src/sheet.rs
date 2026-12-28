@@ -191,5 +191,7 @@ mod tests {
         assert_eq!((half.len(), half[0], half[44]), (45, 0, 88));
         let some = sheet.frames_at(24.0);
         assert!(some.len() == 72 && some.is_sorted() && *some.last().unwrap() <= 89);
+        // 60 帧的原片挑 20 帧，间隔处处相同
+        assert!(frames_at(120, 60.0, 20.0).windows(2).all(|w| w[1] - w[0] == 3));
     }
 }

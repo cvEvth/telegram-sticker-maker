@@ -16,7 +16,7 @@ use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::{self, EncodePreset, OutputMode};
 use tsm_core::{tr, webm_duration};
 
-use crate::av::{Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
+use crate::av::{Cancel, EncoderSpec, Error, Frame, Graph, Output, Packet, Pass, Pull, Result, Source, VideoEncoder};
 use crate::ffi::*;
 use crate::judge;
 use crate::motion::Motion;
@@ -105,7 +105,7 @@ fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: P
 fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
     let task = request.task;
     let duration = task.effective_duration();
-    // 画面按最高帧率处理一次，定下帧率后从里面挑
+    // 画面只处理一次，定下帧率后从里面挑
     let (plan, mut clip, mut from) = if let Some(tile) = &request.tile {
         let sheet = sheet_of(request, tile, cancel, progress)?;
         let plan = sheet.plan.clone().ok_or_else(|| Error::new(tr!("无法读取画面"), 0))?;
@@ -116,10 +116,12 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let first = encode_plan::plan(&input);
         let spec = spec_for(task, first.content, first.canvas, request.preset, false);
         let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
-        let highest = encode_plan::highest_fps(first.source_fps);
+        let working = encode_plan::working_fps(first.source_fps);
         let label = tr!("处理画面…");
         let mut report = |f| progress(0.02 + 0.18 * f, &label);
-        let mut clip = Clip::prepare(task, &spec, format, first.duration, highest, request.threads, cancel, &mut report)?;
+        let mut clip = Clip::prepare(task, &spec, format, first.duration, working, request.threads, cancel, &mut report)?;
+        let highest = encode_plan::highest_fps(first.source_fps);
+        clip.choose(highest);
         let mut motion = Motion::default();
         clip.each(|_, frame| {
             check(cancel)?;
@@ -204,10 +206,16 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let _ = std::fs::remove_file(request.output);
         return Err(Error::new(tr!("改写时长失败: {reason}", reason = e), 0));
     }
-    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary: plan.summary(best_fps, best_kbps) })
+    let mut summary = plan.summary(best_fps, best_kbps);
+    if clip.soft {
+        summary += &format!(" | {}", tr!("柔化"));
+    }
+    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary })
 }
 
-/// 用不同的帧率各快速编一份，看画面能还原得多好，定下最合适的帧率
+/// 快速试编几份，看画面能还原得多好，定下帧率和要不要柔化（[`Clip::soft`]）。
+///
+/// 动得快时少几帧不但显得卡，每帧之间差得更多，画面也干净不了多少；所以先柔化，实在不行才降到更低
 fn settle_fps(
     request: &Request<'_>,
     input: &encode_plan::Input,
@@ -216,26 +224,51 @@ fn settle_fps(
     progress: &mut dyn FnMut(f32),
 ) -> Result<f64> {
     let (source, speed, highest) = (input.source_fps, input.speed, clip.fps);
-    // 本来就慢的没有别的帧率可选
-    if encode_plan::next_lower_fps(highest, source) >= highest {
-        return Ok(highest);
-    }
     // 码率相近，后一份从前一份的结果开始
     let mut kbps = None;
-    let mut attempt = |fps: f64, from: f32| {
+    // 不知道要试几份，每份走剩下的四成
+    let mut from = 0.0;
+    let mut attempt = |clip: &mut Clip, fps: f64, soft: bool| {
         clip.choose(fps);
+        clip.soft = soft;
         let plan = encode_plan::plan(&encode_plan::Input { fps: Some(fps), ..*input });
-        let picture = draft(request, &plan, clip, &mut kbps, cancel, &mut |f| progress(from + 0.5 * f))?;
-        log::debug!("试编 {}fps：画面 {picture:.1}，每秒移动 {speed:.2}", format_fps(fps));
-        Ok(picture)
+        let step = (1.0 - from) * 0.4;
+        let picture = draft(request, &plan, clip, &mut kbps, cancel, &mut |f| progress(from + step * f))?;
+        from += step;
+        log::debug!("试编 {}fps{}：画面 {picture:.1}，每秒移动 {speed:.2}", format_fps(fps), if soft { " 柔化" } else { "" });
+        Ok::<_, Error>(picture)
     };
-    let first = attempt(highest, 0.0)?;
-    let Some(fps) = encode_plan::second_try(source, speed, first) else { return Ok(highest) };
-    let second = attempt(fps, 0.5)?;
-    Ok(encode_plan::settle_fps(source, speed, (highest, first), (fps, second)))
+    let mut fps = highest;
+    let mut picture = attempt(clip, fps, false)?;
+    if picture <= 0.0 {
+        // 离装下还差得远，不必一档档试
+        clip.soft = true;
+        return Ok(encode_plan::lowest_fps(source));
+    }
+    let floor = encode_plan::lowest_smooth(source, speed);
+    if picture < encode_plan::CLEAN && floor < highest - 0.01 {
+        let first = (highest, picture);
+        (fps, picture) = (floor, attempt(clip, floor, false)?);
+        if picture >= encode_plan::CLEAN {
+            fps = encode_plan::between_trials(source, speed, first, (floor, picture));
+        }
+    }
+    let mut soft = false;
+    if picture < encode_plan::CLEAN {
+        let softened = attempt(clip, fps, true)?;
+        if softened > picture - encode_plan::soft_margin(picture) {
+            (soft, picture) = (true, softened);
+        }
+    }
+    while picture < encode_plan::BROKEN && encode_plan::next_lower_fps(fps, source) < fps {
+        fps = encode_plan::next_lower_fps(fps, source);
+        (soft, picture) = (true, attempt(clip, fps, true)?);
+    }
+    clip.soft = soft;
+    Ok(fps)
 }
 
-/// 快速编一份，估计装满时画面还原得多好。体积差得不多就按比例折算，不重编
+/// 快速编一份，估计装满时画面还原得多好。体积差得不多就按比例折算，不重编；码率再低也装不下时是 0
 fn draft(
     request: &Request<'_>,
     plan: &Plan,
@@ -270,6 +303,7 @@ fn draft(
         let (coded, state) = run(clip, kbps, pass, None)?;
         let size = mux(&plan, clip, &state, request.threads, &coded, request.output)? as f64;
         let fill = size / target;
+        log::debug!("试编 {}fps {kbps}kbps：体积是目标的 {fill:.2} 倍", format_fps(clip.fps));
         // 码率加了体积却没怎么变：画质已经到顶
         let stuck = last.is_some_and(|(k, s)| kbps > k && size < s * 1.03);
         let wanted = f64::from(kbps) / fill.clamp(0.6, 1.7);
@@ -278,6 +312,9 @@ fn draft(
             *start = Some(if stuck { kbps } else { wanted });
             let frames = clip.frames_at(clip.fps).into_iter().enumerate();
             let shown: Vec<_> = frames.map(|(n, at)| (at, (n as f64 + 0.5) / clip.fps)).collect();
+            if fill > 1.5 {
+                return Ok(0.0);
+            }
             let picture = judge::fidelity(clip, &shown, request.output, cancel)?;
             return Ok(if stuck { picture } else { judge::at_full_size(picture, fill) });
         }
@@ -300,12 +337,17 @@ pub(crate) struct Clip {
     whole: (usize, f64),
     /// 只用其中这几帧，见 [`Clip::choose`]
     chosen: Option<Vec<usize>>,
+    /// 给出的画面先去掉细小的纹理。动得快、体积紧张时，编码器顾不上纹理，不去掉就会碎成色块
+    soft: bool,
     count: usize,
     fps: f64,
     size: Size,
     format: AVPixelFormat,
     frame_bytes: usize,
 }
+
+/// 柔化时先缩到这么大再放回来
+const SOFT_SCALE: f64 = 0.75;
 
 impl Clip {
     #[allow(clippy::too_many_arguments)]
@@ -325,6 +367,7 @@ impl Clip {
             tile: None,
             whole: (0, fps),
             chosen: None,
+            soft: false,
             count: 0,
             fps,
             size: spec.canvas,
@@ -350,6 +393,7 @@ impl Clip {
             tile: Some((sheet.clone(), index, order)),
             whole: (count, fps),
             chosen: None,
+            soft: false,
             count,
             fps,
             size,
@@ -390,6 +434,30 @@ impl Clip {
 
     /// 从头依次给出每一帧
     pub(crate) fn each(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
+        if !self.soft {
+            return self.each_chosen(f);
+        }
+        let Size { w, h } = self.size;
+        let [small_w, small_h] = [w, h].map(|side| ((f64::from(side) * SOFT_SCALE / 2.0).round() as i32 * 2).max(2));
+        let chain = format!("[in0]scale={small_w}:{small_h}:flags=area,scale={w}:{h}:flags=bicubic[out]");
+        let mut graph = None;
+        let mut out = Frame::new();
+        self.each_chosen(|i, frame| {
+            let graph = match &mut graph {
+                Some(graph) => graph,
+                None => graph.insert(Graph::new(&chain, &[Source::Video { like: frame, time_base: TIME_BASE_Q }], 1)?),
+            };
+            let mut frame = frame.clone();
+            frame.set_pts(i as i64);
+            graph.push(0, Some(&frame))?;
+            if graph.pull(&mut out)? != Pull::Got {
+                return Err(Error::new(tr!("无法读取画面"), 0));
+            }
+            f(i, &out)
+        })
+    }
+
+    fn each_chosen(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
         let Some(chosen) = self.chosen.take() else { return self.each_of_all(f) };
         let mut next = 0;
         let done = self.each_of_all(|i, frame| {
@@ -403,7 +471,7 @@ impl Clip {
         done
     }
 
-    /// 同 `each`，不管 [`Clip::choose`] 选了哪些
+    /// 同 `each`，但不柔化，也不管 [`Clip::choose`] 选了哪些
     pub(crate) fn each_of_all(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
         if let Some((sheet, index, order)) = &self.tile {
             let mut raw = Vec::new();
@@ -603,6 +671,48 @@ pub(crate) fn smallest_loss(limit: usize, mut encode: impl FnMut(webp::Mode) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ffi::AV_PIX_FMT_RGBA;
+
+    #[test]
+    fn softening_only_removes_fine_texture() {
+        let mut clip = Clip {
+            frames: Vec::new(),
+            spill: None,
+            tile: None,
+            whole: (0, 30.0),
+            chosen: None,
+            soft: false,
+            count: 0,
+            fps: 30.0,
+            size: Size::new(64, 64),
+            format: AV_PIX_FMT_RGBA,
+            frame_bytes: 0,
+        };
+        // 左半边是一格一格交错的细纹，右半边是平的，一帧比一帧亮
+        for n in 0..6 {
+            let pixel = |i: usize| if i % 64 >= 32 { n * 40 } else { ((i + i / 64) % 2 * 255) as u8 };
+            let data: Vec<u8> = (0..64 * 64).flat_map(|i| [pixel(i), pixel(i), pixel(i), 255]).collect();
+            clip.add(Frame::from_packed(AV_PIX_FMT_RGBA, 64, 64, 4, &data)).unwrap();
+        }
+        clip.whole.0 = clip.count;
+        let look = |clip: &mut Clip| {
+            let mut seen = Vec::new();
+            clip.each(|_, f| {
+                let p = f.packed(4);
+                let at = |x: usize| i32::from(p[(32 * 64 + x) * 4]);
+                seen.push(((at(16) - at(17)).abs(), at(48)));
+                Ok(())
+            })
+            .unwrap();
+            seen
+        };
+        clip.choose(15.0);
+        assert_eq!(look(&mut clip), [(255, 0), (255, 80), (255, 160)]);
+        clip.soft = true;
+        let seen = look(&mut clip);
+        assert!(seen.iter().all(|s| s.0 < 130), "{seen:?}");
+        assert!(seen.iter().zip([0, 80, 160]).all(|(s, flat)| (s.1 - flat).abs() <= 2), "{seen:?}");
+    }
 
     #[test]
     fn frame_rate_as_fraction() {

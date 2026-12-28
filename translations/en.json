@@ -476,6 +476,7 @@
   "缓存": "Cache",
   "缓存已清除": "Cache cleared",
   "编码中…": "Encoding…",
+  "柔化": "softened",
   "试编并选择帧率…": "Testing frame rates…",
   "编码失败": "Encoding failed",
   "编码失败: {reason}": "Encoding failed: {reason}",

@@ -9,15 +9,11 @@ pub const BPP_CONSTANT_QUALITY: f64 = 0.10;
 pub const SHORT_CLIP_SECONDS: f64 = 4.0;
 
 /// 相邻两帧之间，东西最多移动画面的这么多才不显得卡
-const LONGEST_STEP: f64 = 0.06;
-/// 每秒移动不到这么多个画面时动得慢，帧率可以再低一档
-const SLOW: f64 = 0.15;
+const LONGEST_STEP: f64 = 0.035;
 /// 画面还原（0～98.5，见 media 的 judge.rs）达到这么多就看不出瑕疵，余下的体积用来加帧
 pub const CLEAN: f64 = 88.0;
-/// 低于这个分数，动作快的地方明显发糊，动得再快也只留 [`COMMON_FPS`] 那一档
-pub const BLURRY: f64 = 70.0;
-/// 低于这个分数，动作快的地方会有大片色块，宁可再少几帧
-pub const BROKEN: f64 = 64.0;
+/// 低于这个分数，画面已经碎成大片色块，宁可再少几帧
+pub const BROKEN: f64 = 58.0;
 /// 不试编时按每像素每帧的比特数估计：有这么多时分别相当于 [`CLEAN`] 和 [`BROKEN`]
 const CLEAN_BPP: f64 = 0.090;
 const BROKEN_BPP: f64 = 0.030;
@@ -27,9 +23,10 @@ pub const MIN_BITRATE_KBPS: i32 = 16;
 pub const MAX_BITRATE_KBPS: i32 = 2000;
 
 /// 降帧只用这些比例：每隔几帧取一帧的规律短，动起来才不会一顿一顿的
-const FPS_RATIOS: [f64; 5] = [1.0, 0.8, 2.0 / 3.0, 0.5, 0.4];
-/// 动作不慢时至少要这么多帧，才不显得卡
+const FPS_RATIOS: [f64; 4] = [1.0, 2.0 / 3.0, 0.5, 0.4];
+/// 动得再慢也要这么多帧，才不显得卡
 const COMMON_FPS: f64 = 14.5;
+/// 画面碎成色块时才用的最低帧率
 const LOWEST_FPS: f64 = 11.5;
 
 fn fit_long_side(source: Size, side: i32, multiple: i32, min_side: i32) -> Size {
@@ -131,10 +128,20 @@ pub fn highest_fps(source: f64) -> f64 {
     source / (source / spec::MAX_FPS - 1e-3).ceil().max(1.0)
 }
 
-/// 可用的帧率，从高到低。30 帧的原片是 30、24、20、15、12；本来就慢的只有原帧率
+/// 画面按每秒多少帧处理好，再从里面挑。60 帧的原片全部留着，挑 20 帧时间隔才均匀
+pub fn working_fps(source: f64) -> f64 {
+    let highest = highest_fps(source);
+    if source >= highest * 1.9 { highest * 2.0 } else { highest }
+}
+
+/// 可用的帧率，从高到低。30 帧的原片是 30、20、15、12；本来就慢的只有原帧率
 fn fps_tiers(source: f64) -> impl DoubleEndedIterator<Item = f64> {
     let highest = highest_fps(source);
     FPS_RATIOS.into_iter().map(move |r| highest * r).filter(move |&f| f >= highest.min(LOWEST_FPS))
+}
+
+pub fn lowest_fps(source: f64) -> f64 {
+    fps_tiers(source).next_back().unwrap_or_else(|| highest_fps(source))
 }
 
 /// 下一档帧率
@@ -207,52 +214,41 @@ impl Plan {
 
 /// 东西每秒移动 `speed` 个画面时，每秒至少几帧才不显得卡
 pub fn smooth_fps(speed: f64) -> f64 {
-    (speed / LONGEST_STEP).max(if speed < SLOW { LOWEST_FPS } else { COMMON_FPS })
+    (speed / LONGEST_STEP).max(COMMON_FPS)
 }
 
 /// 不显得卡的最低一档
-fn lowest_smooth(source: f64, speed: f64) -> f64 {
+pub fn lowest_smooth(source: f64, speed: f64) -> f64 {
     let least = smooth_fps(speed) - 0.3;
     fps_tiers(source).rev().find(|&f| f >= least).unwrap_or_else(|| highest_fps(source))
 }
 
-/// 动作不慢时一般的最低一档；动得很快、画面又发糊时也用它
-fn common_floor(source: f64) -> f64 {
-    fps_tiers(source).rev().find(|&f| f >= COMMON_FPS).unwrap_or_else(|| highest_fps(source))
+/// 柔化后少这么几分以内仍算更好看。分数把发软和色块算得一样重，看起来却是色块刺眼得多；画面越差，色块越多
+pub fn soft_margin(picture: f64) -> f64 {
+    ((CLEAN - picture) / 10.0).max(0.0)
 }
 
-/// 在不显得卡的前提下选画面最好的帧率：画面够清楚时尽量多留帧，糊得明显时才再降。
-/// `picture`：各档帧率的画面能得多少分
-fn pick_fps(source: f64, speed: f64, picture: impl Fn(f64) -> f64) -> f64 {
+/// 在不显得卡的帧率里挑：画面够清楚的最高一档，都不够清楚就用最低一档。`picture`：各档帧率的画面能得多少分
+fn clean_fps(source: f64, speed: f64, picture: impl Fn(f64) -> f64) -> f64 {
     let floor = lowest_smooth(source, speed);
-    let mut fps = fps_tiers(source).find(|&f| f > floor + 0.01 && picture(f) >= CLEAN).unwrap_or(floor);
-    if picture(fps) < BLURRY {
-        fps = fps.min(common_floor(source));
-    }
-    if picture(fps) < BROKEN {
-        let lower = || fps_tiers(source).filter(|&f| f < fps - 0.01);
-        fps = lower().find(|&f| picture(f) >= BROKEN).or_else(|| lower().next_back()).unwrap_or(fps);
-    }
-    fps
-}
-
-/// 最高帧率试编得了 `picture` 分，还要再试哪个帧率才能定下来；不用再试时为 None
-pub fn second_try(source: f64, speed: f64, picture: f64) -> Option<f64> {
-    let highest = highest_fps(source);
-    let floor = lowest_smooth(source, speed);
-    let next = match picture {
-        CLEAN.. => highest,
-        BLURRY.. => floor,
-        // 已经发糊，多半要降到更低
-        _ => floor.min(common_floor(source)),
-    };
-    (next < highest - 0.01).then_some(next)
+    fps_tiers(source).find(|&f| f > floor + 0.01 && picture(f) >= CLEAN).unwrap_or(floor)
 }
 
 /// 按两次试编的 (帧率, 分数) 定下帧率；其他档的分数按帧率的对数估计
-pub fn settle_fps(source: f64, speed: f64, first: (f64, f64), second: (f64, f64)) -> f64 {
+pub fn between_trials(source: f64, speed: f64, first: (f64, f64), second: (f64, f64)) -> f64 {
     let slope = (second.1 - first.1) / (second.0 / first.0).ln();
-    pick_fps(source, speed, |fps| first.1 + slope * (fps / first.0).ln())
+    clean_fps(source, speed, |fps| first.1 + slope * (fps / first.0).ln())
+}
+
+/// 不试编，按每像素每帧的比特数估计
+fn estimate_fps(input: &Input, duration: f64, canvas: Size, target: u64) -> f64 {
+    let bpp = |fps| bits_per_pixel(target, duration, canvas, fps);
+    let score = |fps| BROKEN + (CLEAN - BROKEN) * (bpp(fps) - BROKEN_BPP) / (CLEAN_BPP - BROKEN_BPP);
+    let mut fps = clean_fps(input.source_fps, input.speed, score);
+    while score(fps) < BROKEN && next_lower_fps(fps, input.source_fps) < fps {
+        fps = next_lower_fps(fps, input.source_fps);
+    }
+    fps
 }
 
 /// 生成第一次编码的参数
@@ -261,12 +257,7 @@ pub fn plan(input: &Input) -> Plan {
     let canvas = canvas_size(content, input.mode);
     let duration = if input.duration > 0.0 { input.duration } else { spec::DEFAULT_DURATION };
     let target = target_bytes(input.mode);
-    let fps = input.fps.unwrap_or_else(|| {
-        pick_fps(input.source_fps, input.speed, |fps| {
-            let share = (bits_per_pixel(target, duration, canvas, fps) - BROKEN_BPP) / (CLEAN_BPP - BROKEN_BPP);
-            BROKEN + (CLEAN - BROKEN) * share
-        })
-    });
+    let fps = input.fps.unwrap_or_else(|| estimate_fps(input, duration, canvas, target));
     let bpp = bits_per_pixel(target, duration, canvas, fps);
     let bitrate = bitrate_kbps(target, duration);
     let name = match input.speed {
@@ -403,10 +394,10 @@ mod tests {
 
     #[test]
     fn tiers() {
-        assert_eq!(next_lower_fps(30.0, 30.0), 24.0);
+        assert_eq!(next_lower_fps(30.0, 30.0), 20.0);
         assert_eq!(next_lower_fps(15.0, 30.0), 12.0);
         assert_eq!(next_lower_fps(12.0, 30.0), 12.0);
-        assert_eq!(next_higher_fps(20.0, 30.0), 24.0);
+        assert_eq!(next_higher_fps(20.0, 30.0), 30.0);
         assert_eq!(next_higher_fps(20.0, 25.0), 25.0);
         assert_eq!(next_higher_fps(30.0, 30.0), 30.0);
         assert_eq!(fps_tiers(10.0).collect::<Vec<_>>(), [10.0]);
@@ -415,33 +406,25 @@ mod tests {
 
     #[test]
     fn faster_motion_needs_more_frames() {
-        let floors = |source| [0.0, 0.1, 0.3, 0.83, 1.05, 1.5, 9.0].map(|speed| lowest_smooth(source, speed));
-        assert_eq!(floors(30.0), [12.0, 12.0, 15.0, 15.0, 20.0, 30.0, 30.0]);
+        let floors = |source| [0.0, 0.1, 0.3, 0.5, 0.65, 0.83, 9.0].map(|speed| lowest_smooth(source, speed));
+        assert_eq!(floors(30.0), [15.0, 15.0, 15.0, 15.0, 20.0, 30.0, 30.0]);
         assert_eq!(floors(60.0), floors(30.0));
-        // 原生 10 帧的不升帧，25 帧的不降到 24
+        // 原生 10 帧的不升帧
         assert_eq!(floors(10.0), [10.0; 7]);
-        assert_eq!(floors(25.0)[6], 25.0);
+        assert_eq!([0.0, 0.8].map(|speed| lowest_smooth(25.0, speed).round()), [17.0, 25.0]);
+        assert_eq!([60.0, 50.0, 120.0, 30.0, 25.0, 12.0].map(working_fps), [60.0, 50.0, 60.0, 30.0, 25.0, 12.0]);
     }
 
     #[test]
     fn trials_settle_the_frame_rate() {
-        let settle = |speed, high, low: f64| match second_try(30.0, speed, high) {
-            None => 30.0,
-            Some(f) => settle_fps(30.0, speed, (30.0, high), (f, low)),
-        };
-        // 最高帧率就清楚，不用取舍
-        assert_eq!(settle(0.8, 95.0, 0.0), 30.0);
-        // 降到不显得卡的那档还不够清楚：停在那里
-        assert_eq!((second_try(30.0, 0.83, 70.0), settle(0.83, 70.0, 84.0)), (Some(15.0), 15.0));
-        // 那档还有富余：加到刚好清楚
-        assert_eq!(settle(0.83, 84.0, 92.0), 20.0);
-        // 动得快的不能降太多，除非糊得明显
-        assert_eq!(settle(1.05, 72.0, 79.0), 20.0);
-        assert_eq!((second_try(30.0, 1.05, 68.0), settle(1.05, 68.0, 74.0)), (Some(15.0), 20.0));
-        assert_eq!(settle(1.05, 66.0, 70.0), 15.0);
-        assert_eq!((second_try(30.0, 1.5, 50.0), settle(1.5, 50.0, 67.0)), (Some(15.0), 15.0));
-        assert_eq!(settle(1.5, 45.0, 60.0), 12.0);
-        assert_eq!(second_try(10.0, 1.5, 50.0), None);
+        let between = |speed, high, low| between_trials(30.0, speed, (30.0, high), (lowest_smooth(30.0, speed), low));
+        // 最低的那档还不够清楚：停在那里
+        assert_eq!(between(0.4, 70.0, 84.0), 15.0);
+        // 有富余：加到刚好清楚
+        assert_eq!(between(0.4, 84.0, 92.0), 20.0);
+        assert_eq!(between(0.1, 87.0, 97.0), 20.0);
+        // 越模糊越偏向柔化，够清楚时不偏
+        assert!(soft_margin(65.0) > 2.0 && soft_margin(85.0) < 0.5 && soft_margin(95.0) == 0.0);
     }
 
     #[test]
@@ -452,8 +435,9 @@ mod tests {
         assert!(short.constant_quality); // ≤4 秒且 bpp ≥ 0.10
         assert_eq!(short.crf, 18);
         assert!(short.two_pass);
-        assert_eq!([3.0, 5.0, 8.0].map(|d| fps(SQ, d, 0.5)), [24.0, 15.0, 15.0]);
-        assert_eq!(fps(SQ, 20.0, 0.5), 12.0, "实在装不下时再低一档");
+        assert_eq!([3.0, 5.0, 8.0].map(|d| fps(SQ, d, 0.4)), [20.0, 15.0, 15.0]);
+        assert_eq!([3.0, 8.0].map(|d| fps(SQ, d, 0.9)), [30.0, 30.0], "动得快的不降");
+        assert_eq!(fps(SQ, 20.0, 0.9), 12.0, "实在装不下时再低一些");
         assert_eq!(plan(&Input { fps: Some(20.0), ..input(SQ, 30.0, 3.0) }).fps, 20.0);
         assert_eq!(plan(&input(Size::new(480, 480), 10.0, 3.0)).fps, 10.0);
         assert!(!plan(&input(SQ, 30.0, 10.0)).constant_quality);

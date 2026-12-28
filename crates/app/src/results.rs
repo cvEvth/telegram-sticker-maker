@@ -10,7 +10,7 @@ use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_media::encoder::Encoded;
 
 /// 编码规则变化时加一，旧结果自动失效
-const ENGINE: u32 = 4;
+const ENGINE: u32 = 5;
 const KEEP_DAYS: i64 = 30;
 const KEEP_BYTES: u64 = 1 << 30;
 

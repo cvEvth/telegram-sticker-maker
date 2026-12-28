@@ -40,7 +40,7 @@
 - **Telegram specs**: videos and GIFs become WebM (VP9) video stickers, images become WebP static stickers; dimensions, frame rate and file size are handled automatically
 - **Other platforms**: switch the output platform in the bottom bar to make stickers for WeChat, QQ, WhatsApp, LINE and Discord, or plain GIFs; dimensions, format and file size follow each platform, see the [specs](#-specs-for-other-platforms)
 - **Size control**: bitrate and frame rate are planned from duration and motion, with two-pass encoding; output over 256 KB is re-encoded at a lower bitrate or frame rate, and undersized output at a higher bitrate; images are kept lossless where possible
-- **Quality and frame rate**: measures how fast things move to find the lowest frame rate that still looks smooth, and spends the rest of the size on quality. If the picture is already clean, more frames are kept; the rate drops further only when the picture would break up. When animations for other platforms have to lose frames, repeated and barely changing ones go first and fast motion keeps more
+- **Quality and frame rate**: measures how fast things move to find the lowest frame rate that still looks smooth, and spends the rest of the size on quality. If the picture is already clean, more frames are kept. When size is tight, the picture is softened slightly to avoid blocky artifacts, and the rate drops further only if that is not enough. When animations for other platforms have to lose frames, repeated and barely changing ones go first and fast motion keeps more
 - **Videos longer than 3 seconds**: all frames are kept and only the duration in the file header is rewritten to 2.99 s, which passes the @Stickers bot's duration check. This relies on the bot reading only the header duration and may stop working if Telegram changes its rules
 - **Input formats**: MP4, MKV, WebM, MOV, AVI, FLV, GIF, APNG, animated WebP, PNG, JPG, WebP, BMP, TIFF, HEIC; transparency in videos, GIFs and PNGs is preserved
 - **Import from links**: paste links from X (Twitter), pixiv, Bilibili, YouTube and other sites to download their images and videos into the list, or import whole sticker packs from LINE, QQ, Bilibili, sticker.ly, 7TV and Signal; several links at once are supported
@@ -135,7 +135,7 @@ Videos longer than 3 seconds are not cut; see "Videos longer than 3 seconds" und
 | Discord | APNG, 320×320 | PNG, 320×320 | 500 KB / 500 KB | 5 s |
 | GIF | GIF, long side ≤ 512 px | GIF, long side ≤ 512 px | 5 MB / 5 MB | — |
 
-- Animations run at up to 30 fps. Files over the limit get fewer colors and frames according to the chosen preference; QQ and GIF output may also be scaled down
+- Animations run at up to 30 fps. Files over the limit get fewer colors and frames; QQ and GIF output may also be scaled down
 - LINE requires a whole number of seconds, so playback speed is adjusted slightly
 - Clips over the maximum length are reported for trimming, not cut automatically
 - QQ publishes no sticker specs; the dimensions follow its emoji store and the size limit is this app's own choice
