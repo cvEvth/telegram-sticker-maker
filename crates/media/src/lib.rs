@@ -17,6 +17,7 @@ pub mod render;
 pub mod sheet;
 pub mod stills;
 mod timeline;
+pub mod upscale;
 pub mod webp;
 
 pub use av::{Cancel, Error, Result};

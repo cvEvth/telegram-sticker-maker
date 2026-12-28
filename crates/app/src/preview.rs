@@ -447,6 +447,9 @@ fn spec_text(t: &StickerTask) -> String {
     if t.mirror {
         parts.push(tr!("镜像"));
     }
+    if t.upscale {
+        parts.push(tr!("AI 超分"));
+    }
     parts.join(" · ")
 }
 

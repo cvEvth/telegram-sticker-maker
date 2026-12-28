@@ -20,6 +20,7 @@ pub const PASTED_DIR: &str = "pasted";
 pub const LINKS_DIR: &str = "links";
 /// 数据目录里存放 yt-dlp 的文件夹
 pub const TOOLS_DIR: &str = "tools";
+pub const UPSCALED_DIR: &str = "upscaled";
 
 /// 接口提供的模型；地址或密钥变了才重新获取
 #[derive(Default)]
@@ -154,14 +155,15 @@ impl App {
         p.set_ai_models(ModelRc::new(VecModel::from(names)));
     }
 
-    /// 旧版的预览副本、导入的素材、粘贴的图片、从链接下载的素材、转换结果
-    fn cache_dirs(&self) -> [std::path::PathBuf; 5] {
+    /// 旧版的预览副本、导入的素材、粘贴的图片、从链接下载的素材、AI 放大的素材、转换结果
+    fn cache_dirs(&self) -> [std::path::PathBuf; 6] {
         let data = &self.data_dir;
         [
             paths::preview_cache_dir(data),
             paths::import_cache_dir(data),
             data.join(PASTED_DIR),
             data.join(LINKS_DIR),
+            data.join(UPSCALED_DIR),
             self.results.dir().to_path_buf(),
         ]
     }
@@ -193,10 +195,10 @@ impl App {
         // 列表里正在用的素材不能删
         let used: Vec<std::path::PathBuf> = self.doc.tasks().iter().map(|t| t.input_path.as_str().into()).collect();
         self.results.clear();
-        let [preview, import, pasted, links, _] = self.cache_dirs();
+        let [preview, import, pasted, links, upscaled, _] = self.cache_dirs();
         let stale = self.stale_dirs();
         spawn("清除缓存", move || {
-            for dir in stale.iter().chain([&preview]) {
+            for dir in stale.iter().chain([&preview, &upscaled]) {
                 let _ = std::fs::remove_dir_all(dir);
             }
             remove_unused(&import, &used);

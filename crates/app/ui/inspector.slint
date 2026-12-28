@@ -300,6 +300,21 @@ component Details {
             }
             EmojiField { }
             KeywordField { }
+            if Inspector.can-upscale && !Inspector.missing: Toggle {
+                text: T.t("AI 超分");
+                hint: Inspector.upscale-hint;
+                checked: Inspector.upscale;
+                toggled(v) => { Inspector.set-upscale(v); }
+            }
+            if Inspector.can-upscale && Inspector.upscale-ask: VerticalLayout {
+                spacing: 8px;
+                Hint { text: Inspector.upscale-note; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: T.t("取消"); horizontal-stretch: 1; clicked => { Inspector.upscale-ask = false; } }
+                    Button { text: T.t("下载并开启"); kind: ButtonKind.primary; horizontal-stretch: 1; clicked => { Inspector.get-upscaler(); } }
+                }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 if Inspector.count == 1: Button { text: T.t("剪辑与裁切"); icon: Icons.scissors; has-icon: true; horizontal-stretch: 1; clicked => { Inspector.edit(); } }

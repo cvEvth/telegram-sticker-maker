@@ -136,6 +136,17 @@ docs/         开发文档与 README 截图
 
 增加平台时，在 `OutputMode` 末尾加一项，补全 `platforms.rs`、`ui/theme.slint` 里的图标和 README 的规格表；图标取自 [Simple Icons](https://simpleicons.org/)（CC0）；`media/tests/engine.rs` 的 `PLATFORMS` 也要加上。
 
+## AI 超分
+
+`StickerTask.upscale` 开启时，`media/src/upscale.rs` 在编码前先把片段的每一帧（已镜像、裁切）存成 PNG，用 Real-CUGAN 放大，再合成新的素材（动图为 PNG 编码的 MKV，保留各帧时长），后面的流程不变。圆角在最后编码时才做。
+
+- 放大倍数按成品尺寸取 2～4 倍；比成品还大的先缩到成品大小
+- 用 `models-se` 的最强降噪（`-n 3`）：小图大多压缩过，不降噪会把噪点当成细节画出来。与 Real-ESRGAN 的动漫模型对比过：它更慢，线条会变粗变黑，且没有可用显卡时不能运行
+- 组件不随程序分发，由 `services/src/upscaler.rs` 下载固定版本并核对写在代码里的 SHA-256。换版本时同步修改校验值，并重新对比画面
+- 放大后的素材缓存在数据目录的 `upscaled` 文件夹，最多 1 GB；改圆角、换平台（倍数不变时）不用重新放大。换模型或参数时要改 `app/src/results.rs` 的 `upscale_key`，并把 `ENGINE` 加一
+- 没有可用的 Vulkan 显卡时组件自动改用 CPU，约慢 4 倍
+- 测试需要真正的组件：设 `TSM_TEST_UPSCALER` 指向 `realcugan-ncnn-vulkan.exe`，不设时跳过
+
 ## 从链接导入
 
 `services/src/links.rs` 识别链接：推文经 FixTweet / vxTwitter 的公开接口查询，pixiv 用网页版接口，图片和视频的直接地址直接下载，贴纸包见 `services/src/packs.rs`，其余交给 `services/src/ytdlp.rs`。

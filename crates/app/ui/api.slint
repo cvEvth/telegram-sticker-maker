@@ -84,6 +84,14 @@ export global Inspector {
     in property <string> size-text;
     in property <float> fill;
     in property <string> summary;        // 没有选中时的统计
+    in property <bool> can-upscale;      // 本系统有可用的超分组件
+    in property <bool> upscale;
+    in property <string> upscale-hint;
+    in-out property <bool> upscale-ask;  // 还没有组件，正在询问是否下载
+    in property <string> upscale-note;
+    in-out property <string> upscale-for; // 询问时选中的是哪些
+    callback set-upscale(bool);
+    callback get-upscaler();
     callback set-side(int);
     callback toggle-play();
     callback edit();

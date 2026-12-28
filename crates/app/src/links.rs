@@ -18,7 +18,7 @@ fn joined(links: &[Link]) -> String {
 }
 
 impl App {
-    fn tool_dir(&self) -> PathBuf {
+    pub fn tool_dir(&self) -> PathBuf {
         self.data_dir.join(TOOLS_DIR)
     }
 
