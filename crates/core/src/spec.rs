@@ -26,9 +26,9 @@ impl OutputMode {
         match self {
             OutputMode::Sticker => Some(STICKER_SET_LIMIT),
             OutputMode::Emoji => Some(EMOJI_SET_LIMIT),
-            OutputMode::Wechat | OutputMode::Line => Some(24),
+            OutputMode::Line => Some(24),
             OutputMode::Whatsapp => Some(30),
-            OutputMode::Qq | OutputMode::Discord | OutputMode::Gif => None,
+            OutputMode::Wechat | OutputMode::Qq | OutputMode::Discord | OutputMode::Gif => None,
         }
     }
 }

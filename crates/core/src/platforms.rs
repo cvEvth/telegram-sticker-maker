@@ -70,16 +70,8 @@ impl OutputMode {
         };
         Some(match self {
             OutputMode::Sticker | OutputMode::Emoji => return None,
-            // 微信表情开放平台：240×240，512 KB 以内
-            OutputMode::Wechat => {
-                let fit = Fit::Exact(240, 240);
-                Target { motion: fit, still: fit, motion_limit: 500 * KB, still_limit: 500 * KB, ..base }
-            }
-            // 没有公开的规定：尺寸取表情商城的 300 像素，体积是自己定的
-            OutputMode::Qq => {
-                let fit = Fit::AtMost(300);
-                Target { motion: fit, still: fit, motion_limit: 1000 * KB, still_limit: 1000 * KB, ..base }
-            }
+            // 没有公开的规定：在聊天里发送、添加为表情，10 MB 以内可用
+            OutputMode::Wechat | OutputMode::Qq => Target { motion_limit: 10_000_000, still_limit: 10_000_000, ..base },
             OutputMode::Whatsapp => {
                 let fit = Fit::Exact(512, 512);
                 Target {
@@ -152,7 +144,7 @@ impl OutputMode {
         }
     }
 
-    /// "240×240 GIF"
+    /// "320×320 APNG"
     pub fn size_label(self) -> String {
         let Some(t) = self.target() else {
             return if self == OutputMode::Emoji { "100×100 WebM" } else { "512 WebM" }.into();
@@ -291,7 +283,7 @@ mod tests {
     fn canvas_sizes() {
         let (wide, small) = (Size::new(1920, 1080), Size::new(100, 50));
         let sizes = |mode: OutputMode, source| mode.target().unwrap().motion.sizes(source, 1.0);
-        assert_eq!(sizes(OutputMode::Wechat, wide), (Size::new(240, 136), Size::new(240, 240)));
+        assert_eq!(sizes(OutputMode::Discord, wide), (Size::new(320, 180), Size::new(320, 320)));
         assert_eq!(sizes(OutputMode::Whatsapp, small), (Size::new(512, 256), Size::new(512, 512)));
         assert_eq!(sizes(OutputMode::Line, wide), (Size::new(320, 180), Size::new(320, 180)));
         assert_eq!(sizes(OutputMode::Line, Size::new(500, 500)).0, Size::new(270, 270));
@@ -358,6 +350,6 @@ mod tests {
             assert_eq!(*m as usize, i);
             assert!(m.size_limit(true) > 0 && !m.name().is_empty() && !m.size_label().is_empty());
         }
-        assert_eq!(OutputMode::Wechat.size_label(), "240×240 GIF");
+        assert_eq!([OutputMode::Discord, OutputMode::Wechat].map(OutputMode::size_label), ["320×320 APNG", "≤512 GIF"]);
     }
 }

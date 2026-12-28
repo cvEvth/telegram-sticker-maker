@@ -191,7 +191,7 @@ fn trials_stay_within_limits() {
     for (mode, name, limit) in [
         (OutputMode::Sticker, "auto.webm", 256 * 1024),
         (OutputMode::Emoji, "auto_emoji.webm", 64 * 1024),
-        (OutputMode::Wechat, "auto.gif", 500 * 1024),
+        (OutputMode::Wechat, "auto.gif", 10_000_000),
     ] {
         let output = file(name);
         let mut last = 0.0;

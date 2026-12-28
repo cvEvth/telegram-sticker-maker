@@ -128,17 +128,17 @@ Videos longer than 3 seconds are not cut; see "Videos longer than 3 seconds" und
 
 | Platform | Animated | Static | Max file size (animated / static) | Max length |
 |---|---|---|---|---|
-| WeChat | GIF, 240×240 | PNG, 240×240 | 500 KB / 500 KB | — |
-| QQ | GIF, long side ≤ 300 px | PNG, long side ≤ 300 px | 1000 KB / 1000 KB | — |
+| WeChat | GIF, long side ≤ 512 px | PNG, long side ≤ 512 px | 10 MB / 10 MB | — |
+| QQ | GIF, long side ≤ 512 px | PNG, long side ≤ 512 px | 10 MB / 10 MB | — |
 | WhatsApp | WebP, 512×512 | WebP, 512×512 | 500 KB / 100 KB | 10 s |
 | LINE | APNG, within 320×270, 5–20 frames | PNG, within 370×320 | 1 MB / 1 MB | 4 s |
 | Discord | APNG, 320×320 | PNG, 320×320 | 500 KB / 500 KB | 5 s |
 | GIF | GIF, long side ≤ 512 px | GIF, long side ≤ 512 px | 5 MB / 5 MB | — |
 
-- Animations run at up to 30 fps. Files over the limit get fewer colors and frames; QQ and GIF output may also be scaled down
+- Animations run at up to 30 fps. Files over the limit get fewer colors and frames; WeChat, QQ and GIF output may also be scaled down
 - LINE requires a whole number of seconds, so playback speed is adjusted slightly
 - Clips over the maximum length are reported for trimming, not cut automatically
-- QQ publishes no sticker specs; the dimensions follow its emoji store and the size limit is this app's own choice
+- The WeChat and QQ limits apply to sending in chats and adding as custom stickers. The WeChat sticker platform and the QQ emoji store have their own submission specs
 - GIF has no partial transparency, so edges are either opaque or fully transparent
 
 ## ❓ FAQ
