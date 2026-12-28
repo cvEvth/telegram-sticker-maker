@@ -8,7 +8,7 @@ use crate::tr;
 /// 每像素每帧至少要有这么多比特，不够就降帧率；第二个是低到 15 帧以后的
 const fn wanted_bpp(priority: Priority) -> (f64, f64) {
     match priority {
-        Priority::Balanced => (0.055, 0.040),
+        Priority::Auto | Priority::Balanced => (0.055, 0.040),
         Priority::Detail => (0.090, 0.075),
         Priority::Motion => (0.034, 0.024),
     }
@@ -132,6 +132,12 @@ fn fps_tiers(source: f64) -> impl DoubleEndedIterator<Item = f64> {
     FPS_RATIOS.into_iter().map(move |r| highest * r).filter(move |&f| f >= highest.min(LOWEST_FPS))
 }
 
+/// “自动”要比较的帧率，从高到低；再加一档更低的，给实在难压的画面
+pub fn auto_tiers(source: f64) -> Vec<f64> {
+    let highest = highest_fps(source);
+    fps_tiers(source).chain((highest > 24.0).then_some(highest / 3.0)).collect()
+}
+
 /// 下一档帧率
 pub fn next_lower_fps(fps: f64, source: f64) -> f64 {
     // 找不到说明已经是最低档
@@ -183,22 +189,21 @@ pub struct Plan {
 
 impl Plan {
     /// "5.2s 512x288 30→20fps | 中运动 0.011 | ABR 387kbps bpp=0.061"
-    pub fn summary(&self) -> String {
-        let fps_part = if self.source_fps > 0.0 && (self.source_fps - self.fps).abs() > 0.01 {
-            format!("{}→{}fps", format_fps(self.source_fps.min(999.0)), format_fps(self.fps))
+    ///
+    /// `fps`、`kbps`：成品实际用的帧率和码率，超限重试后会和最初定的不一样
+    pub fn summary(&self, fps: f64, kbps: i32) -> String {
+        let fps_part = if self.source_fps > 0.0 && (self.source_fps - fps).abs() > 0.01 {
+            format!("{}→{}fps", format_fps(self.source_fps.min(999.0)), format_fps(fps))
         } else {
-            format!("{}fps", format_fps(self.fps))
+            format!("{}fps", format_fps(fps))
         };
         let mut parts = vec![format!("{}s {}x{} {fps_part}", fixed(self.duration, 1), self.canvas.w, self.canvas.h)];
         if !self.motion_label.is_empty() {
             parts.push(self.motion_label.clone());
         }
-        let rate = if self.constant_quality {
-            format!("CQ crf{} ≤{}kbps", self.crf, self.bitrate_kbps)
-        } else {
-            format!("ABR {}kbps", self.bitrate_kbps)
-        };
-        parts.push(format!("{rate} bpp={}", fixed(self.bpp, 3)));
+        let rate = if self.constant_quality { format!("CQ crf{} ≤{}kbps", self.crf, kbps) } else { format!("ABR {}kbps", kbps) };
+        let bpp = self.bpp * self.fps / fps * f64::from(kbps) / f64::from(self.theoretical_kbps);
+        parts.push(format!("{rate} bpp={}", fixed(bpp, 3)));
         parts.join(" | ")
     }
 }
@@ -310,7 +315,7 @@ pub fn evaluate(plan: &Plan, state: &mut RetryState, actual: u64) -> Decision {
         let new_rate = (scaled.floor() as i32).min(old_rate - 1).max(MIN_BITRATE_KBPS);
         // 画质优先的先降帧率，流畅优先的尽量不降
         let by_rate = match plan.priority {
-            Priority::Balanced => 1,
+            Priority::Auto | Priority::Balanced => 1,
             Priority::Detail => 0,
             Priority::Motion => 3,
         };
@@ -390,6 +395,8 @@ mod tests {
         assert_eq!(next_higher_fps(20.0, 25.0), 25.0);
         assert_eq!(next_higher_fps(30.0, 30.0), 30.0);
         assert_eq!(fps_tiers(10.0).collect::<Vec<_>>(), [10.0]);
+        assert_eq!(auto_tiers(60.0), [30.0, 24.0, 20.0, 15.0, 12.0, 10.0]);
+        assert_eq!(auto_tiers(12.0), [12.0]);
         assert_eq!([60.0, 50.0, 48.0, 30.0, 24.0, 0.0].map(highest_fps), [30.0, 25.0, 24.0, 30.0, 24.0, 30.0]);
     }
 
@@ -439,9 +446,9 @@ mod tests {
     fn priority_moves_the_balance() {
         let fps = |duration, priority| plan(&Input { priority, ..input(SQ, 30.0, duration) }).fps;
         // 短到不用取舍时都一样
-        assert_eq!(Priority::ALL.map(|p| fps(2.0, p)), [30.0; 3]);
-        assert_eq!(Priority::ALL.map(|p| fps(6.0, p)), [20.0, 15.0, 30.0]);
-        assert_eq!(Priority::ALL.map(|p| fps(10.0, p)), [15.0, 12.0, 20.0]);
+        assert_eq!(Priority::ALL.map(|p| fps(2.0, p)), [30.0; 4]);
+        assert_eq!(Priority::ALL.map(|p| fps(6.0, p)), [20.0, 20.0, 15.0, 30.0]);
+        assert_eq!(Priority::ALL.map(|p| fps(10.0, p)), [15.0, 15.0, 12.0, 20.0]);
     }
 
     #[test]
@@ -455,8 +462,10 @@ mod tests {
         let p = plan(&i);
         assert_eq!(p.fps, 15.0);
         assert_eq!(p.motion_label, "高运动 0.030");
-        assert!(p.summary().contains("30→15fps"));
-        assert!(p.summary().contains("ABR "));
+        let kbps = p.bitrate_kbps;
+        assert!(p.summary(p.fps, kbps).contains(&format!("30→15fps | 高运动 0.030 | ABR {kbps}kbps bpp=0.")));
+        // 重试后写的是实际的帧率、码率
+        assert!(p.summary(12.0, 200).contains("30→12fps") && p.summary(12.0, 200).contains("ABR 200kbps"));
     }
 
     #[test]

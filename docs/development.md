@@ -126,7 +126,8 @@ docs/         开发文档与 README 截图
 
 - 画面只按最高帧率处理一次，留在内存或临时文件里，之后各次尝试都从这里取
 - `timeline.rs` 决定留下哪些帧：没有变化的画面合并，其余用动态规划求总差距最小的分法。帧数只按固定比例减少（`KEEP`），间隔才均匀
-- 侧重选项（`Priority`）在 Telegram 流程里由 `encode_plan.rs` 的 `wanted_bpp` 体现，视频按固定比例降帧率；其他平台用 `Priority::least_quality`，它是每种帧率下的画质下限，低于下限就再减几帧；定下帧数后按体积把画质提到刚好装满。`setting()` 是画质 0～1 对应的颜色数、容差和 WebP 质量，各档组合是在实拍和动漫素材上看画面定的，改动后要重新对比
+- `Priority::Auto` 由 `judge.rs` 打分决定：成品解码后与编码前的画面比较轮廓（GMSD，按 VMAF 拟合到 0～98.5 分），乘以 `Timeline::smoothness` 的流畅程度；`climb` 从「均衡」会选的一档开始往两边试，不可能更好的不编。Telegram 每档先快速编一次，体积没对准的按比例折算分数，选定后再精编到装满。表情拼图的各块必须同步，仍按「均衡」处理
+- 其余侧重选项在 Telegram 流程里由 `encode_plan.rs` 的 `wanted_bpp` 体现，视频按固定比例降帧率；其他平台用 `Priority::least_quality`，它是每种帧率下的画质下限，低于下限就再减几帧；定下帧数后按体积把画质提到刚好装满。`setting()` 是画质 0～1 对应的颜色数、容差和 WebP 质量，各档组合是在实拍和动漫素材上看画面定的，改动后要重新对比
 - `palette.rs` 选颜色表，GIF 的各个场景颜色差得多时各用一张；`animation.rs` 写 GIF 和 APNG，相邻两帧只存变化的矩形，颜色容差按局部纹理分配：平整处收紧，否则会留下残影和杂点。动态 WebP 用 libwebp 的 WebPAnimEncoder
 - 改动会影响成品时，把 `app/src/results.rs` 的 `ENGINE` 加一，否则会继续用以前的缓存
 - 随程序分发的 FFmpeg 不含 GIF、APNG 编码器，也不需要

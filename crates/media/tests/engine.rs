@@ -185,6 +185,61 @@ fn video_sticker_meets_telegram_rules() {
 }
 
 #[test]
+fn auto_compares_and_stays_within_limits() {
+    let mut t = task("main.mp4");
+    t.end_time = Some(5.0);
+    for (mode, name, limit) in [
+        (OutputMode::Sticker, "auto.webm", 256 * 1024),
+        (OutputMode::Emoji, "auto_emoji.webm", 64 * 1024),
+        (OutputMode::Wechat, "auto.gif", 500 * 1024),
+    ] {
+        let output = file(name);
+        let mut last = 0.0;
+        let request =
+            Request { task: &t, mode, preset: EncodePreset::Quality, priority: Priority::Auto, output: &output, threads: 4, tile: None };
+        let done = encode(&request, &cancel_flag(), &mut |f, _| {
+            assert!(f >= last - 1e-4 && f <= 1.0, "{name} 进度倒退 {last} → {f}");
+            last = f;
+        })
+        .unwrap();
+        assert_eq!(std::fs::metadata(&output).unwrap().len(), done.size);
+        assert!(done.size <= limit && done.fps > 9.0, "{name} {done:?}");
+        assert!(done.summary.contains(&format!("{}fps", tsm_core::format::format_fps(done.fps))), "{done:?}");
+        // 帧数与报告的帧率一致，画面从头到尾都在
+        let mut reader = Reader::open(&output, Options::default(), &cancel_flag()).unwrap();
+        let (mut frames, mut end) = (0, 0.0);
+        while let Some(f) = reader.next_frame().unwrap() {
+            (frames, end) = (frames + 1, f.end);
+        }
+        assert!((end - 5.0).abs() < 0.15, "{name} {end}");
+        assert!((f64::from(frames) - done.fps * 5.0).abs() < 2.0, "{name} {frames} {}", done.fps);
+        assert!(!output.with_extension("part").exists());
+    }
+}
+
+#[test]
+fn auto_cleans_up_when_cancelled() {
+    let output = file("auto_cancelled.webm");
+    let cancel = cancel_flag();
+    let t = task("main.mp4");
+    let request = Request {
+        task: &t,
+        mode: OutputMode::Sticker,
+        preset: EncodePreset::Quality,
+        priority: Priority::Auto,
+        output: &output,
+        threads: 4,
+        tile: None,
+    };
+    let result = encode(&request, &cancel, &mut |f, _| {
+        if f > 0.5 {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert!(result.unwrap_err().is_cancelled() && !output.exists());
+}
+
+#[test]
 fn long_clip_keeps_frames_but_reports_short_duration() {
     let (path, _) = convert(&task("main.mp4"), OutputMode::Sticker, EncodePreset::Fast, "long.webm");
     assert_eq!(webm_duration::read(&path), Some(2.99));

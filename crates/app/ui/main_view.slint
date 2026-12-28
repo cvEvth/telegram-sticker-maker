@@ -108,7 +108,7 @@ component BottomBar {
             spacing: 10px;
             // 菜单从按钮上方展开；放不下时菜单会自己往上收
             platform := Button { height: 36px; text: Main.mode-text; icon: Icons.platforms[Main.mode].icon; tint: Icons.platforms[Main.mode].color; has-icon: true; drop-down: true; tip: Main.mode-tip; clicked => { Main.platform-menu(platform.absolute-position.x, platform.absolute-position.y - 312px); } }
-            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("均衡"), T.t("画质"), T.t("流畅")]; tip: T.t("体积受限时优先保留画质或流畅度"); current: Main.priority; selected(i) => { Main.set-priority(i); } }
+            Segmented { height: 36px; horizontal-stretch: 0; options: [T.t("自动"), T.t("均衡"), T.t("画质"), T.t("流畅")]; tip: T.t("体积受限时如何取舍；自动会比较多种帧率，耗时较长"); current: Main.priority; selected(i) => { Main.set-priority(i); } }
             Button { height: 36px; text: Main.output-text; icon: Icons.package; has-icon: true; tip: T.t("输出方式和位置"); clicked => { Main.layer = Layer.output; } }
             if Main.count-text != "": Text {
                 text: Main.count-text;

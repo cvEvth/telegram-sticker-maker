@@ -288,7 +288,11 @@ impl Priority {
             (20.0, [0.62, 0.90, 0.20]),
             (30.0, [0.75, 0.95, 0.30]),
         ];
-        let column = self as usize;
+        let column = match self {
+            Priority::Auto | Priority::Balanced => 0,
+            Priority::Detail => 1,
+            Priority::Motion => 2,
+        };
         let after = TABLE.iter().position(|(f, _)| *f >= fps);
         match after {
             Some(0) => TABLE[0].1[column],
@@ -355,8 +359,8 @@ mod tests {
             assert_eq!(all.last().unwrap().least_quality, 0.0, "再也减不动时画质不设下限");
         }
         for fps in [5.0, 8.0, 13.0, 24.0, 60.0] {
-            let [balanced, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
-            assert!(motion < balanced && balanced < detail, "{fps}");
+            let [auto, balanced, detail, motion] = Priority::ALL.map(|p| p.least_quality(fps));
+            assert!(auto == balanced && motion < balanced && balanced < detail, "{fps}");
         }
         assert_eq!(gif.stages(240, 60.0, Priority::Balanced).len(), 1, "本来就慢的不再减");
     }

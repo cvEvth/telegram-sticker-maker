@@ -11,16 +11,18 @@ use std::sync::atomic::Ordering;
 
 use tsm_core::encode_plan::{self, Plan, RetryState, Verdict};
 use tsm_core::filter_graph::Spec;
-use tsm_core::format::normalize_frame_rate;
+use tsm_core::format::{format_fps, normalize_frame_rate};
 use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::{self, EncodePreset, OutputMode, Priority};
 use tsm_core::{tr, webm_duration};
 
 use crate::av::{self, Cancel, EncoderSpec, Error, Frame, Output, Packet, Pass, Pull, Result, VideoEncoder};
 use crate::ffi::*;
+use crate::judge;
 use crate::reader::{Options, Reader};
 use crate::render::{Renderer, content_size, render_clip, spec_for};
-use crate::sheet::{Sheet, Tile};
+use crate::sheet::{Sheet, Tile, frames_at};
+use crate::timeline::Timeline;
 use crate::webp;
 
 pub struct Request<'a> {
@@ -45,6 +47,13 @@ pub struct Encoded {
     pub fps: f64,
     /// "5.2s 512x288 24fps | …" 或 "无损"
     pub summary: String,
+}
+
+impl Request<'_> {
+    /// 拼图的各块要一样流畅，不能各选各的，“自动”按固定规则来
+    pub(crate) fn priority(&self) -> Priority {
+        if self.tile.is_some() && self.priority == Priority::Auto { Priority::Balanced } else { self.priority }
+    }
 }
 
 /// 进度 0~1 与说明
@@ -95,7 +104,12 @@ pub(crate) fn plan_for(
     cancel: &Cancel,
 ) -> Result<Plan> {
     let duration = task.effective_duration();
-    let motion = if duration > encode_plan::SHORT_CLIP_SECONDS { measure_motion(task, threads, cancel)? } else { None };
+    // “自动”会实际编出来比较，不用预先估计
+    let motion = if duration > encode_plan::SHORT_CLIP_SECONDS && priority != Priority::Auto {
+        measure_motion(task, threads, cancel)?
+    } else {
+        None
+    };
     Ok(encode_plan::plan(&encode_plan::Input {
         source,
         source_fps: normalize_frame_rate(task.info.fps),
@@ -113,7 +127,9 @@ fn sheet_of(request: &Request<'_>, tile: &Tile<'_>, cancel: &Cancel, progress: P
     let threads = (request.threads * 2).min(8);
     let label = tr!("处理画面…");
     let sheet = tile.shared.get(|| {
-        Sheet::prepare(request.task, tile, (request.preset, request.priority), threads, cancel, &mut |f| progress(0.05 + 0.27 * f, &label))
+        Sheet::prepare(request.task, tile, (request.preset, request.priority()), threads, cancel, &mut |f| {
+            progress(0.05 + 0.27 * f, &label)
+        })
     })?;
     check(cancel)?;
     Ok(sheet)
@@ -126,18 +142,25 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
     let plan = match sheet.as_ref().and_then(|(s, _)| s.plan.clone()) {
         Some(plan) => plan,
         None => {
-            if duration > encode_plan::SHORT_CLIP_SECONDS {
+            if duration > encode_plan::SHORT_CLIP_SECONDS && request.priority() != Priority::Auto {
                 progress(0.02, &tr!("分析画面运动…"));
             }
-            plan_for(task, content_size(task), request.mode, (request.preset, request.priority), request.threads, cancel)?
+            plan_for(task, content_size(task), request.mode, (request.preset, request.priority()), request.threads, cancel)?
         }
     };
+    if request.priority() == Priority::Auto {
+        let done = encode_auto(request, plan, cancel, progress);
+        if done.is_err() {
+            let _ = std::fs::remove_file(request.output);
+        }
+        return done;
+    }
     let mut state = RetryState { fps: plan.fps, bitrate_kbps: plan.bitrate_kbps, ..Default::default() };
 
     let mut clip: Option<Clip> = None;
     let mut stats: Option<String> = None;
     let mut best: Option<Vec<Coded>> = None;
-    let mut best_fps = plan.fps;
+    let (mut best_fps, mut best_kbps) = (plan.fps, plan.bitrate_kbps);
     let mut note = String::new();
     let mut from = 0.05;
     let (width, height) = (plan.canvas.w, plan.canvas.h);
@@ -165,7 +188,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
             let label = join(&note, &tr!("第一遍分析…"));
             let to = from + (0.95 - from) * 0.15;
             let mut text = String::new();
-            let encoder = open_encoder(&plan, source, &state, request.threads, Pass::First)?;
+            let encoder = open_encoder(&plan, source, &state, request.threads, Pass::First, false)?;
             run_encoder(encoder, source, Some(&mut text), cancel, &mut |f| progress(from + (to - from) * f, &label))?;
             stats = Some(text);
             from = to;
@@ -173,7 +196,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         let label = join(&note, &if plan.two_pass { tr!("第二遍编码…") } else { tr!("编码中…") });
         let to = from + (0.96 - from) * 0.8;
         let pass = stats.clone().map_or(Pass::Single, Pass::Second);
-        let encoder = open_encoder(&plan, source, &state, request.threads, pass)?;
+        let encoder = open_encoder(&plan, source, &state, request.threads, pass, false)?;
         let coded = run_encoder(encoder, source, None, cancel, &mut |f| progress(from + (to - from) * f, &label))?;
         from = to;
 
@@ -184,7 +207,7 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
         }
         if size <= plan.limit_bytes {
             best = Some(coded);
-            best_fps = state.fps;
+            (best_fps, best_kbps) = (state.fps, state.bitrate_kbps);
         } else if state.raised && best.is_some() {
             break; // 上调码率后超限：退回上一次合格的结果
         }
@@ -210,15 +233,226 @@ fn encode_video(request: &Request<'_>, cancel: &Cancel, progress: Progress<'_>) 
     };
     progress(0.97, &tr!("写入文件…"));
     source.fps = best_fps;
-    let size = mux(&plan, source, &state, request.threads, &coded, request.output)?;
+    let size = finish(request, &plan, source, &state, &coded)?;
+    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary: plan.summary(best_fps, best_kbps) })
+}
+
+/// 写出成品，返回文件大小
+fn finish(request: &Request<'_>, plan: &Plan, clip: &Clip, state: &RetryState, coded: &[Coded]) -> Result<u64> {
+    let size = mux(plan, clip, state, request.threads, coded, request.output)?;
     // 3 秒破限：保留全部帧，只把文件头时长改写为 2.99 秒
-    if duration > spec::OFFICIAL_MAX_DURATION
+    if request.task.effective_duration() > spec::OFFICIAL_MAX_DURATION
         && let Err(e) = webm_duration::write(request.output, spec::PATCHED_DURATION)
     {
         let _ = std::fs::remove_file(request.output);
         return Err(Error::new(tr!("改写时长失败: {reason}", reason = e), 0));
     }
-    Ok(Encoded { size, canvas: Size::new(width, height), fps: best_fps, summary: plan.summary() })
+    Ok(size)
+}
+
+// ------------------------------------------------------------------ 自动
+
+/// 装到这么满就不再调码率
+const FULL_ENOUGH: f64 = 0.955;
+
+/// 在几种帧率上各快速编一次，解码后与原画面比较；挑出看起来最好的，再精编到把体积用满
+fn encode_auto(request: &Request<'_>, mut plan: Plan, cancel: &Cancel, progress: Progress<'_>) -> Result<Encoded> {
+    let highest = encode_plan::highest_fps(plan.source_fps);
+    let spec = spec_for(request.task, plan.content, plan.canvas, plan_preset(&plan), false);
+    let format = if spec.alpha_output { AV_PIX_FMT_YUVA420P } else { AV_PIX_FMT_YUV420P };
+    let label = tr!("处理画面…");
+    let mut report = |f| progress(0.02 + 0.2 * f, &label);
+    let mut clip = Clip::prepare(request.task, &spec, format, plan.duration, highest, request.threads, cancel, &mut report)?;
+    let mut timeline = Timeline::default();
+    clip.each(|_, frame| {
+        check(cancel)?;
+        timeline.add_yuv(frame);
+        Ok(())
+    })?;
+
+    let tiers = encode_plan::auto_tiers(plan.source_fps);
+    let smooth: Vec<f64> = tiers.iter().map(|&fps| timeline.smoothness(clip.frames_at(fps).into_iter(), highest)).collect();
+    let start = tiers.iter().position(|&fps| fps <= plan.fps + 0.01).unwrap_or(0);
+
+    let mut fitting = Fitting { request, plan: &mut plan, cancel, progress, from: 0.22, kbps: None };
+    // 短片段按固定画质就能装下时没有什么要取舍
+    let easy = if fitting.plan.constant_quality { fitting.easy(&mut clip, highest)? } else { None };
+    let (fps, done) = if let Some(done) = easy {
+        (highest, done)
+    } else {
+        // 每种帧率第一遍分析的结果、合适的码率，精编时接着用
+        let mut drafts: Vec<Option<(Option<String>, i32)>> = vec![None; tiers.len()];
+        let best = judge::climb(&smooth, start, |i| {
+            clip.choose(tiers[i]);
+            let stats = fitting.first_pass(&mut clip)?;
+            let Some(picture) = fitting.draft(&mut clip, stats.as_deref())? else { return Ok(None) };
+            log::debug!("自动 {}fps：画面 {picture:.1} × 流畅 {:.3} = {:.1}", format_fps(tiers[i]), smooth[i], picture * smooth[i]);
+            drafts[i] = Some((stats, fitting.kbps.unwrap_or_default()));
+            Ok(Some(picture))
+        })?;
+        // 万一精编怎么也装不下，再往下减帧
+        let mut done = None;
+        for i in best.unwrap_or(tiers.len())..tiers.len() {
+            clip.choose(tiers[i]);
+            let stats = match drafts[i].take() {
+                Some((stats, kbps)) => {
+                    fitting.kbps = Some(kbps);
+                    stats
+                }
+                None => fitting.first_pass(&mut clip)?,
+            };
+            if let Some(fitted) = fitting.fit(&mut clip, stats.as_deref())? {
+                done = Some((tiers[i], fitted));
+                break;
+            }
+        }
+        done.ok_or_else(|| Error::new(tr!("无法将体积压缩至 {limit}KB 以内", limit = fitting.plan.limit_bytes / 1024), 0))?
+    };
+    progress(0.97, &tr!("写入文件…"));
+    clip.choose(fps);
+    let state = RetryState { fps, bitrate_kbps: done.kbps, ..Default::default() };
+    let size = finish(request, &plan, &clip, &state, &done.coded)?;
+    Ok(Encoded { size, canvas: plan.canvas, fps, summary: plan.summary(fps, done.kbps) })
+}
+
+struct Fitted {
+    coded: Vec<Coded>,
+    kbps: i32,
+}
+
+/// 帧率定下后，找出刚好装满的码率
+struct Fitting<'a> {
+    request: &'a Request<'a>,
+    plan: &'a mut Plan,
+    cancel: &'a Cancel,
+    progress: Progress<'a>,
+    /// 进度走到了哪里
+    from: f32,
+    /// 上一次得出的合适码率，拿来当起点
+    kbps: Option<i32>,
+}
+
+impl Fitting<'_> {
+    fn run(&mut self, clip: &mut Clip, kbps: i32, pass: Pass, draft: bool, first: Option<&mut String>) -> Result<Vec<Coded>> {
+        let label = if draft {
+            tr!("比较 {fps}fps…", fps = format_fps(clip.fps))
+        } else if matches!(pass, Pass::First) {
+            tr!("第一遍分析…")
+        } else {
+            tr!("编码中…")
+        };
+        let (from, step) = (self.from, (0.95 - self.from) * if first.is_some() { 0.05 } else { 0.18 });
+        self.from += step;
+        let state = RetryState { fps: clip.fps, bitrate_kbps: kbps, ..Default::default() };
+        let encoder = open_encoder(self.plan, clip, &state, self.request.threads, pass, draft)?;
+        run_encoder(encoder, clip, first, self.cancel, &mut |f| (self.progress)(from + step * f, &label))
+    }
+
+    fn start(&self) -> i32 {
+        self.kbps.unwrap_or(self.plan.bitrate_kbps)
+    }
+
+    fn first_pass(&mut self, clip: &mut Clip) -> Result<Option<String>> {
+        if !self.plan.two_pass {
+            return Ok(None);
+        }
+        let mut text = String::new();
+        self.run(clip, self.start(), Pass::First, false, Some(&mut text))?;
+        Ok(Some(text))
+    }
+
+    fn encode(&mut self, clip: &mut Clip, kbps: i32, stats: Option<&str>, draft: bool) -> Result<(Vec<Coded>, u64)> {
+        let pass = stats.map_or(Pass::Single, |s| Pass::Second(s.to_owned()));
+        let coded = self.run(clip, kbps, pass, draft, None)?;
+        // 体积用真正的文件来算，封装开销也在内
+        let state = RetryState { fps: clip.fps, bitrate_kbps: kbps, ..Default::default() };
+        let size = mux(self.plan, clip, &state, self.request.threads, &coded, self.request.output)?;
+        if size == 0 { Err(Error::new(tr!("编码失败: 输出文件为空"), 0)) } else { Ok((coded, size)) }
+    }
+
+    /// 帧率不降、画质固定；装不下返回 None，以后改按体积来
+    fn easy(&mut self, clip: &mut Clip, fps: f64) -> Result<Option<Fitted>> {
+        clip.choose(fps);
+        let kbps = self.plan.bitrate_kbps;
+        let stats = self.first_pass(clip)?;
+        let (coded, size) = self.encode(clip, kbps, stats.as_deref(), false)?;
+        if size <= self.plan.limit_bytes {
+            return Ok(Some(Fitted { coded, kbps }));
+        }
+        self.plan.constant_quality = false;
+        Ok(None)
+    }
+
+    /// 快速编一份，估计装满时画面还原得多好。体积差得不多就按比例折算，不重编；怎样都太大返回 None
+    fn draft(&mut self, clip: &mut Clip, stats: Option<&str>) -> Result<Option<f64>> {
+        let target = self.plan.target_bytes as f64;
+        let mut kbps = self.start();
+        let mut last: Option<(i32, f64)> = None;
+        for tried in 1.. {
+            let size = self.encode(clip, kbps, stats, true)?.1 as f64;
+            let fill = size / target;
+            // 码率加了体积却没怎么变：画质已经到顶
+            let stuck = last.is_some_and(|(k, s)| kbps > k && size < s * 1.03);
+            let wanted = f64::from(kbps) / fill.clamp(0.6, 1.7);
+            let wanted = (wanted.round() as i32).clamp(encode_plan::MIN_BITRATE_KBPS, encode_plan::MAX_BITRATE_KBPS);
+            if (0.85..=1.15).contains(&fill) || stuck || tried == 3 || wanted == kbps {
+                if fill > 1.4 {
+                    return Ok(None);
+                }
+                self.kbps = Some(if stuck { kbps } else { wanted });
+                let shown: Vec<_> =
+                    clip.frames_at(clip.fps).into_iter().enumerate().map(|(n, at)| (at, (n as f64 + 0.5) / clip.fps)).collect();
+                let picture = judge::fidelity(clip, &shown, self.request.output, self.cancel)?;
+                return Ok(Some(if stuck { picture } else { judge::at_full_size(picture, fill) }));
+            }
+            last = Some((kbps, size));
+            kbps = wanted;
+        }
+        unreachable!()
+    }
+
+    /// 精编，找出装得下的最高码率
+    fn fit(&mut self, clip: &mut Clip, stats: Option<&str>) -> Result<Option<Fitted>> {
+        let mut kbps = self.start();
+        let (limit, target) = (self.plan.limit_bytes as f64, self.plan.target_bytes as f64);
+        // 装得下的最高、装不下的最低：码率、体积
+        let mut low: Option<(f64, f64)> = None;
+        let mut high: Option<(f64, f64)> = None;
+        let mut best: Option<Fitted> = None;
+        for tried in 1.. {
+            let (coded, size) = self.encode(clip, kbps, stats, false)?;
+            let (size, rate) = (size as f64, f64::from(kbps));
+            log::debug!("{}fps {kbps}kbps → {:.1}KB", format_fps(clip.fps), size / 1024.0);
+            if size <= limit {
+                let stuck = low.is_some_and(|(r, s)| rate > r * 1.1 && size < s * 1.03);
+                if low.is_none_or(|(_, s)| size > s) {
+                    low = Some((rate, size));
+                    best = Some(Fitted { coded, kbps });
+                }
+                if size >= limit * FULL_ENOUGH || stuck {
+                    break;
+                }
+            } else if high.is_none_or(|(r, _)| rate < r) {
+                high = Some((rate, size));
+            }
+            if tried >= if best.is_some() { 3 } else { 6 } {
+                break;
+            }
+            let next = match (low, high) {
+                // 两头都有了，按体积在中间取
+                (Some((r0, s0)), Some((r1, s1))) => r0 + (r1 - r0) * ((target * 0.99 - s0) / (s1 - s0)).clamp(0.15, 0.85),
+                (Some((r, s)), None) => r * (target / s).min(1.7),
+                (None, Some((r, s))) => r * (target / s).min(0.95) * 0.985,
+                (None, None) => unreachable!(),
+            };
+            let next = (next.round() as i32).clamp(encode_plan::MIN_BITRATE_KBPS, encode_plan::MAX_BITRATE_KBPS);
+            if next == kbps || low.is_some_and(|(r, _)| f64::from(next) <= r) {
+                break;
+            }
+            kbps = next;
+        }
+        Ok(best)
+    }
 }
 
 fn join(note: &str, text: &str) -> String {
@@ -231,6 +465,10 @@ pub(crate) struct Clip {
     spill: Option<File>,
     /// 属于拼图时：共用的画面、第几块、用哪几帧
     tile: Option<(Arc<Sheet>, usize, Vec<usize>)>,
+    /// 处理好的画面的帧数、帧率
+    whole: (usize, f64),
+    /// 只用其中这几帧，见 [`Clip::choose`]
+    chosen: Option<Vec<usize>>,
     count: usize,
     fps: f64,
     size: Size,
@@ -250,8 +488,20 @@ impl Clip {
         cancel: &Cancel,
         progress: &mut dyn FnMut(f32),
     ) -> Result<Self> {
-        let mut clip = Self { frames: Vec::new(), spill: None, tile: None, count: 0, fps, size: spec.canvas, format, frame_bytes: 0 };
+        let mut clip = Self {
+            frames: Vec::new(),
+            spill: None,
+            tile: None,
+            whole: (0, fps),
+            chosen: None,
+            count: 0,
+            fps,
+            size: spec.canvas,
+            format,
+            frame_bytes: 0,
+        };
         render_clip(task, spec, duration, fps, threads, cancel, progress, &mut |f| clip.add(f))?;
+        clip.whole.0 = clip.count;
         Ok(clip)
     }
 
@@ -263,7 +513,30 @@ impl Clip {
     fn of_tile(sheet: &Arc<Sheet>, index: usize, size: Size, fps: f64) -> Self {
         let order = sheet.frames_at(fps);
         let (count, format) = (order.len(), sheet.format_of(index));
-        Self { frames: Vec::new(), spill: None, tile: Some((sheet.clone(), index, order)), count, fps, size, format, frame_bytes: 0 }
+        Self {
+            frames: Vec::new(),
+            spill: None,
+            tile: Some((sheet.clone(), index, order)),
+            whole: (count, fps),
+            chosen: None,
+            count,
+            fps,
+            size,
+            format,
+            frame_bytes: 0,
+        }
+    }
+
+    /// 改成每秒 `fps` 帧时用哪几帧
+    fn frames_at(&self, fps: f64) -> Vec<usize> {
+        frames_at(self.whole.0, self.whole.1, fps)
+    }
+
+    /// 之后按每秒 `fps` 帧给出画面，不重新处理。不能比原来的高
+    fn choose(&mut self, fps: f64) {
+        let order = self.frames_at(fps);
+        (self.count, self.fps) = (order.len(), fps);
+        self.chosen = (order.len() < self.whole.0).then_some(order);
     }
 
     fn add(&mut self, frame: Frame) -> Result<()> {
@@ -286,6 +559,21 @@ impl Clip {
 
     /// 从头依次给出每一帧
     pub(crate) fn each(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
+        let Some(chosen) = self.chosen.take() else { return self.each_of_all(f) };
+        let mut next = 0;
+        let done = self.each_of_all(|i, frame| {
+            while chosen.get(next) == Some(&i) {
+                f(next, frame)?;
+                next += 1;
+            }
+            Ok(())
+        });
+        self.chosen = Some(chosen);
+        done
+    }
+
+    /// 同 `each`，不管 [`Clip::choose`] 选了哪些
+    pub(crate) fn each_of_all(&mut self, mut f: impl FnMut(usize, &Frame) -> Result<()>) -> Result<()> {
         if let Some((sheet, index, order)) = &self.tile {
             let mut raw = Vec::new();
             for (i, &at) in order.iter().enumerate() {
@@ -300,7 +588,7 @@ impl Clip {
             let disk = |e: std::io::Error| Error::new(tr!("无法读取临时文件: {reason}", reason = e), 0);
             file.seek(SeekFrom::Start(0)).map_err(disk)?;
             let mut raw = vec![0; self.frame_bytes];
-            for i in self.frames.len()..self.count {
+            for i in self.frames.len()..self.whole.0 {
                 file.read_exact(&mut raw).map_err(disk)?;
                 f(i, &Frame::read_raw(self.format, self.size.w, self.size.h, &raw))?;
             }
@@ -323,9 +611,11 @@ fn rational(fps: f64) -> AVRational {
     r
 }
 
-fn open_encoder(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, pass: Pass) -> Result<VideoEncoder> {
+/// `draft`：只为比较，编得快一些
+fn open_encoder(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, pass: Pass, draft: bool) -> Result<VideoEncoder> {
     // 第二遍 2 与 1 画质几乎一样（SSIM 差 0.002），速度快四成
     let speed = match pass {
+        _ if draft => 4,
         Pass::First => 4,
         Pass::Second(_) => 2,
         Pass::Single => 3,
@@ -402,7 +692,7 @@ fn mux(plan: &Plan, clip: &Clip, state: &RetryState, threads: i32, packets: &[Co
     let fps = rational(clip.fps);
     let time_base = AVRational { num: fps.den, den: fps.num };
     // 封装器只需要编码参数，另开一个不编码的实例最省事
-    let encoder = open_encoder(plan, clip, state, threads, Pass::Single)?;
+    let encoder = open_encoder(plan, clip, state, threads, Pass::Single, false)?;
     commit(output, |part| {
         let mut out = Output::create(part, Some(c"webm"))?;
         let stream = out.add_encoded(&encoder)?;

@@ -154,9 +154,14 @@ impl Sheet {
 
     /// 帧率降到 `fps` 时用哪几帧：每一格取它中间时刻正在显示的画面
     pub fn frames_at(&self, fps: f64) -> Vec<usize> {
-        let count = ((self.count as f64 * fps / self.fps - 1e-3).ceil() as usize).max(1);
-        (0..count).map(|n| (((n as f64 + 0.5) / fps * self.fps - 1e-6).max(0.0) as usize).min(self.count - 1)).collect()
+        frames_at(self.count, self.fps, fps)
     }
+}
+
+/// 每秒 `from` 帧的 `count` 帧画面，改成每秒 `to` 帧时用哪几帧
+pub(crate) fn frames_at(count: usize, from: f64, to: f64) -> Vec<usize> {
+    let wanted = ((count as f64 * to / from - 1e-3).ceil() as usize).max(1);
+    (0..wanted).map(|n| (((n as f64 + 0.5) / to * from - 1e-6).max(0.0) as usize).min(count - 1)).collect()
 }
 
 #[cfg(test)]

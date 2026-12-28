@@ -47,7 +47,10 @@ pub enum EncodePreset {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Priority {
+    /// 几种方案都编出来比一比，用看起来最好的
     #[default]
+    Auto,
+    /// 按固定的规则折中
     Balanced,
     /// 画质
     Detail,
@@ -56,7 +59,7 @@ pub enum Priority {
 }
 
 impl Priority {
-    pub const ALL: [Priority; 3] = [Priority::Balanced, Priority::Detail, Priority::Motion];
+    pub const ALL: [Priority; 4] = [Priority::Auto, Priority::Balanced, Priority::Detail, Priority::Motion];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -20,7 +20,7 @@ const INI_NAME: &str = "settings.ini";
 pub struct Settings {
     pub output_mode: OutputMode,
     pub encode_preset: EncodePreset,
-    /// 体积不够用时先保画质还是先保流畅
+    /// 体积不够用时怎么取舍画质和流畅
     pub priority: Priority,
     pub save_beside_source: bool,
     /// 空 = 默认位置，取值用 [`Settings::effective_output_dir`]
@@ -63,7 +63,7 @@ impl Default for Settings {
         Self {
             output_mode: OutputMode::Sticker,
             encode_preset: EncodePreset::Quality,
-            priority: Priority::Balanced,
+            priority: Priority::Auto,
             save_beside_source: false,
             output_dir: String::new(),
             output_as_zip: true,

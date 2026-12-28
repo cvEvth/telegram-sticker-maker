@@ -1,14 +1,15 @@
 //! 按微信、QQ、WhatsApp 等平台的要求输出。
 //!
 //! 画面按最高帧率处理一次留着。装不下时先看保留全部的帧画质能到多少，低于 [`Priority::least_quality`]
-//! 就减帧再试；定下帧数后，把画质提到刚好装满。
+//! 就减帧再试；定下帧数后，把画质提到刚好装满。选“自动”时再和多几帧、少几帧的比一比（[`crate::judge`]）。
 
+use std::io::Write;
 use std::path::Path;
 
 use tsm_core::filter_graph::Spec;
 use tsm_core::format::{fixed, format_fps, normalize_frame_rate};
 use tsm_core::model::{Size, StickerTask};
-use tsm_core::platforms::{Format, Target, Timing};
+use tsm_core::platforms::{Format, Stage, Target, Timing};
 use tsm_core::spec::{OutputMode, Priority};
 use tsm_core::tr;
 
@@ -16,6 +17,7 @@ use crate::animation::{Apng, Gif, Loss, still_png};
 use crate::av::{Cancel, Error, Result};
 use crate::encoder::{Clip, Encoded, Progress, Request, check, commit, smallest_loss};
 use crate::ffi::AV_PIX_FMT_RGBA;
+use crate::judge;
 use crate::palette::{Histogram, premultiply};
 use crate::reader::{Options, Reader};
 use crate::render::{Renderer, content_size, spec_for};
@@ -51,17 +53,17 @@ fn setting(quality: f64, format: Format) -> Setting {
     Setting { colors: colors as usize, loss, webp: between(WEBP[i], WEBP[i + 1]) as f32 }
 }
 
-/// 找出装得下的最高画质，不低于 `least`。`first`：已经知道画质为 1 时有多大。
+/// 找出装得下的最高画质，不低于 `least`。`first`：已经知道这个画质装不下，以及那时有多大。
 /// 连最低的画质都装不下时，返回那时的体积
 fn best_quality(
     limit: u64,
     least: f64,
-    first: Option<u64>,
+    first: Option<(f64, u64)>,
     mut attempt: impl FnMut(f64) -> Result<Vec<u8>>,
 ) -> Result<std::result::Result<(f64, Vec<u8>), u64>> {
     let goal = (limit as f64 * 0.985).ln();
     let ln = |size: usize| (size as f64).max(1.0).ln();
-    let mut high = first.map(|size| (1.0, ln(size as usize)));
+    let mut high = first.map(|(q, size)| (q, ln(size as usize)));
     let data = attempt(least)?;
     if data.len() as u64 > limit {
         return Ok(Err(data.len() as u64));
@@ -146,7 +148,7 @@ fn encode_motion(request: &Request<'_>, target: &Target, cancel: &Cancel, progre
         let last = from + 1 == scales.len();
         let mut report = |f: f32| progress(at(0.3 + 0.7 * f), &tr!("编码中…"));
         let mut search = Search { clip: &mut clip, canvas, target, timing, cancel, progress: &mut report, scenes: Vec::new(), tries: 0 };
-        let found = match search.run(request.priority, last)? {
+        let found = match search.run(request.priority(), last)? {
             Ok(found) => found,
             Err(size) => {
                 // 按超出的程度估计要缩到多小
@@ -220,6 +222,8 @@ impl Search<'_> {
             full = Some(whole.len() as u64);
         }
 
+        // 每一档：试过、装不下的画质和体积
+        let mut missed: Vec<Option<(f64, u64)>> = vec![None; stages.len()];
         let mut closest = u64::MAX;
         for (i, stage) in stages.iter().enumerate() {
             let mut least = stage.least_quality;
@@ -230,19 +234,94 @@ impl Search<'_> {
                 least = least.max(SMALLER_BELOW.1);
             }
             let kept = timeline.pick(stage.frames);
-            let first = full.take();
+            let first = full.take().map(|size| (1.0, size));
             if i + 1 < stages.len()
                 && let Some(size) = self.hopeless(&kept, least, limit)?
             {
                 closest = closest.min(size);
+                missed[i] = Some((least, size));
                 continue;
             }
             match best_quality(limit, least, first, |quality| self.attempt(&kept, quality))? {
-                Ok((quality, data)) => return Ok(Ok(Found { share: share(kept.len()), quality, data })),
-                Err(size) => closest = closest.min(size),
+                Ok((quality, data)) => {
+                    let found = Found { share: share(kept.len()), quality, data };
+                    if priority != Priority::Auto {
+                        return Ok(Ok(found));
+                    }
+                    // 尺寸还能缩小时，太卡的、太糊的都不考虑
+                    let usable = stages.iter().take_while(|s| last || s.fps >= SMALLER_BELOW.0).count().max(i + 1);
+                    let least = if last { 0.0 } else { SMALLER_BELOW.1 };
+                    return self.compare(&timeline, &stages[..usable], i, found, &missed, least, share).map(Ok);
+                }
+                Err(size) => {
+                    closest = closest.min(size);
+                    missed[i] = Some((least, size));
+                }
             }
         }
         Ok(Err(closest))
+    }
+
+    /// “自动”：从按规则选出的第 `start` 档开始，和相邻的几档比一比，留下看起来最好的
+    #[allow(clippy::too_many_arguments)]
+    fn compare(
+        &mut self,
+        timeline: &Timeline,
+        stages: &[Stage],
+        start: usize,
+        found: Found,
+        missed: &[Option<(f64, u64)>],
+        least: f64,
+        share: impl Fn(usize) -> f64,
+    ) -> Result<Found> {
+        let (count, seconds, limit) = (self.clip.count() as f64, self.timing.seconds, self.target.motion_limit);
+        let picks: Vec<Vec<Kept>> = stages.iter().map(|s| timeline.pick(s.frames)).collect();
+        let smooth: Vec<f64> = picks.iter().map(|p| timeline.smoothness(p.iter().map(|k| k.start), count / seconds)).collect();
+        let known = found.quality;
+        let mut all: Vec<Option<Found>> = stages.iter().map(|_| None).collect();
+        all[start] = Some(found);
+        let best = judge::climb(&smooth, start, |i| {
+            let kept = &picks[i];
+            if all[i].is_none() {
+                // 帧更少时，同样的画质一定装得下
+                let least = if i > start { known } else { least };
+                let first = missed[i].filter(|(quality, _)| *quality > least);
+                if i < start && (missed[i].is_some() && first.is_none() || self.hopeless(kept, least, limit)?.is_some()) {
+                    return Ok(None);
+                }
+                let Ok((quality, data)) = best_quality(limit, least, first, |quality| self.attempt(kept, quality))? else {
+                    return Ok(None);
+                };
+                all[i] = Some(Found { share: share(kept.len()), quality, data });
+            }
+            let done = all[i].as_ref().unwrap();
+            let picture = self.fidelity(kept, &done.data)?;
+            log::debug!(
+                "自动 {}fps q{:.2}：画面 {picture:.1} × 流畅 {:.3} = {:.1}",
+                format_fps(stages[i].fps),
+                done.quality,
+                smooth[i],
+                picture * smooth[i]
+            );
+            Ok(Some(picture))
+        })?;
+        Ok(all[best.unwrap_or(start)].take().unwrap())
+    }
+
+    /// 成品的画面还原得多好
+    fn fidelity(&mut self, kept: &[Kept], data: &[u8]) -> Result<f64> {
+        let failed = |e: std::io::Error| Error::new(tr!("无法写入临时文件: {reason}", reason = e), 0);
+        let suffix = match self.target.format {
+            Format::Gif => ".gif",
+            Format::Apng => ".png",
+            Format::Webp => ".webp",
+        };
+        let mut file = tempfile::Builder::new().suffix(suffix).tempfile().map_err(failed)?;
+        file.write_all(data).map_err(failed)?;
+        let path = file.into_temp_path();
+        let scale = self.timing.seconds / self.clip.count() as f64;
+        let shown: Vec<_> = kept.iter().map(|k| (k.start, (k.start + k.end) as f64 / 2.0 * scale)).collect();
+        judge::fidelity(self.clip, &shown, &path, self.cancel)
     }
 
     /// 帧多时先抽几小段估计体积，明显装不下就返回估计值，省得整段都编一遍
@@ -434,7 +513,7 @@ mod tests {
         // 高处几乎一样大、都差一点装不下
         for edge in [0.3, 0.5, 0.7, 0.9] {
             let size = |q: f64| if q < edge { (100_000.0 * (1.0 + q)) as usize } else { 1_020_000 };
-            let (found, data) = best_quality(1_000_000, 0.0, Some(1_020_000), |q| Ok(vec![0; size(q)])).unwrap().unwrap();
+            let (found, data) = best_quality(1_000_000, 0.0, Some((1.0, 1_020_000)), |q| Ok(vec![0; size(q)])).unwrap().unwrap();
             assert!(data.len() <= 1_000_000 && found > edge * 0.5, "{edge}：{found}");
         }
     }
