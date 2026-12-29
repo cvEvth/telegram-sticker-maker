@@ -1,8 +1,9 @@
 // 右侧属性栏：详情 / 选表情
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TileLines, OptionList, OptionStyle } from "widgets.slint";
-import { Inspector, EmojiRow, Main, MosaicView, Words } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, TextField, Toggle, Scroll, TipSpot, TileLines, OptionList, OptionStyle } from "widgets.slint";
+import { Inspector, EmojiRow, Main, MosaicView, CompareView, Words } from "api.slint";
+import { CompareStage } from "compare.slint";
 import { ShapeView, ShapeFields } from "shape.slint";
 
 component Field {
@@ -187,6 +188,25 @@ export component WordLayer {
     }
 }
 
+// 浮在画面上的小按钮
+component RoundButton {
+    in property <image> icon;
+    in property <string> tip;
+    callback clicked;
+    width: 30px;
+    height: 30px;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: 15px;
+        background: ta.has-hover ? #000000d0 : #000000a0;
+        Icon { source: root.icon; size: 15px; color: white; }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+        TipSpot { text: root.tip; hover: ta.has-hover; pressed: ta.pressed; }
+    }
+}
+
 component Preview {
     private property <length> room: min(self.width, self.height);
     Rectangle {
@@ -218,6 +238,8 @@ component Preview {
             source: Inspector.preview;
             image-fit: contain;
         }
+        if Inspector.side == 2 && CompareView.ready: CompareStage { width: 100%; height: 100%; }
+        if Inspector.side == 2 && CompareView.problem != "": Text { width: parent.width - 32px; text: CompareView.problem; color: Theme.bad; horizontal-alignment: center; wrap: word-wrap; }
         if Inspector.missing && Inspector.count == 1: Rectangle {
             background: Theme.canvas;
             VerticalLayout {
@@ -229,7 +251,7 @@ component Preview {
                 HorizontalLayout { alignment: center; Button { text: T.t("重新指定原文件…"); clicked => { Inspector.locate(); } } }
             }
         }
-        if Inspector.side == 1 && !Inspector.has-result && !Inspector.missing: Rectangle {
+        if Inspector.side != 0 && !Inspector.has-result && !Inspector.missing: Rectangle {
             background: Theme.canvas;
             VerticalLayout {
                 alignment: center;
@@ -242,7 +264,22 @@ component Preview {
                 if !Inspector.making && Inspector.problem != "": HorizontalLayout { alignment: center; Button { text: T.t("重试"); clicked => { Inspector.retry(); } } }
             }
         }
+        if Inspector.side == 2 && CompareView.ready && Inspector.is-video: RoundButton {
+            x: 8px;
+            y: parent.height - self.height - 8px;
+            icon: Inspector.playing ? Icons.pause : Icons.play;
+            tip: T.t("播放 / 暂停 (空格)");
+            clicked => { Inspector.toggle-play(); }
+        }
+        if Inspector.side == 2 && CompareView.ready: RoundButton {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            icon: Icons.expand;
+            tip: T.t("放大对比");
+            clicked => { CompareView.open(); }
+        }
         ta := TouchArea {
+            visible: Inspector.side != 2;
             enabled: Inspector.has-preview && Inspector.is-video;
             mouse-cursor: self.enabled ? pointer : default;
             clicked => { Inspector.toggle-play(); }
@@ -275,7 +312,7 @@ component Details {
         VerticalLayout {
             spacing: 14px;
             if Inspector.count == 1 && Inspector.tile-cols == 0: Segmented {
-                options: [T.t("原片"), T.t("成品")];
+                options: [T.t("原片"), T.t("成品"), T.t("对比")];
                 current: Inspector.side;
                 selected(i) => { Inspector.set-side(i); }
             }

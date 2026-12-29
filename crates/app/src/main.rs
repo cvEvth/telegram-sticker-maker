@@ -3,6 +3,7 @@
 slint::include_modules!();
 
 mod app;
+mod compare;
 mod convert;
 mod doc;
 mod editor;
@@ -104,6 +105,7 @@ fn connect(ui: &AppWindow) {
     emoji::connect(ui);
     menu::connect(ui);
     mosaic::connect(ui);
+    compare::connect(ui);
     links::connect(ui);
     shape::connect(ui);
     prefs::connect(ui);

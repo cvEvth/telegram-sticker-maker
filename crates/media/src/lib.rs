@@ -3,6 +3,7 @@
 mod animation;
 mod audio;
 pub mod av;
+pub mod compare;
 pub mod encoder;
 pub mod export;
 pub mod ffi;

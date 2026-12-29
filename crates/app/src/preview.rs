@@ -1,4 +1,4 @@
-//! 属性栏：选中贴纸的详情，以及原片 / 成品的循环预览（静音）。
+//! 属性栏：选中贴纸的详情，以及原片 / 成品的循环预览（静音）；两者对比见 `compare`。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use tsm_media::player::{Player, Update};
 use tsm_media::stills;
 
 use crate::app::{App, ask, post, spawn, strings, with};
+use crate::compare::Comparing;
 use crate::grid::{length_text, to_image};
 use crate::*;
 
@@ -39,6 +40,8 @@ struct Source {
     size: Size,
     bounds: Size,
     span: Option<(f64, f64)>,
+    /// 是和原片对比着看
+    compare: bool,
 }
 
 /// 只保留最新一帧，界面来不及画时直接跳过旧的
@@ -50,17 +53,19 @@ pub struct Preview {
     opened: u64,
     source: Option<Source>,
     timer: Timer,
+    pub comparing: Option<Comparing>,
 }
 
 impl Preview {
     pub fn new() -> Self {
-        Self { player: None, latest: Latest::default(), opened: 0, source: None, timer: Timer::default() }
+        Self { player: None, latest: Latest::default(), opened: 0, source: None, timer: Timer::default(), comparing: None }
     }
 
     pub fn close(&mut self) {
         self.timer.stop();
         self.source = None;
         self.opened = 0;
+        self.comparing = None;
         if let Some(p) = &self.player {
             p.close();
         }
@@ -143,9 +148,11 @@ impl App {
         let result = self.status_of(&t.id).and_then(|s| self.results.get(&s.key));
         ui.set_is_video(t.info.is_video);
         let side = BOX * self.ui.window().scale_factor();
-        let (path, size, bounds, span) = if ui.get_side() == 1 {
+        let compare = ui.get_side() == 2;
+        let (path, size, bounds, span) = if ui.get_side() != 0 {
             let Some(e) = result else {
                 self.preview.close();
+                self.clear_compare();
                 ui.set_has_preview(false);
                 return;
             };
@@ -158,17 +165,22 @@ impl App {
             let span = t.info.is_video.then(|| (t.start(), t.start() + t.effective_duration()));
             (PathBuf::from(&t.input_path), frame, bounds, span)
         };
-        let source = Source { id: t.id.clone(), path, size, bounds, span };
+        let source = Source { id: t.id.clone(), path, size, bounds, span, compare };
         if self.preview.source.as_ref() == Some(&source) {
             return;
         }
         // 先放缩略图顶着，画面一来就换掉
-        let same = self.preview.source.as_ref().is_some_and(|s| s.id == source.id && s.path == source.path);
+        let same = self.preview.source.as_ref().is_some_and(|s| s.id == source.id && s.path == source.path && s.compare == compare);
         if !same {
             match self.thumb_of(&t) {
                 Some(thumb) if self.ui.global::<Inspector>().get_side() == 0 => self.placeholder(thumb),
                 _ => {}
             }
+        }
+        self.preview.comparing = None;
+        self.clear_compare();
+        if compare {
+            self.ui.global::<Inspector>().set_has_preview(false);
         }
         self.preview.source = Some(source);
         self.preview.opened = 0;
@@ -193,6 +205,13 @@ impl App {
     fn open_preview(&mut self) {
         let Some(s) = self.preview.source.clone() else { return };
         let Some(t) = self.current_task() else { return };
+        if s.compare {
+            if let Some(p) = &self.preview.player {
+                p.close();
+            }
+            self.start_compare(&t, s.path, s.size);
+            return;
+        }
         if t.info.is_video {
             let player = self.preview.player();
             player.set_bounds(s.bounds);
@@ -229,13 +248,17 @@ impl App {
 
     pub fn toggle_preview(&mut self) {
         let ui = self.ui.global::<Inspector>();
-        if let Some(p) = &self.preview.player {
+        if self.preview.comparing.is_some() {
+            ui.set_playing(!ui.get_playing());
+            self.play_compare(ui.get_playing());
+        } else if let Some(p) = &self.preview.player {
             p.set_playing(!p.is_playing());
             ui.set_playing(p.is_playing());
         }
     }
 
     pub fn pause_preview(&mut self, paused: bool) {
+        self.play_compare(!paused && self.ui.global::<Inspector>().get_playing());
         if let Some(p) = &self.preview.player
             && self.preview.opened != 0
         {
@@ -304,7 +327,7 @@ impl App {
         if let Some(s) = self.status_of(&t.id).cloned() {
             let result = self.results.get(&s.parts[0]).filter(|_| s.state == CardState::Done);
             ui.set_has_result(result.is_some());
-            ui.set_making(s.state == CardState::Running || (s.is_todo() && ui.get_side() == 1));
+            ui.set_making(s.state == CardState::Running || (s.is_todo() && ui.get_side() != 0));
             ui.set_making_progress(s.progress);
             ui.set_problem(s.note.as_str().into());
             ui.set_missing(self.is_missing(&t));
@@ -322,7 +345,7 @@ impl App {
                 ui.set_size_text(if tiling.is_some() { tr!("最大 {size}", size = size) } else { size }.into());
                 ui.set_fill(s.largest as f32 / limit as f32);
             }
-            if ui.get_side() == 1 && !many {
+            if ui.get_side() != 0 && !many {
                 self.want_result(&t.id);
             }
         }

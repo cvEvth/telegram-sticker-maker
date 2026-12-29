@@ -452,6 +452,7 @@ impl App {
             self.save_settings();
         }
         self.main().set_layer(Layer::None);
+        self.sync_difference();
         self.focus();
     }
 
@@ -484,6 +485,10 @@ impl App {
                 self.select.clear();
                 self.touch();
             }
+            return true;
+        }
+        if self.main().get_layer() == Layer::Compare && key == " " {
+            self.toggle_preview();
             return true;
         }
         if self.main().get_layer() != Layer::None || menu.get_open() {

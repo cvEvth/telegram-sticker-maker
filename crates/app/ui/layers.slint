@@ -1,8 +1,9 @@
 // 盖在主界面上的东西：菜单、提示条、完成提示、输出位置、日志、拖放提示
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Toggle, TextArea } from "widgets.slint";
-import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, MosaicView, LinkView } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Slider, Toggle, TextArea } from "widgets.slint";
+import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, Inspector, MosaicView, CompareView, LinkView } from "api.slint";
+import { CompareStage } from "compare.slint";
 
 export component MenuLayer {
     if Menu.open: Rectangle {
@@ -327,6 +328,48 @@ component MosaicLayer {
     }
 }
 
+component CompareLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("对比");
+        dialog-width: 1160px;
+        dialog-height: 900px;
+        closed => { Main.close-layer(); }
+        HorizontalLayout {
+            spacing: 4px;
+            Segmented {
+                options: [T.t("滑块"), T.t("并排"), T.t("淡化"), T.t("闪烁"), T.t("差异")];
+                current: CompareView.mode;
+                selected(i) => { CompareView.set-mode(i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button { icon: Icons.zoom-out; has-icon: true; kind: ButtonKind.ghost; enabled: stage.zoom > 1.001; tip: T.t("缩小"); clicked => { stage.zoom-by(1 / 1.5); } }
+            Button { text: round(stage.zoom * 100) + "%"; kind: ButtonKind.ghost; min-width: 62px; tip: T.t("恢复适合窗口的大小"); clicked => { stage.reset(); } }
+            Button { icon: Icons.zoom; has-icon: true; kind: ButtonKind.ghost; enabled: stage.zoom < 7.999; tip: T.t("放大；也可滚动滚轮，拖动画面平移"); clicked => { stage.zoom-by(1.5); } }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 120px;
+            border-radius: Theme.r-md;
+            clip: true;
+            stage := CompareStage { width: 100%; height: 100%; mode: CompareView.mode; zoomable: true; }
+            if CompareView.problem != "": Text { width: parent.width - 40px; text: CompareView.problem; color: Theme.bad; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        if CompareView.mode == 2: HorizontalLayout {
+            spacing: 12px;
+            Hint { text: T.t("原片"); }
+            Slider { label: T.t("淡化"); value: CompareView.mix; moved(v) => { CompareView.mix = v; } }
+            Hint { text: T.t("成品"); }
+        }
+        if Inspector.is-video: HorizontalLayout {
+            spacing: 12px;
+            Button { icon: Inspector.playing ? Icons.pause : Icons.play; has-icon: true; tip: T.t("播放 / 暂停 (空格)"); clicked => { Inspector.toggle-play(); } }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Slider { label: T.t("播放位置"); value: CompareView.at; moved(v) => { CompareView.seek(v); } } }
+        }
+    }
+}
+
 component LinkLayer {
     Dialog {
         width: 100%;
@@ -419,6 +462,7 @@ export component Layers {
     if Main.layer == Layer.output: OutputLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.done: DoneLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.mosaic: MosaicLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.compare: CompareLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.link: LinkLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.log: LogLayer { width: 100%; height: 100%; }
     ToastLayer { width: 100%; height: 100%; }

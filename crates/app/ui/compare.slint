@@ -1,0 +1,164 @@
+// 对比原片和成品：滑块、并排、淡化、闪烁、差异
+import { Theme, Icons, T } from "theme.slint";
+import { Icon } from "widgets.slint";
+import { CompareView, Inspector } from "api.slint";
+
+component Pane {
+    in property <image> source;
+    in property <float> zoom: 1;
+    in property <length> pan-x;
+    in property <length> pan-y;
+    private property <float> fit: min(root.width / 1px / max(1, source.width), root.height / 1px / max(1, source.height));
+    Image {
+        width: root.source.width * root.fit * root.zoom * 1px;
+        height: root.source.height * root.fit * root.zoom * 1px;
+        x: (root.width - self.width) / 2 + root.pan-x;
+        y: (root.height - self.height) / 2 + root.pan-y;
+        source: root.source;
+        image-fit: fill;
+    }
+}
+
+component Badge {
+    in property <string> text;
+    width: t.preferred-width + 16px;
+    height: 22px;
+    Rectangle {
+        border-radius: 11px;
+        background: #000000a0;
+        t := Text { text: root.text; color: white; font-size: Theme.f-sm; }
+    }
+}
+
+export component CompareStage {
+    in property <int> mode;              // 0 滑块 1 并排 2 淡化 3 闪烁 4 差异
+    in property <bool> zoomable;
+    out property <float> zoom: 1;
+
+    private property <length> pan-x;
+    private property <length> pan-y;
+    private property <bool> late;        // 闪烁时轮到成品
+    // 并排时每边只有一半宽
+    private property <length> pane: mode == 1 ? (self.width - 2px) / 2 : self.width;
+    private property <image> shape: CompareView.after;
+    private property <float> fit: min(pane / 1px / max(1, shape.width), self.height / 1px / max(1, shape.height));
+    private property <length> free-x: max(0px, (shape.width * fit * zoom * 1px - pane) / 2);
+    private property <length> free-y: max(0px, (shape.height * fit * zoom * 1px - self.height) / 2);
+
+    changed mode => { root.move(root.pan-x, root.pan-y); }
+
+    function move(x: length, y: length) {
+        root.pan-x = clamp(x, -root.free-x, root.free-x);
+        root.pan-y = clamp(y, -root.free-y, root.free-y);
+    }
+    // 指着的那一点保持不动；x、y 从画面中心算起
+    function zoom-at(to: float, x: length, y: length) {
+        root.grow(clamp(to, 1, 8) / root.zoom, x, y);
+    }
+    function grow(by: float, x: length, y: length) {
+        root.zoom *= by;
+        root.move(x - (x - root.pan-x) * by, y - (y - root.pan-y) * by);
+    }
+    public function zoom-by(by: float) { root.zoom-at(root.zoom * by, 0px, 0px); }
+    public function reset() { root.zoom-at(1, 0px, 0px); }
+
+    Rectangle {
+        background: Theme.canvas;
+        clip: true;
+        if root.mode == 0: Rectangle {
+            Rectangle {
+                x: 0;
+                width: parent.width * CompareView.split;
+                clip: true;
+                Pane { x: 0; width: root.width; height: root.height; source: CompareView.before; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+            }
+            Rectangle {
+                x: parent.width * CompareView.split;
+                width: parent.width - self.x;
+                clip: true;
+                Pane { x: -parent.x; width: root.width; height: root.height; source: CompareView.after; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+            }
+        }
+        if root.mode == 1: Rectangle {
+            Rectangle {
+                x: 0;
+                width: root.pane;
+                clip: true;
+                Pane { width: 100%; height: 100%; source: CompareView.before; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+            }
+            Rectangle { width: 2px; background: Theme.line-strong; }
+            Rectangle {
+                x: parent.width - self.width;
+                width: root.pane;
+                clip: true;
+                Pane { width: 100%; height: 100%; source: CompareView.after; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+            }
+        }
+        if root.mode == 2: Rectangle {
+            // 成品透明的地方不能一直露出原片，所以快到头时原片也要隐去
+            Pane { width: 100%; height: 100%; source: CompareView.before; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; opacity: min(1, (1 - CompareView.mix) * 4); }
+            Pane { width: 100%; height: 100%; source: CompareView.after; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; opacity: CompareView.mix; }
+        }
+        if root.mode == 3: Rectangle {
+            Pane { width: 100%; height: 100%; source: root.late ? CompareView.after : CompareView.before; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+            Timer { interval: 600ms; running: true; triggered => { root.late = !root.late; } }
+        }
+        if root.mode == 4: Rectangle {
+            Pane { width: 100%; height: 100%; source: CompareView.difference; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
+        }
+
+        if root.mode == 0: Rectangle {
+            x: parent.width * CompareView.split - self.width / 2;
+            width: 2px;
+            background: white;
+            drop-shadow-blur: 4px;
+            drop-shadow-color: #00000090;
+        }
+        if root.mode == 0: Rectangle {
+            x: parent.width * CompareView.split - self.width / 2;
+            width: 28px;
+            height: 28px;
+            border-radius: 14px;
+            background: white;
+            drop-shadow-blur: 6px;
+            drop-shadow-color: #00000080;
+            Icon { x: 1px; source: Icons.chevron-right; size: 13px; color: #26222a; transform-rotation: 180deg; }
+            Icon { x: 14px; source: Icons.chevron-right; size: 13px; color: #26222a; }
+        }
+
+        ta := TouchArea {
+            property <bool> on-line;
+            property <length> from-x;
+            property <length> from-y;
+            property <length> middle-x: root.mode == 1 && self.mouse-x > root.width / 2 ? root.width - root.pane / 2 : root.pane / 2;
+            mouse-cursor: root.mode == 0 && (root.zoom <= 1 || self.near()) ? ew-resize : root.zoom > 1 ? (self.pressed ? grabbing : grab) : default;
+            pure function near() -> bool { return abs(self.mouse-x - root.width * CompareView.split) < 16px; }
+            function drag() {
+                if (self.on-line) {
+                    CompareView.split = clamp(self.mouse-x / root.width, 0, 1);
+                } else {
+                    root.move(self.mouse-x - self.from-x, self.mouse-y - self.from-y);
+                }
+            }
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    self.on-line = root.mode == 0 && (root.zoom <= 1 || self.near());
+                    self.from-x = self.mouse-x - root.pan-x;
+                    self.from-y = self.mouse-y - root.pan-y;
+                    self.drag();
+                }
+            }
+            moved => { self.drag(); }
+            scroll-event(e) => {
+                if (!root.zoomable) { return reject; }
+                root.zoom-at(root.zoom * (e.delta-y > 0 ? 1.2 : 1 / 1.2), self.mouse-x - self.middle-x, self.mouse-y - root.height / 2);
+                return accept;
+            }
+        }
+
+        if root.mode < 2 || (root.mode == 3 && !root.late): Badge { x: 8px; y: 8px; text: T.t("原片"); }
+        if root.mode == 0 || (root.mode == 3 && root.late): Badge { x: parent.width - self.width - 8px; y: 8px; text: T.t("成品"); }
+        if root.mode == 1: Badge { x: parent.width - root.pane + 8px; y: 8px; text: T.t("成品"); }
+        if root.mode == 4: Badge { x: 8px; y: 8px; text: T.t("越亮差异越大"); }
+    }
+}
