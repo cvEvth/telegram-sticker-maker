@@ -8,6 +8,7 @@ use sha1::{Digest, Sha1};
 use tsm_core::model::{Size, StickerTask};
 use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_media::encoder::Encoded;
+use tsm_media::upscale::Plan;
 
 /// 编码规则变化时加一，旧结果自动失效
 const ENGINE: u32 = 6;
@@ -42,7 +43,21 @@ pub fn stamp_of(path: &str) -> Option<(i64, u64)> {
 pub fn result_key(t: &StickerTask, stamp: (i64, u64), mode: OutputMode, preset: EncodePreset) -> String {
     let crop = t.crop.map(|c| (c.x, c.y, c.w, c.h));
     let span = t.info.is_video.then(|| ((t.start() * 1000.0).round() as i64, (t.effective_duration() * 1000.0).round() as i64));
-    let text = format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}", t.input_path, t.crop_radius, t.mirror);
+    let mut text = format!("{ENGINE}|{}|{stamp:?}|{span:?}|{crop:?}|{:.3}|{}|{mode:?}|{preset:?}", t.input_path, t.crop_radius, t.mirror);
+    // 不超分的沿用原来的写法，以前的结果还能用
+    if t.upscale {
+        text += "|upscale";
+    }
+    digest(&text)
+}
+
+/// 放大后的素材的名字；圆角、平台不影响它，改了也不用重新放大
+pub fn upscale_key(t: &StickerTask, stamp: Option<(i64, u64)>, plan: Plan) -> String {
+    let crop = t.crop.map(|c| (c.x, c.y, c.w, c.h));
+    digest(&format!("{}|{stamp:?}|{:?}|{:?}|{crop:?}|{}|{plan:?}", t.input_path, t.start_time, t.end_time, t.mirror))
+}
+
+fn digest(text: &str) -> String {
     Sha1::digest(text.as_bytes())[..10].iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -175,12 +190,13 @@ mod tests {
         let mut same = base.clone();
         (same.id, same.emoji, same.keywords) = ("其他".into(), "😀".into(), vec!["词".into()]);
         assert_eq!(key(&base), key(&same), "表情和关键词不影响画面");
-        let changes: [fn(&mut StickerTask); 5] = [
+        let changes: [fn(&mut StickerTask); 6] = [
             |t| t.start_time = Some(1.0),
             |t| t.end_time = Some(1.0),
             |t| t.crop = Some(Rect::new(0, 0, 50, 50)),
             |t| t.crop_radius = 0.5,
             |t| t.mirror = true,
+            |t| t.upscale = true,
         ];
         for change in changes {
             let mut t = base.clone();

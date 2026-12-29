@@ -80,6 +80,9 @@ pub fn write(tasks: &[StickerTask], options: &WriteOptions) -> Vec<u8> {
             if t.mirror {
                 put("mirror", true.into());
             }
+            if t.upscale {
+                put("upscale", true.into());
+            }
             if let Some((cols, rows)) = t.mosaic {
                 put("mosaic", json!([cols, rows]));
             }
@@ -216,6 +219,7 @@ pub fn parse(json: &[u8]) -> Result<ParsedList, String> {
             t.end_time = o.get("end_time").map(float);
             t.crop = read_crop(&o["crop"]);
             t.mirror = flag(&o["mirror"]);
+            t.upscale = flag(&o["upscale"]);
             t.mosaic = read_mosaic(&o["mosaic"]);
             t.clip_group_id = text(o, "clip_group_id");
             t.clip_id = text(o, "clip_id");
@@ -245,7 +249,7 @@ mod tests {
         video.end_time = Some(3.7);
         video.crop = Some(Rect::new(100, 0, 512, 512));
         video.crop_radius = 0.3;
-        video.mirror = true;
+        (video.mirror, video.upscale) = (true, true);
         video.mosaic = Some((6, 4));
         video.clip_group_id = "clipgrp-3".into();
         video.clip_id = "clip-1700000000000".into();
@@ -271,7 +275,7 @@ mod tests {
         assert_eq!(first["keywords"], "哈哈, 笑死");
         assert_eq!(first["crop"], json!([100, 0, 512, 512]));
         assert_eq!(first["clip_label"], "[1.200s - 3.700s]");
-        for key in ["emoji", "keywords", "start_time", "crop", "crop_radius", "mirror", "mosaic", "clip_group_id", "media"] {
+        for key in ["emoji", "keywords", "start_time", "crop", "crop_radius", "mirror", "upscale", "mosaic", "clip_group_id", "media"] {
             assert!(root["stickers"][1].get(key).is_none(), "{key}");
         }
 
@@ -282,7 +286,7 @@ mod tests {
         assert_eq!(t.input_path, "sources/clip.mp4");
         assert_eq!((&t.emoji, &t.keywords), (&video.emoji, &video.keywords));
         assert_eq!((t.start_time, t.end_time), (Some(1.2), Some(3.7)));
-        assert_eq!((t.crop, t.crop_radius, t.mirror), (video.crop, 0.3, true));
+        assert_eq!((t.crop, t.crop_radius, t.mirror, t.upscale), (video.crop, 0.3, true, true));
         assert_eq!(t.mosaic, Some((6, 4)));
         assert_eq!((&t.clip_group_id, &t.clip_id), (&video.clip_group_id, &video.clip_id));
         assert!(parsed.entries[1].task.start_time.is_none());

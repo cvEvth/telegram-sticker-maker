@@ -3,6 +3,7 @@
 mod animation;
 mod audio;
 pub mod av;
+pub mod compare;
 pub mod encoder;
 pub mod export;
 pub mod ffi;
@@ -17,6 +18,7 @@ pub mod render;
 pub mod sheet;
 pub mod stills;
 mod timeline;
+pub mod upscale;
 pub mod webp;
 
 pub use av::{Cancel, Error, Result};

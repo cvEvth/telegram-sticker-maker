@@ -5,8 +5,9 @@ use tsm_core::crop_math;
 use tsm_core::model::{StickerTask, shape_label};
 use tsm_core::spec::CropAspect;
 use tsm_core::tr;
+use tsm_services::upscaler;
 
-use crate::app::{App, with};
+use crate::app::{App, post, spawn, with};
 use crate::editor::is_aspect;
 use crate::*;
 
@@ -88,10 +89,69 @@ impl App {
         let mirror = common(tasks.iter().map(|t| t.mirror));
         ui.set_mirror(mirror == Some(true));
         ui.set_mirror_mixed(mirror.is_none());
+        self.sync_upscale(&tasks);
+    }
+
+    fn sync_upscale(&self, tasks: &[std::sync::Arc<StickerTask>]) {
+        let ui = self.ui.global::<Inspector>();
+        let on = common(tasks.iter().map(|t| t.upscale));
+        ui.set_can_upscale(upscaler::SUPPORTED);
+        ui.set_upscale(on == Some(true));
+        ui.set_upscale_hint(if on.is_none() { tr!("各不相同") } else { tr!("修复动漫小图、模糊图，不适合实拍") }.into());
+        // 换了别的贴纸，刚才的询问就不算数了
+        let ids = self.selected_ids();
+        if ui.get_upscale_ask() && ids.join("|") != ui.get_upscale_for().as_str() {
+            ui.set_upscale_ask(false);
+        }
+    }
+
+    fn set_upscale(&mut self, on: bool) {
+        let ui = self.ui.global::<Inspector>();
+        if on && upscaler::program(&self.tool_dir()).is_none() {
+            ui.set_upscale_note(
+                tr!(
+                    "需要下载开源工具 Real-CUGAN，约 {size} MB，将从 GitHub 获取，仅需一次。画面只在本机处理。",
+                    size = upscaler::DOWNLOAD_MB
+                )
+                .into(),
+            );
+            ui.set_upscale_for(self.selected_ids().join("|").into());
+            ui.set_upscale_ask(true);
+            return;
+        }
+        ui.set_upscale_ask(false);
+        self.restyle(tr!("AI 超分"), None, |t| t.upscale = on);
+    }
+
+    /// 下载超分组件，装好后给刚才选中的贴纸开启
+    fn get_upscaler(&mut self) {
+        let Some(cancel) = self.begin(tr!("正在下载超分组件…")) else { return };
+        self.ui.global::<Inspector>().set_upscale_ask(false);
+        let (dir, ids) = (self.tool_dir(), self.selected_ids());
+        spawn("下载超分组件", move || {
+            let outcome = upscaler::install(&dir, &cancel, &mut |f| post(move |a| a.report(None, f as f32)));
+            let stopped = cancel.load(std::sync::atomic::Ordering::Relaxed);
+            post(move |a| {
+                a.finish();
+                match outcome {
+                    Ok(()) => {
+                        a.toast(tr!("超分组件已就绪"));
+                        if a.doc.update(tr!("AI 超分"), None, &ids, |t| t.upscale = true) {
+                            a.changed();
+                        }
+                    }
+                    Err(_) if stopped => a.toast(tr!("已停止")),
+                    Err(e) => a.warn(tr!("无法下载超分组件: {error}", error = e)),
+                }
+            });
+        });
     }
 }
 
 pub fn connect(ui: &AppWindow) {
+    let i = ui.global::<Inspector>();
+    i.on_set_upscale(|on| with(move |a| a.set_upscale(on)));
+    i.on_get_upscaler(|| with(App::get_upscaler));
     let v = ui.global::<ShapeView>();
     v.on_open(|| {
         with(|a| {

@@ -73,7 +73,7 @@ export global Inspector {
     in property <float> making-progress;
     in property <string> problem;        // 失败原因
     in property <bool> missing;          // 找不到原文件
-    in-out property <int> side;          // 0 原片 1 成品
+    in-out property <int> side;          // 0 原片 1 成品 2 对比
     in property <string> emoji;
     in property <string> emoji-hint;     // 多选且不一致时的提示
     in property <[string]> keywords;
@@ -84,6 +84,14 @@ export global Inspector {
     in property <string> size-text;
     in property <float> fill;
     in property <string> summary;        // 没有选中时的统计
+    in property <bool> can-upscale;      // 本系统有可用的超分组件
+    in property <bool> upscale;
+    in property <string> upscale-hint;
+    in-out property <bool> upscale-ask;  // 还没有组件，正在询问是否下载
+    in property <string> upscale-note;
+    in-out property <string> upscale-for; // 询问时选中的是哪些
+    callback set-upscale(bool);
+    callback get-upscaler();
     callback set-side(int);
     callback toggle-play();
     callback edit();
@@ -192,7 +200,27 @@ export global LinkView {
     callback update-tool();
 }
 
-export enum Layer { none, settings, done, log, output, mosaic, link }
+// 原片和成品的对比
+export global CompareView {
+    in property <image> before;
+    in property <image> after;
+    in property <image> difference;
+    in property <bool> ready;
+    in property <string> problem;
+    in property <float> at;              // 播放到的位置 0~1
+    in property <int> mode;              // 0 滑块 1 并排 2 淡化 3 闪烁 4 差异
+    in-out property <float> split: 0.5;  // 滑块分界线的位置
+    in-out property <float> mix: 0.5;    // 淡化时成品占多少
+    callback open();
+    in property <int> speed: 2;          // 播放速度是 speeds 里的第几个
+    out property <[float]> speeds: [0.25, 0.5, 1, 2];
+    in-out property <float> blink: 0.6;  // 闪烁时每隔几秒切换
+    callback set-mode(int);
+    callback set-speed(int);
+    callback seek(float);
+}
+
+export enum Layer { none, settings, done, log, output, mosaic, link, compare }
 
 export global Main {
     in property <int> page;              // 0 列表  1 剪辑

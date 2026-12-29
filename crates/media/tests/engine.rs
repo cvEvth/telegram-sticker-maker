@@ -10,10 +10,11 @@ use tsm_core::model::{Rect, Size, StickerTask};
 use tsm_core::mosaic::Mosaic;
 use tsm_core::spec::{EncodePreset, OutputMode};
 use tsm_core::webm_duration;
+use tsm_media::compare::{self, Comparer};
 use tsm_media::encoder::{Request, encode};
 use tsm_media::reader::{Options, Reader};
 use tsm_media::sheet::{Shared, Tile};
-use tsm_media::{cancel_flag, export, probe::probe, stills};
+use tsm_media::{cancel_flag, export, probe::probe, stills, upscale};
 
 fn task(name: &str) -> StickerTask {
     let path = file(name);
@@ -546,4 +547,124 @@ fn joined_frames_keep_their_own_durations() {
     assert!(export::join_frames(&[], &output, &cancel_flag()).is_err());
     let odd = [(dir.path().join("a'b.jpg"), 100)];
     assert!(export::join_frames(&odd, &output, &cancel_flag()).is_err());
+}
+
+/// 需要真正的超分组件：TSM_TEST_UPSCALER 指向 realcugan-ncnn-vulkan.exe，没有设置时跳过
+#[test]
+fn small_animation_is_enlarged_before_encoding() {
+    let Some(program) = std::env::var_os("TSM_TEST_UPSCALER").map(std::path::PathBuf::from) else { return };
+    let dir = tempfile::tempdir().unwrap();
+    // 左半透明、右半不透明的小动图，每帧时长不同
+    let frames: Vec<_> = [100u32, 200, 300, 400]
+        .iter()
+        .enumerate()
+        .map(|(i, ms)| {
+            let path = dir.path().join(format!("{i}.png"));
+            let pixel = |x: u32| if x < 32 { [0; 4] } else { [60 * i as u8, 120, 200, 255] };
+            image::RgbaImage::from_fn(64, 48, |x, _| image::Rgba(pixel(x))).save(&path).unwrap();
+            (path, *ms)
+        })
+        .collect();
+    let source = dir.path().join("小图.mkv");
+    export::join_frames(&frames, &source, &cancel_flag()).unwrap();
+    let mut task = StickerTask::from_media(source.to_string_lossy(), probe(&source).unwrap());
+    assert!(task.info.has_alpha);
+    (task.start_time, task.mirror, task.upscale) = (Some(0.1), true, true);
+
+    let plan = upscale::plan(&task, OutputMode::Sticker, None);
+    let cache = dir.path().join("缓存");
+    let cancelled = cancel_flag();
+    cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(upscale::apply(&task, plan, &program, &cache, "a", &cancelled, &mut |_| {}).unwrap_err().is_cancelled());
+    let large = upscale::apply(&task, plan, &program, &cache, "a", &cancel_flag(), &mut |_| {}).unwrap();
+    assert_eq!((large.info.size(), large.mirror, large.upscale), (Size::new(256, 192), false, false));
+    let info = probe(Path::new(&large.input_path)).unwrap();
+    assert_eq!((info.size(), info.has_alpha), (large.info.size(), true));
+    assert!((info.duration - 0.9).abs() < 0.01, "{}", info.duration);
+    // 镜像后透明的在右边；各帧起点从片段开头算起
+    let mut reader = Reader::open(Path::new(&large.input_path), Options::default(), &cancel_flag()).unwrap();
+    for (at, start) in [(0.1, 0.0), (0.3, 0.2), (0.7, 0.5)] {
+        let shot = reader.frame_at(at, None).unwrap().unwrap();
+        assert!((shot.at - start).abs() < 0.002, "{at}: {}", shot.at);
+        let rgba = shot.frame.packed(4);
+        let alpha = |x: usize| rgba[(96 * 256 + x) * 4 + 3];
+        assert!(alpha(40) > 250 && alpha(215) < 5);
+    }
+    // 第二次直接用缓存，不启动组件
+    let again = upscale::apply(&task, plan, Path::new("没有这个程序"), &cache, "a", &cancel_flag(), &mut |_| {}).unwrap();
+    assert_eq!(again.input_path, large.input_path);
+    assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1, "中间文件要清掉");
+    let (out, _) = convert(&large, OutputMode::Sticker, EncodePreset::Fast, "upscaled.webm");
+    assert_eq!(probe(&out).unwrap().size(), Size::new(512, 384));
+
+    // 拼图的各块共用一份放大后的整张画面
+    let m = Mosaic::fit(Rect::new(0, 0, 64, 48), 4, Some(3)).unwrap();
+    let whole = m.whole(&task);
+    let plan = upscale::plan(&whole, OutputMode::Emoji, Some((m.cols, m.rows)));
+    assert_eq!(plan.factor, 4);
+    let large = upscale::apply(&whole, plan, &program, &cache, "b", &cancel_flag(), &mut |_| {}).unwrap();
+    let shared = Shared::default();
+    for index in [0, 11] {
+        let output = dir.path().join(format!("tile{index}.webm"));
+        let tile = Some(Tile { shared: &shared, cols: m.cols, rows: m.rows, index });
+        let request = Request { task: &large, mode: OutputMode::Emoji, preset: EncodePreset::Fast, output: &output, threads: 2, tile };
+        encode(&request, &cancel_flag(), &mut |_, _| {}).unwrap();
+        assert_eq!(probe(&output).unwrap().size(), Size::new(100, 100));
+    }
+}
+
+#[test]
+fn compared_pictures_are_from_the_same_moment() {
+    // 从片段中间开始，裁成竖的，自定义表情四周还有透明填充
+    let mut t = task("main.mp4");
+    (t.start_time, t.end_time, t.mirror) = (Some(1.0), Some(3.0), true);
+    t.crop = Some(Rect::new(100, 0, 90, 180));
+    for (mode, name) in [(OutputMode::Emoji, "compare.webm"), (OutputMode::Gif, "compare.gif"), (OutputMode::Line, "compare.png")] {
+        let (result, done) = convert(&t, mode, EncodePreset::Fast, name);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let request = compare::Request { task: t.clone(), mode, result, size: done.canvas };
+        let comparer = Comparer::open(request, false, false, move |u| drop(tx.send(u)));
+        let next = || match rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap() {
+            compare::Update::Shown { pair, at } => (pair, at),
+            compare::Update::Failed(e) => panic!("{e}"),
+        };
+        next().0.unwrap();
+        let (w, h) = (done.canvas.w as usize, done.canvas.h as usize);
+        for want in [0.3, 0.8, 0.1] {
+            comparer.seek(want);
+            let (pair, at) = next();
+            let p = pair.unwrap();
+            assert!((at - want).abs() < 0.01 && p.difference.is_none());
+            assert_eq!((p.before.width, p.after.height), (w as u32, h as u32), "{name}");
+            let middle = h / 2 * w + w / 2;
+            let (a, b) = (luma_index(&p.before.rgba, middle), luma_index(&p.after.rgba, middle));
+            // 成品帧数少一些，相差不超过几帧；亮度每 25 帧从头开始
+            let apart = (a - b).rem_euclid(25);
+            assert!(apart.min(25 - apart) <= if mode == OutputMode::Line { 6 } else { 2 }, "{name} {want}: {a} {b}");
+            assert_eq!(p.before.rgba[h / 2 * w * 4 + 3], p.after.rgba[h / 2 * w * 4 + 3], "{name} 两边的留白一样宽");
+        }
+        comparer.set_difference(true);
+        assert!(next().0.unwrap().difference.is_some());
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(150)).is_err(), "暂停时画面不动");
+        // 按进度算实际速度。机器慢时画面会跳着走，所以不能指望看到每一遍的结尾
+        comparer.set_playing(true);
+        let measure = |speed: f32| {
+            comparer.set_speed(speed);
+            let (mut last, begun) = (next().1, Instant::now());
+            let (mut moved, mut wrapped) = (0.0, false);
+            while begun.elapsed().as_secs_f32() < 2.4 / speed {
+                let at = next().1;
+                wrapped |= at < last;
+                moved += (at - last).rem_euclid(1.0);
+                last = at;
+            }
+            assert!(wrapped, "{name} 播完要从头再来");
+            moved * t.effective_duration() as f32 / begun.elapsed().as_secs_f32()
+        };
+        let (normal, fast) = (measure(1.0), measure(3.0));
+        assert!((0.7..1.3).contains(&normal) && (2.0..4.0).contains(&fast), "{name}: {normal} {fast}");
+        drop(comparer);
+        while rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok() {}
+        assert_eq!(rx.try_recv().err(), Some(std::sync::mpsc::TryRecvError::Disconnected), "线程要结束");
+    }
 }

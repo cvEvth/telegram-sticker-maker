@@ -14,13 +14,15 @@ use tsm_core::spec::OutputMode;
 use tsm_core::tr;
 use tsm_media::encoder::{self, Encoded, Request};
 use tsm_media::sheet::{Shared, Tile};
-use tsm_media::{Cancel, cancel_flag};
+use tsm_media::{Cancel, Error, cancel_flag, upscale};
 use tsm_services::packager::{self, Item, Packaged};
+use tsm_services::upscaler;
 
 use crate::app::{App, ToastAction, post, spawn, with};
 use crate::grid::Status;
 use crate::pool::Pool;
-use crate::results::stamp_of;
+use crate::prefs::UPSCALED_DIR;
+use crate::results::{stamp_of, upscale_key};
 use crate::*;
 
 /// 改完停手这么久才去转，拖动裁切框时不会反复重来
@@ -281,6 +283,8 @@ impl App {
         let (mode, threads) = (self.settings.output_mode, self.converter.threads);
         let preset = self.settings.encode_preset;
         let stamp = self.stamps.get(&task.input_path).copied().flatten();
+        let enlarge = task.upscale && upscaler::SUPPORTED;
+        let (tool, enlarged) = (upscaler::program(&self.tool_dir()), self.data_dir.join(UPSCALED_DIR));
         self.converter.jobs.insert(key.clone(), Job { id: task.id.clone(), cancel: cancel.clone(), progress: 0.0, weight });
         self.converter.pool.run(move || {
             let now = stamp_of(&task.input_path);
@@ -304,8 +308,18 @@ impl App {
                 }
             };
             let tile = tiling.zip(shared.as_deref()).map(|(m, shared)| Tile { shared, cols: m.cols, rows: m.rows, index: part });
-            let request = Request { task: &task, mode, preset, output: &output, threads, tile };
-            let result = std::panic::catch_unwind(AssertUnwindSafe(|| encoder::encode(&request, &cancel, &mut report)));
+            let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                if !enlarge {
+                    return encoder::encode(&Request { task: &task, mode, preset, output: &output, threads, tile }, &cancel, &mut report);
+                }
+                let tool = tool.ok_or_else(|| Error::new(tr!("缺少超分组件，请关闭 AI 超分后重新开启以下载"), 0))?;
+                let plan = upscale::plan(&task, mode, tiling.map(|m| (m.cols, m.rows)));
+                let name = upscale_key(&task, stamp, plan);
+                // 放大通常比编码慢
+                let large = upscale::apply(&task, plan, &tool, &enlarged, &name, &cancel, &mut |f| report(0.6 * f, ""))?;
+                let request = Request { task: &large, mode, preset, output: &output, threads, tile };
+                encoder::encode(&request, &cancel, &mut |f, text| report(0.6 + 0.4 * f, text))
+            }));
             let result = match result {
                 Ok(Ok(done)) => Ok(done),
                 Ok(Err(e)) if e.is_cancelled() => Err(None),
