@@ -362,10 +362,22 @@ component CompareLayer {
             Slider { label: T.t("淡化"); value: CompareView.mix; moved(v) => { CompareView.mix = v; } }
             Hint { text: T.t("成品"); }
         }
+        if CompareView.mode == 3: HorizontalLayout {
+            spacing: 12px;
+            Hint { text: T.t("切换间隔"); }
+            Slider { label: T.t("切换间隔"); value: (CompareView.blink - 0.1) / 1.9; moved(v) => { CompareView.blink = round((0.1 + v * 1.9) * 20) / 20; } }
+            Hint { text: CompareView.blink + " " + T.t("秒"); min-width: 48px; horizontal-alignment: right; }
+        }
         if Inspector.is-video: HorizontalLayout {
             spacing: 12px;
             Button { icon: Inspector.playing ? Icons.pause : Icons.play; has-icon: true; tip: T.t("播放 / 暂停 (空格)"); clicked => { Inspector.toggle-play(); } }
             VerticalLayout { alignment: center; horizontal-stretch: 1; Slider { label: T.t("播放位置"); value: CompareView.at; moved(v) => { CompareView.seek(v); } } }
+            Segmented {
+                options: ["0.25×", "0.5×", "1×", "2×"];
+                current: CompareView.speed;
+                tip: T.t("播放速度");
+                selected(i) => { CompareView.set-speed(i); }
+            }
         }
     }
 }

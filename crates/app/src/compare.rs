@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, Model};
 use tsm_core::model::{Size, StickerTask};
 use tsm_media::compare::{Comparer, Pair, Request, Update};
 
@@ -95,9 +95,13 @@ impl App {
         self.main().get_layer() == Layer::Compare && self.ui.global::<CompareView>().get_mode() == DIFFERENCE
     }
 
-    pub fn sync_difference(&self) {
+    /// 对比方式、速度或弹层变了；侧栏里没有调速度的地方，总是原速
+    pub fn sync_compare(&self) {
         if let Some(c) = &self.preview.comparing {
             c.comparer.set_difference(self.wants_difference());
+            let ui = self.ui.global::<CompareView>();
+            let chosen = ui.get_speeds().row_data(ui.get_speed() as usize);
+            c.comparer.set_speed(chosen.filter(|_| self.main().get_layer() == Layer::Compare).unwrap_or(1.0));
         }
     }
 
@@ -109,7 +113,7 @@ impl App {
 
     fn open_compare(&mut self) {
         self.open_layer(Layer::Compare);
-        self.sync_difference();
+        self.sync_compare();
     }
 
     fn seek_compare(&self, at: f32) {
@@ -125,7 +129,13 @@ pub fn connect(ui: &AppWindow) {
     v.on_set_mode(|mode| {
         with(move |a| {
             a.ui.global::<CompareView>().set_mode(mode);
-            a.sync_difference();
+            a.sync_compare();
+        })
+    });
+    v.on_set_speed(|speed| {
+        with(move |a| {
+            a.ui.global::<CompareView>().set_speed(speed);
+            a.sync_compare();
         })
     });
     v.on_seek(|at| with(move |a| a.seek_compare(at)));

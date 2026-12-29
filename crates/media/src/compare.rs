@@ -45,6 +45,8 @@ pub struct Request {
 
 struct State {
     playing: bool,
+    /// 播放速度的倍数
+    speed: f64,
     difference: bool,
     seek: Option<f64>,
     /// 画面没变也要重新给一次
@@ -73,7 +75,7 @@ impl Comparer {
     /// 在后台线程里取画面，循环播放；`each` 在那个线程里调用
     pub fn open(request: Request, playing: bool, difference: bool, mut each: impl FnMut(Update) + Send + 'static) -> Self {
         let shared = Arc::new(Shared {
-            state: Mutex::new(State { playing, difference, seek: None, again: true }),
+            state: Mutex::new(State { playing, speed: 1.0, difference, seek: None, again: true }),
             wake: Condvar::new(),
             cancel: Cancel::default(),
         });
@@ -96,6 +98,10 @@ impl Comparer {
 
     pub fn set_playing(&self, on: bool) {
         self.change(|s| s.playing = on);
+    }
+
+    pub fn set_speed(&self, speed: f32) {
+        self.change(|s| s.speed = f64::from(speed.max(0.01)));
     }
 
     pub fn set_difference(&self, on: bool) {
@@ -157,7 +163,7 @@ fn run(request: &Request, shared: &Shared, each: &mut dyn FnMut(Update)) -> Resu
         let mut s = shared.state.lock();
         if s.playing && video && s.seek.is_none() && !shared.cancel.load(Ordering::Relaxed) {
             shared.wake.wait_for(&mut s, step.saturating_sub(started.elapsed()));
-            at += started.elapsed().as_secs_f64();
+            at += started.elapsed().as_secs_f64() * s.speed;
             if at >= length {
                 at %= length;
             }

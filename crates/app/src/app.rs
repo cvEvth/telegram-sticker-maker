@@ -452,7 +452,7 @@ impl App {
             self.save_settings();
         }
         self.main().set_layer(Layer::None);
-        self.sync_difference();
+        self.sync_compare();
         self.focus();
     }
 

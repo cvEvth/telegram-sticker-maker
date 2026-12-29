@@ -212,7 +212,11 @@ export global CompareView {
     in-out property <float> split: 0.5;  // 滑块分界线的位置
     in-out property <float> mix: 0.5;    // 淡化时成品占多少
     callback open();
+    in property <int> speed: 2;          // 播放速度是 speeds 里的第几个
+    out property <[float]> speeds: [0.25, 0.5, 1, 2];
+    in-out property <float> blink: 0.6;  // 闪烁时每隔几秒切换
     callback set-mode(int);
+    callback set-speed(int);
     callback seek(float);
 }
 

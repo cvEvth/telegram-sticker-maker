@@ -101,7 +101,7 @@ export component CompareStage {
         }
         if root.mode == 3: Rectangle {
             Pane { width: 100%; height: 100%; source: root.late ? CompareView.after : CompareView.before; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }
-            Timer { interval: 600ms; running: true; triggered => { root.late = !root.late; } }
+            Timer { interval: CompareView.blink * 1s; running: true; triggered => { root.late = !root.late; } }
         }
         if root.mode == 4: Rectangle {
             Pane { width: 100%; height: 100%; source: CompareView.difference; zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y; }

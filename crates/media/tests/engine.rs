@@ -646,16 +646,24 @@ fn compared_pictures_are_from_the_same_moment() {
         comparer.set_difference(true);
         assert!(next().0.unwrap().difference.is_some());
         assert!(rx.recv_timeout(std::time::Duration::from_millis(150)).is_err(), "暂停时画面不动");
-        // 播放一遍多，会从头再来
+        // 播完会从头再来；速度越快，一遍越短
         comparer.set_playing(true);
-        let begun = Instant::now();
-        let (mut last, mut wrapped) = (0.0, false);
-        while !wrapped && begun.elapsed().as_secs() < 8 {
-            let at = next().1;
-            wrapped |= at < last;
-            last = at;
-        }
-        assert!(wrapped, "{name}");
+        let lap = |speed| {
+            comparer.set_speed(speed);
+            comparer.seek(0.0);
+            let (begun, mut last) = (Instant::now(), 0.0);
+            while begun.elapsed().as_secs() < 8 {
+                let at = next().1;
+                // 前面的是定位之前就在路上的
+                if at < last && last > 0.9 && begun.elapsed().as_millis() > 200 {
+                    return begun.elapsed().as_secs_f64();
+                }
+                last = at;
+            }
+            panic!("{name} 没有从头再来");
+        };
+        let (normal, fast) = (lap(1.0), lap(3.0));
+        assert!((1.8..2.6).contains(&normal) && fast < normal * 0.6, "{name}: {normal} {fast}");
         drop(comparer);
         while rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok() {}
         assert_eq!(rx.try_recv().err(), Some(std::sync::mpsc::TryRecvError::Disconnected), "线程要结束");
