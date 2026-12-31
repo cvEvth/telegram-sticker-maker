@@ -1,8 +1,8 @@
 // 盖在主界面上的东西：菜单、提示条、完成提示、输出位置、日志、拖放提示
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons, T } from "theme.slint";
-import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Slider, Toggle, TextArea } from "widgets.slint";
-import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, Inspector, MosaicView, CompareView, LinkView } from "api.slint";
+import { Button, ButtonKind, Icon, Label, Hint, Segmented, Bar, Spinner, Slider, Toggle, TextArea, Scroll } from "widgets.slint";
+import { Menu, MenuEntry, Toasts, Main, Layer, Prefs, Inspector, MosaicView, CompareView, LinkView, UpdateView } from "api.slint";
 import { CompareStage } from "compare.slint";
 
 export component MenuLayer {
@@ -419,6 +419,57 @@ component LinkLayer {
     }
 }
 
+component UpdateLayer {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        title: T.t("软件更新");
+        dialog-width: 560px;
+        dialog-height: 480px;
+        closed => { Main.close-layer(); }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text { text: UpdateView.versions; color: Theme.accent-text; font-weight: 600; vertical-alignment: center; }
+            if UpdateView.size != "": Hint { text: UpdateView.size; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.r-md;
+            background: Theme.canvas;
+            clip: true;
+            Scroll {
+                width: 100%;
+                height: 100%;
+                pad: 14px;
+                VerticalLayout {
+                    spacing: 8px;
+                    padding-right: 6px;
+                    for line in UpdateView.changes: HorizontalLayout {
+                        spacing: 8px;
+                        if line.bullet: Text { text: "•"; color: Theme.accent-text; vertical-alignment: top; horizontal-stretch: 0; }
+                        Text { text: line.text; color: line.head ? Theme.ink : Theme.ink-2; font-weight: line.head ? 600 : 400; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+        if UpdateView.problem != "": Text { text: UpdateView.problem; color: Theme.bad; wrap: word-wrap; }
+        if UpdateView.downloading: HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Bar { value: UpdateView.progress; } }
+            Hint { text: round(UpdateView.progress * 100) + "%"; min-width: 36px; horizontal-alignment: right; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if !UpdateView.downloading && !UpdateView.ready: Button { text: T.t("跳过此版本"); kind: ButtonKind.ghost; clicked => { UpdateView.skip(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if UpdateView.downloading: Button { text: T.t("取消"); kind: ButtonKind.ghost; clicked => { UpdateView.cancel(); } }
+            if !UpdateView.downloading: Button { text: T.t("打开下载页"); kind: UpdateView.manual ? ButtonKind.primary : ButtonKind.ghost; clicked => { UpdateView.open-page(); } }
+            if !UpdateView.downloading && !UpdateView.manual: Button { text: UpdateView.ready ? T.t("重启并更新") : T.t("更新并重启"); kind: ButtonKind.primary; clicked => { UpdateView.start(); } }
+        }
+    }
+}
+
 component LogLayer {
     Dialog {
         width: 100%;
@@ -476,6 +527,7 @@ export component Layers {
     if Main.layer == Layer.mosaic: MosaicLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.compare: CompareLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.link: LinkLayer { width: 100%; height: 100%; }
+    if Main.layer == Layer.update: UpdateLayer { width: 100%; height: 100%; }
     if Main.layer == Layer.log: LogLayer { width: 100%; height: 100%; }
     ToastLayer { width: 100%; height: 100%; }
     MenuLayer { width: 100%; height: 100%; }

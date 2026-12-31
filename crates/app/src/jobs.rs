@@ -1,4 +1,4 @@
-//! 添加素材、恢复上次的列表、导入、导出、AI 识别、检查更新。都在后台线程做，界面不等。
+//! 添加素材、恢复上次的列表、导入、导出、AI 识别。都在后台线程做，界面不等。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,6 @@ use csm_services::links;
 use csm_services::list_loader::{self, LoadError};
 use csm_services::paths;
 use csm_services::sticker_list::Entry;
-use csm_services::update;
 use slint::ComponentHandle;
 
 use crate::app::{Activity, App, ToastAction, post, spawn, with};
@@ -499,34 +498,6 @@ impl App {
 
     fn show_ai_problem(&mut self, error: String) {
         self.offer(tr!("AI 识别失败: {error}", error = error), tr!("检查设置"), ToastAction::AiSettings);
-    }
-
-    // ------------------------------------------------------------ 更新
-
-    /// `asked`：用户主动点的，没有新版本也要说一声
-    pub fn check_update(&mut self, asked: bool) {
-        let prefs = self.ui.global::<Prefs>();
-        if asked {
-            prefs.set_update_note(tr!("正在检查…").into());
-        }
-        spawn("检查更新", move || {
-            let result = update::check(env!("CSM_VERSION"));
-            post(move |a| {
-                let text = match &result {
-                    Ok(Some(r)) => {
-                        a.update_url = r.page_url.clone();
-                        a.main().set_update_text(tr!("新版本 {version}", version = r.version).into());
-                        a.note(tr!("有新版本 {version}", version = r.version));
-                        tr!("有新版本 {version}，可在主界面下载", version = r.version)
-                    }
-                    Ok(None) => tr!("已是最新版本"),
-                    Err(e) => tr!("检查更新失败: {error}", error = e),
-                };
-                if asked {
-                    a.ui.global::<Prefs>().set_update_note(text.into());
-                }
-            });
-        });
     }
 }
 

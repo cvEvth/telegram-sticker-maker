@@ -101,6 +101,16 @@ git push origin v0.2.0
 
 libwebp / libvpx / opus 用 vcpkg 静态库；FFmpeg 从源码编译成共享库（版本见工作流中的 `FFMPEG_MAC_TAG`，LGPL），库的安装名为 `@rpath/…`，打包时放进 `.app/Contents/Frameworks`。工作流检查 FFmpeg 只依赖系统库和自带的库，并包含 libvpx-vp9、libwebp、libopus 编码器。更新库版本时同步修改 `packaging/macos/THIRD_PARTY_NOTICES.txt`。
 
+### 软件内更新
+
+实现见 `crates/services/src/update.rs`（查询、下载、替换）和 `crates/app/src/updates.rs`（界面）。发版时不要改动它依赖的内容：
+
+- 附件名以 `-win64-setup.exe`、`-win64.zip` 结尾，zip 内的程序名为 `cvEvthStickerMaker.exe`
+- 发布说明中有标题含「更新内容」的一节
+- GitHub 为附件生成的 SHA-256；缺少时不自动安装，只打开下载页
+
+安装版（程序旁有 `unins000.exe`）静默运行新的安装包；便携版直接替换程序文件，不动 `data` 和 `output`。调试版可设 `CSM_UPDATE_URL` 指向 `http://127.0.0.1:端口/…` 的模拟接口，走一遍完整流程；开发时的 `target` 文件夹不会被替换。
+
 ## 目录结构
 
 ```

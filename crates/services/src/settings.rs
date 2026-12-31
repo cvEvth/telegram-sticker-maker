@@ -54,6 +54,12 @@ pub struct Settings {
     /// 上次的窗口大小（逻辑像素）；0 表示用默认大小
     pub window_size: [u32; 2],
     pub window_maximized: bool,
+    /// 启动时检查更新
+    pub auto_update_check: bool,
+    /// 用户选择跳过的版本，启动时不再提醒
+    pub skipped_version: String,
+    /// 上次运行的版本，用来在更新后提示一次
+    pub last_version: String,
 }
 
 impl Default for Settings {
@@ -84,6 +90,9 @@ impl Default for Settings {
             recent_emoji: Vec::new(),
             window_size: [0, 0],
             window_maximized: false,
+            auto_update_check: true,
+            skipped_version: String::new(),
+            last_version: String::new(),
         }
     }
 }
