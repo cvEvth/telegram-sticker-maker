@@ -646,23 +646,28 @@ fn compared_pictures_are_from_the_same_moment() {
         comparer.set_difference(true);
         assert!(next().0.unwrap().difference.is_some());
         assert!(rx.recv_timeout(std::time::Duration::from_millis(150)).is_err(), "暂停时画面不动");
-        // 按进度算实际速度。机器慢时画面会跳着走，所以不能指望看到每一遍的结尾
+        // 机器忙时画面会跳着走，实际速度测不准，换算由单元测试核对；这里只看与快慢无关的
         comparer.set_playing(true);
-        let measure = |speed: f32| {
+        for speed in [1.0, 3.0] {
             comparer.set_speed(speed);
             let (mut last, begun) = (next().1, Instant::now());
-            let (mut moved, mut wrapped) = (0.0, false);
-            while begun.elapsed().as_secs_f32() < 2.4 / speed {
+            loop {
                 let at = next().1;
-                wrapped |= at < last;
-                moved += (at - last).rem_euclid(1.0);
+                if at < last {
+                    break;
+                }
                 last = at;
+                assert!(begun.elapsed().as_secs() < 30, "{name} 播完要从头再来");
             }
-            assert!(wrapped, "{name} 播完要从头再来");
-            moved * t.effective_duration() as f32 / begun.elapsed().as_secs_f32()
-        };
-        let (normal, fast) = (measure(1.0), measure(3.0));
-        assert!((0.7..1.3).contains(&normal) && (2.0..4.0).contains(&fast), "{name}: {normal} {fast}");
+        }
+        comparer.set_speed(0.01);
+        // 改速度之前算好的画面可能还在路上
+        while rx.try_recv().is_ok() {}
+        let (_, begun, first) = (next(), Instant::now(), next().1);
+        (0..4).for_each(|_| drop(next()));
+        let last = next().1;
+        let (moved, most) = ((last - first).rem_euclid(1.0) * t.effective_duration() as f32, begun.elapsed().as_secs_f32() * 0.01);
+        assert!(moved > 0.0 && moved <= most + 0.001, "{name} 要按设定的速度走: {moved} {most}");
         drop(comparer);
         while rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok() {}
         assert_eq!(rx.try_recv().err(), Some(std::sync::mpsc::TryRecvError::Disconnected), "线程要结束");
