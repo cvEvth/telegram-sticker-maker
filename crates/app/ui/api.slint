@@ -220,7 +220,25 @@ export global CompareView {
     callback seek(float);
 }
 
-export enum Layer { none, settings, done, log, output, mosaic, link, compare }
+export enum Layer { none, settings, done, log, output, mosaic, link, compare, update }
+
+export struct ChangeLine { text: string, bullet: bool, head: bool }
+
+// 软件更新
+export global UpdateView {
+    in property <string> versions;       // "0.5.0 → 0.5.1"
+    in property <string> size;
+    in property <[ChangeLine]> changes;
+    in property <bool> manual;           // 不能自动安装，只能打开下载页
+    in property <bool> downloading;
+    in property <float> progress;
+    in property <bool> ready;            // 下载好了，等着安装
+    in property <string> problem;
+    callback start();
+    callback cancel();
+    callback skip();
+    callback open-page();
+}
 
 export global Main {
     in property <int> page;              // 0 列表  1 剪辑
@@ -334,6 +352,8 @@ export global Prefs {
     callback reset-data();
     callback open-data();
     callback clear-cache();
+    in property <bool> auto-update;
+    callback set-auto-update(bool);
     callback check-update();
     callback open-log();
 }

@@ -75,7 +75,7 @@ component TopBar {
             }
         }
         Rectangle { horizontal-stretch: 1; }
-        if Main.update-text != "": Button { text: Main.update-text; icon: Icons.download; has-icon: true; checked: true; tip: T.t("打开下载页面"); clicked => { Main.open-update(); } }
+        if Main.update-text != "": Button { text: Main.update-text; icon: Icons.download; has-icon: true; checked: true; tip: T.t("查看更新内容"); clicked => { Main.open-update(); } }
         Button { icon: Icons.undo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-undo; tip: Main.undo-tip; clicked => { Main.undo(); } }
         Button { icon: Icons.redo; has-icon: true; kind: ButtonKind.ghost; enabled: Main.can-redo; tip: Main.redo-tip; clicked => { Main.redo(); } }
         Button { icon: Grid.list ? Icons.grid : Icons.list; has-icon: true; kind: ButtonKind.ghost; tip: Grid.list ? T.t("网格视图") : T.t("列表视图"); clicked => { Grid.list = !Grid.list; } }

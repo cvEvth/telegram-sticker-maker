@@ -320,6 +320,7 @@ component AboutPage {
                 Button { text: T.t("检查更新"); icon: Icons.refresh; has-icon: true; clicked => { Prefs.check-update(); } }
                 Hint { text: Prefs.update-note; }
             }
+            Toggle { text: T.t("启动时检查更新"); checked: Prefs.auto-update; toggled(on) => { Prefs.set-auto-update(on); } }
             Group {
                 title: T.t("相关链接");
                 HorizontalLayout {

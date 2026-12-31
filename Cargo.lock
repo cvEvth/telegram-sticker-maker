@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "csm-app"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "arboard",
  "chrono",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "csm-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "csm-media"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "bindgen",
  "cpal",
@@ -1111,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "csm-services"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "aes",
  "cbc",
