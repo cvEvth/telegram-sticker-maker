@@ -136,7 +136,7 @@ fn app_dir() -> Option<&'static Path> {
 }
 
 // 权限规则复杂，直接试着写一个文件最准
-fn is_writable(dir: &Path) -> bool {
+pub(crate) fn is_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".write-test-{}", std::process::id()));
     let ok = std::fs::File::create(&probe).is_ok();
     let _ = std::fs::remove_file(&probe);

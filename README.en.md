@@ -73,6 +73,8 @@ Download from [Releases](https://github.com/cvEvth/cvevth-sticker-maker/releases
 | `cvEvthStickerMaker-x.y.z-win64.zip` | Portable version; unzip and run `cvEvthStickerMaker.exe` |
 | `cvEvthStickerMaker-x.y.z-macos-arm64.dmg` | macOS version; open it and drag the app into Applications |
 
+The Windows version can update itself: when a new version is out, click the notice in the top bar to download, install and restart. Startup checks can be turned off under "Settings" → "About".
+
 Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All packages include the required runtimes.
 
 ## 🚀 Quick start

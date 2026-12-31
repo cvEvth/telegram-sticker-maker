@@ -70,6 +70,7 @@ impl App {
         p.set_ai_prompt_custom(!s.ai_prompt.is_empty());
         p.set_ai_prompt(if s.ai_prompt.is_empty() { default_prompt() } else { s.ai_prompt.clone() }.into());
         p.set_data_dir(self.data_dir.to_string_lossy().as_ref().into());
+        p.set_auto_update(s.auto_update_check);
         p.set_version(env!("CSM_VERSION").into());
     }
 
@@ -277,7 +278,6 @@ pub fn connect(ui: &AppWindow) {
     p.on_reset_data(|| with(|a| a.switch_data_dir(String::new())));
     p.on_open_data(|| with(|a| platform::open_path(&a.data_dir)));
     p.on_clear_cache(|| with(App::clear_cache));
-    p.on_check_update(|| with(|a| a.check_update(true)));
     p.on_open_log(|| with(|a| a.open_layer(Layer::Log)));
 }
 

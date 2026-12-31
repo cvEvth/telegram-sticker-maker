@@ -73,6 +73,8 @@
 | `cvEvthStickerMaker-x.y.z-win64.zip` | 便携版，解压后运行 `cvEvthStickerMaker.exe` |
 | `cvEvthStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后将程序拖入「应用程序」文件夹 |
 
+Windows 版可在软件内更新：有新版本时点击顶栏的提示，自动下载、安装并重启。可在「设置 → 关于」关闭启动时检查更新。
+
 系统要求：Windows 10 / 11 64 位；macOS 12 及以上，Apple Silicon。安装包已包含所需运行库。
 
 ## 🚀 快速上手

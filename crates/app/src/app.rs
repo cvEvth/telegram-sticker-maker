@@ -48,6 +48,7 @@ pub enum ToastAction {
     AiSettings,
     AiAll,
     UpdateTool,
+    Update,
     Log,
 }
 
@@ -90,7 +91,7 @@ pub struct App {
     pub menu: Vec<Action>,
     pub last_output: Option<PathBuf>,
     pub last_dir: Option<PathBuf>,
-    pub update_url: String,
+    pub updates: crate::updates::Updates,
     pub models: prefs::ModelList,
     /// 关键词输入框里还没添加的内容
     pub typing: crate::preview::Typing,
@@ -169,7 +170,7 @@ impl App {
             menu: Vec::new(),
             last_output: None,
             last_dir: None,
-            update_url: String::new(),
+            updates: Default::default(),
             models: prefs::ModelList::default(),
             typing: Default::default(),
             mosaic: Default::default(),
@@ -333,6 +334,7 @@ impl App {
             Some(ToastAction::Log) => self.open_layer(Layer::Log),
             Some(ToastAction::AiSettings) => self.open_settings(3),
             Some(ToastAction::UpdateTool) => self.update_tool(),
+            Some(ToastAction::Update) => self.open_update(),
             Some(ToastAction::AiAll) => self.start_ai(self.doc.tasks().iter().map(|t| t.id.clone()).collect()),
             None => {}
         }
