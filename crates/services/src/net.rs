@@ -5,16 +5,16 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use csm_core::ai_emoji::is_local_base_url;
+use csm_core::tr;
 use tempfile::NamedTempFile;
-use tsm_core::ai_emoji::is_local_base_url;
-use tsm_core::tr;
 use ureq::config::ConfigBuilder;
 use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::typestate::AgentScope;
 use ureq::{Agent, Body, Proxy};
 
-pub const USER_AGENT: &str = concat!("TelegramStickerMaker/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("cvEvthStickerMaker/", env!("CARGO_PKG_VERSION"));
 
 // Windows 的 ProxyServer 值："host:port" 或 "http=a:1;https=b:2"
 #[cfg_attr(not(windows), allow(dead_code))]

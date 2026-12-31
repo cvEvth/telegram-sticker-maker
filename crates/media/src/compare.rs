@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use csm_core::encode_plan::{canvas_size, static_content_size, video_content_size};
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::{EncodePreset, OutputMode};
+use csm_core::tr;
 use parking_lot::{Condvar, Mutex};
-use tsm_core::encode_plan::{canvas_size, static_content_size, video_content_size};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EncodePreset, OutputMode};
-use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Result};
 use crate::reader::{Options, Reader, Timed};

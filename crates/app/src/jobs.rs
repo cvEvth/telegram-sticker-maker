@@ -7,20 +7,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use csm_core::media_kinds::{MediaKind, classify, is_import_file, is_supported_media, open_file_filter};
+use csm_core::model::StickerTask;
+use csm_core::output_naming::sticker_file_name;
+use csm_core::tr;
+use csm_media::{Cancel, cancel_flag, export, probe, stills};
+use csm_services::ai::{self, AiConfig, AiEvent};
+use csm_services::exporter::{self, ExportEvent, ExportJob, ExportSettings, ExportSummary, TrimOutput};
+use csm_services::import_source;
+use csm_services::links;
+use csm_services::list_loader::{self, LoadError};
+use csm_services::paths;
+use csm_services::sticker_list::Entry;
+use csm_services::update;
 use slint::ComponentHandle;
-use tsm_core::media_kinds::{MediaKind, classify, is_import_file, is_supported_media, open_file_filter};
-use tsm_core::model::StickerTask;
-use tsm_core::output_naming::sticker_file_name;
-use tsm_core::tr;
-use tsm_media::{Cancel, cancel_flag, export, probe, stills};
-use tsm_services::ai::{self, AiConfig, AiEvent};
-use tsm_services::exporter::{self, ExportEvent, ExportJob, ExportSettings, ExportSummary, TrimOutput};
-use tsm_services::import_source;
-use tsm_services::links;
-use tsm_services::list_loader::{self, LoadError};
-use tsm_services::paths;
-use tsm_services::sticker_list::Entry;
-use tsm_services::update;
 
 use crate::app::{Activity, App, ToastAction, post, spawn, with};
 use crate::results::stamp_of;
@@ -165,7 +165,7 @@ impl App {
     pub fn paste_picture(&mut self, picture: stills::Picture) {
         let dir = self.data_dir.join(crate::prefs::PASTED_DIR);
         spawn("粘贴图片", move || {
-            let file = dir.join(format!("{}.png", tr!("粘贴的图片 {time}", time = tsm_services::now_stamp())));
+            let file = dir.join(format!("{}.png", tr!("粘贴的图片 {time}", time = csm_services::now_stamp())));
             let saved = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|()| picture.save_png(&file));
             post(move |a| match saved {
                 Ok(()) => a.add_paths(vec![file]),
@@ -510,7 +510,7 @@ impl App {
             prefs.set_update_note(tr!("正在检查…").into());
         }
         spawn("检查更新", move || {
-            let result = update::check(env!("TSM_VERSION"));
+            let result = update::check(env!("CSM_VERSION"));
             post(move |a| {
                 let text = match &result {
                     Ok(Some(r)) => {
@@ -658,7 +658,7 @@ fn load_one(entry: &Entry, base: Option<&Path>, purpose: Purpose) -> Result<Load
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tsm_services::session::SessionStore;
+    use csm_services::session::SessionStore;
 
     #[test]
     fn missing_originals_survive_every_restart() {

@@ -3,4 +3,4 @@
 # 编译链接并随程序分发的 FFmpeg（含 bin / include / lib），由 scripts/build-ffmpeg.sh 生成
 FFMPEG_ROOT = { value = "D:\\deps\\ffmpeg-slim", force = false }
 # 测试生成素材用的完整版 ffmpeg；文件不存在时用 FFMPEG_ROOT 里的
-TSM_TEST_FFMPEG = { value = "D:\\deps\\ffmpeg\\bin\\ffmpeg.exe", force = false }
+CSM_TEST_FFMPEG = { value = "D:\\deps\\ffmpeg\\bin\\ffmpeg.exe", force = false }

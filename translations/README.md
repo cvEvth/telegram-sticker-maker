@@ -9,7 +9,7 @@
 改动界面文字后运行：
 
 ```bat
-cargo test -p tsm-core --test translations
+cargo test -p csm-core --test translations
 ```
 
-会列出漏译、多余和占位符不一致的条目。设 `TSM_DUMP_STRINGS=文件` 时，同一个测试还会把全部源文导出成 JSON。
+会列出漏译、多余和占位符不一致的条目。设 `CSM_DUMP_STRINGS=文件` 时，同一个测试还会把全部源文导出成 JSON。

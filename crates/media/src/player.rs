@@ -11,8 +11,8 @@ use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use csm_core::model::Size;
 use parking_lot::{Condvar, Mutex, MutexGuard};
-use tsm_core::model::Size;
 
 use crate::audio::{Clock, Speaker};
 use crate::av::{Cancel, Frame, Graph, Pull, Result, Source};

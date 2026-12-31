@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
+use csm_core::tr;
 use sha2::{Digest, Sha256};
-use tsm_core::tr;
 
 use crate::links::{Place, Running, Step};
 use crate::net;
@@ -129,9 +129,9 @@ fn problem(errors: &str) -> String {
     if line.is_empty() { tr!("下载失败") } else { line.to_owned() }
 }
 
-/// 进度行："TSM 已下载 总大小 估计的总大小"，不知道的是 NA
+/// 进度行："CSM 已下载 总大小 估计的总大小"，不知道的是 NA
 fn fraction(line: &str) -> Option<f64> {
-    let mut n = line.strip_prefix("TSM ")?.split(' ').map(|v| v.parse::<f64>().ok());
+    let mut n = line.strip_prefix("CSM ")?.split(' ').map(|v| v.parse::<f64>().ok());
     let (done, total, estimate) = (n.next()??, n.next()?, n.next()?);
     total.or(estimate).filter(|t| *t > 0.0).map(|t| (done / t).clamp(0.0, 1.0))
 }
@@ -145,7 +145,7 @@ pub(crate) fn download(url: &str, place: &Place, cancel: &AtomicBool, emit: &dyn
         // 贴纸只有 512 像素，1080p 足够裁切；优先 H.264，剪辑时解码最快
         .args(["-f", "bv*+ba/b", "-S", "res:1080,vcodec:h264"])
         .args(["--newline", "--progress", "--progress-template"])
-        .arg("download:TSM %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s")
+        .arg("download:CSM %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s")
         .args(["--no-simulate", "--print", "after_move:FILE %(filepath)s", "-o", "%(title).60B [%(id)s].%(ext)s", "-P"])
         .arg(work.path())
         .arg("--cache-dir")
@@ -222,9 +222,9 @@ mod tests {
 
     #[test]
     fn output_lines() {
-        assert_eq!(fraction("TSM 50 200 NA"), Some(0.25));
-        assert_eq!(fraction("TSM 50 NA 100.0"), Some(0.5));
-        assert_eq!(fraction("TSM 50 NA NA"), None);
+        assert_eq!(fraction("CSM 50 200 NA"), Some(0.25));
+        assert_eq!(fraction("CSM 50 NA 100.0"), Some(0.5));
+        assert_eq!(fraction("CSM 50 NA NA"), None);
         assert_eq!(fraction("[download] 50%"), None);
         let text = "WARNING: x\nERROR: [Foo] 1: Broken; please report this issue on  https://github.com/yt-dlp\n";
         assert_eq!(problem(text), "[Foo] 1: Broken");

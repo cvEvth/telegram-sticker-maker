@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tsm_core::model::StickerTask;
-use tsm_core::tr;
+use csm_core::model::StickerTask;
+use csm_core::tr;
 
 use crate::sticker_list::{self, Entry, Kind, WriteOptions};
 

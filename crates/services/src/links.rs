@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use csm_core::media_kinds::is_supported_media;
+use csm_core::output_naming::unique_file_name;
+use csm_core::tr;
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
-use tsm_core::media_kinds::is_supported_media;
-use tsm_core::output_naming::unique_file_name;
-use tsm_core::tr;
 
 use crate::net::{PARALLEL, PART};
 use crate::packs::{self, Pack};
@@ -773,7 +773,7 @@ pub(crate) mod tests {
         assert_eq!(get().0, Err("HTTP 403".to_owned()));
     }
 
-    /// 连真实网站，默认不运行；怀疑接口变了时：cargo test -p tsm-services -- --ignored --nocapture real_sites
+    /// 连真实网站，默认不运行；怀疑接口变了时：cargo test -p csm-services -- --ignored --nocapture real_sites
     #[test]
     #[ignore = "需要联网"]
     fn real_sites() {

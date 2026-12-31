@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
+use csm_core::model::StickerTask;
+use csm_core::mosaic::{self, Mosaic, TILE_EMOJI, area_of};
+use csm_core::spec::{EMOJI_SIDE, OutputMode};
+use csm_core::tr;
+use csm_media::{cancel_flag, stills};
 use slint::ComponentHandle;
-use tsm_core::model::StickerTask;
-use tsm_core::mosaic::{self, Mosaic, TILE_EMOJI, area_of};
-use tsm_core::spec::{EMOJI_SIDE, OutputMode};
-use tsm_core::tr;
-use tsm_media::{cancel_flag, stills};
 
 use crate::app::{App, post, spawn, with};
 use crate::grid::to_image;
@@ -148,7 +148,7 @@ pub fn connect(ui: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tsm_core::model::MediaInfo;
+    use csm_core::model::MediaInfo;
 
     #[test]
     fn rows_follow_each_picture_unless_chosen() {

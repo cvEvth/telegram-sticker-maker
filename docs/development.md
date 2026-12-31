@@ -12,7 +12,7 @@
 | Rust 1.101 或更新 | `rustup toolchain install stable` |
 | Visual Studio 2022 或更新的 Build Tools | 勾选「使用 C++ 的桌面开发」；macOS 为 Xcode Command Line Tools |
 | 精简版 FFmpeg 8.1 | 由 `scripts/build-ffmpeg.sh` 编译，见下文；`FFMPEG_ROOT` 指向输出目录，默认 `D:\deps\ffmpeg-slim` |
-| 完整版 FFmpeg 8.1 | 测试用它生成素材：[BtbN 构建](https://github.com/BtbN/FFmpeg-Builds/releases) 的 `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip`；`TSM_TEST_FFMPEG` 指向其中的 `ffmpeg.exe`，默认 `D:\deps\ffmpeg\bin\ffmpeg.exe` |
+| 完整版 FFmpeg 8.1 | 测试用它生成素材：[BtbN 构建](https://github.com/BtbN/FFmpeg-Builds/releases) 的 `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip`；`CSM_TEST_FFMPEG` 指向其中的 `ffmpeg.exe`，默认 `D:\deps\ffmpeg\bin\ffmpeg.exe` |
 | Inno Setup 6（可选） | 仅打安装程序时需要；`ISCC` 指向 `ISCC.exe` |
 | Python 3（可选） | 仅打包时收集第三方许可证需要 |
 
@@ -32,19 +32,19 @@ scripts/build-ffmpeg.sh /d/deps/ffmpeg-slim
 ## 构建与测试
 
 ```bat
-cargo run -p tsm-app              :: 编译并运行
+cargo run -p csm-app              :: 编译并运行
 cargo test --workspace            :: 全部测试
 cargo clippy --workspace --all-targets
-cargo build --release -p tsm-app
+cargo build --release -p csm-app
 ```
 
-编译时会把 FFmpeg 的 DLL 链接到程序旁边，`target\debug\TelegramStickerMaker.exe` 可直接运行。
+编译时会把 FFmpeg 的 DLL 链接到程序旁边，`target\debug\cvEvthStickerMaker.exe` 可直接运行。
 
 测试用完整版 FFmpeg 现场生成素材，再用精简版读取和转换，覆盖规则、转换、播放、导入导出、AI 请求和链接导入（本机模拟接口）、译文是否齐全。
 
 ### 用脚本操作真实界面
 
-调试版设环境变量 `TSM_SCRIPT=脚本文件` 后，会按脚本点击、拖动、输入和截图，命令见 `crates/app/src/script.rs`。务必同时设 `TSM_CONFIG_DIR` 指向临时目录：这样不会碰到真实的设置和列表，密钥也只放在内存里。
+调试版设环境变量 `CSM_SCRIPT=脚本文件` 后，会按脚本点击、拖动、输入和截图，命令见 `crates/app/src/script.rs`。务必同时设 `CSM_CONFIG_DIR` 指向临时目录：这样不会碰到真实的设置和列表，密钥也只放在内存里。
 
 ```
 size 1280 800
@@ -63,12 +63,12 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 在 `dist\` 下生成：
 
-- `TelegramStickerMaker-<版本>-win64.zip`：便携版，含 FFmpeg、VC++ 运行库与第三方许可证
-- `TelegramStickerMaker-<版本>-win64-setup.exe`：Inno Setup 安装程序，默认按当前用户安装，无需管理员权限；找不到 `ISCC.exe` 时跳过
+- `cvEvthStickerMaker-<版本>-win64.zip`：便携版，含 FFmpeg、VC++ 运行库与第三方许可证
+- `cvEvthStickerMaker-<版本>-win64-setup.exe`：Inno Setup 安装程序，默认按当前用户安装，无需管理员权限；找不到 `ISCC.exe` 时跳过
 
-版本号取自 `Cargo.toml`，可用环境变量 `TSM_VERSION` 覆盖。
+版本号取自 `Cargo.toml`，可用环境变量 `CSM_VERSION` 覆盖。
 
-macOS 用 `scripts/package-macos.sh` 生成 `dist/TelegramStickerMaker-<版本>-macos-<arch>.dmg`，需要 `FFMPEG_ROOT` 指向 FFmpeg 共享库（编译参数见 `.github/workflows/macos.yml`）。只做 ad-hoc 签名，不做公证：在其他 Mac 上首次打开会提示「无法验证开发者」，处理方法见 README 常见问题。
+macOS 用 `scripts/package-macos.sh` 生成 `dist/cvEvthStickerMaker-<版本>-macos-<arch>.dmg`，需要 `FFMPEG_ROOT` 指向 FFmpeg 共享库（编译参数见 `.github/workflows/macos.yml`）。只做 ad-hoc 签名，不做公证：在其他 Mac 上首次打开会提示「无法验证开发者」，处理方法见 README 常见问题。
 
 ## 发版
 
@@ -145,7 +145,7 @@ docs/         开发文档与 README 截图
 - 组件不随程序分发，由 `services/src/upscaler.rs` 下载固定版本并核对写在代码里的 SHA-256。换版本时同步修改校验值，并重新对比画面
 - 放大后的素材缓存在数据目录的 `upscaled` 文件夹，最多 1 GB；改圆角、换平台（倍数不变时）不用重新放大。换模型或参数时要改 `app/src/results.rs` 的 `upscale_key`，并把 `ENGINE` 加一
 - 没有可用的 Vulkan 显卡时组件自动改用 CPU，约慢 4 倍
-- 测试需要真正的组件：设 `TSM_TEST_UPSCALER` 指向 `realcugan-ncnn-vulkan.exe`，不设时跳过
+- 测试需要真正的组件：设 `CSM_TEST_UPSCALER` 指向 `realcugan-ncnn-vulkan.exe`，不设时跳过
 
 ## 从链接导入
 
@@ -153,12 +153,12 @@ docs/         开发文档与 README 截图
 
 - yt-dlp 不随程序分发。用到时从 GitHub 最新的 Release 下载到数据目录的 `tools` 文件夹，与同一 Release 的 `SHA2-256SUMS` 核对
 - 程序发出的请求使用自己的 User-Agent。yt-dlp 默认冒充浏览器，会被 B 站拦截，因此下载 B 站视频时也替换为它
-- pixiv 动图是一组 JPEG 和各帧时长，由 `tsm_media::export::join_frames` 原样封装成 MKV
+- pixiv 动图是一组 JPEG 和各帧时长，由 `csm_media::export::join_frames` 原样封装成 MKV
 - 贴纸包用各平台免登录的接口：先取清单，再由 `links::in_parallel` 同时下载 6 张，按原顺序添加
 - Signal 贴纸包是加密的，密钥在分享链接的 `#` 之后，只在本机使用，不会发送出去；signalstickers.org 的页面链接不含密钥，从它的公开目录中查
 - `b23.tv`、`lin.ee` 短链接先查出实际地址再识别
-- 测试使用本机模拟接口。怀疑网站接口有变时，运行 `cargo test -p tsm-services -- --ignored --nocapture real_sites` 访问真实网站
+- 测试使用本机模拟接口。怀疑网站接口有变时，运行 `cargo test -p csm-services -- --ignored --nocapture real_sites` 访问真实网站
 
 ## 界面翻译
 
-界面文字以简体中文写在代码中：Rust 用 `tr!("已添加 {n} 张", n = 3)`，Slint 用 `T.t("添加")`。译文在 `translations/en.json`、`ru.json`，漏译或占位符不一致时 `cargo test -p tsm-core` 会报错并列出具体条目，详见 [translations/README.md](../translations/README.md)。
+界面文字以简体中文写在代码中：Rust 用 `tr!("已添加 {n} 张", n = 3)`，Slint 用 `T.t("添加")`。译文在 `translations/en.json`、`ru.json`，漏译或占位符不一致时 `cargo test -p csm-core` 会报错并列出具体条目，详见 [translations/README.md](../translations/README.md)。

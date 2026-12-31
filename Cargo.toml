@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.4"
+version = "0.5.0"
 edition = "2024"
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
-tsm-core = { path = "crates/core" }
-tsm-media = { path = "crates/media" }
-tsm-services = { path = "crates/services" }
+csm-core = { path = "crates/core" }
+csm-media = { path = "crates/media" }
+csm-services = { path = "crates/services" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 parking_lot = "0.12"
@@ -38,10 +38,10 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
-[profile.release.package.tsm-core]
+[profile.release.package.csm-core]
 opt-level = 3
 
-[profile.release.package.tsm-media]
+[profile.release.package.csm-media]
 opt-level = 3
 
 [profile.release.package.libwebp-sys2]

@@ -27,12 +27,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use csm_core::tr;
+use csm_services::paths;
+use csm_services::secrets::{KeyringStore, MemoryStore, SecretStore};
+use csm_services::settings::Settings;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{CloseRequestResponse, ComponentHandle, LogicalSize, Timer};
-use tsm_core::tr;
-use tsm_services::paths;
-use tsm_services::secrets::{KeyringStore, MemoryStore, SecretStore};
-use tsm_services::settings::Settings;
 
 use app::{App, with};
 
@@ -40,10 +40,10 @@ fn main() {
     let config_dir = paths::config_dir();
     start_log(&config_dir);
     platform::prefer_ui_thread();
-    tsm_media::av::init();
+    csm_media::av::init();
 
     // 指定了配置目录说明在测试，不去碰系统凭据库
-    let testing = std::env::var_os("TSM_CONFIG_DIR").is_some();
+    let testing = std::env::var_os("CSM_CONFIG_DIR").is_some();
     let secrets: Arc<dyn SecretStore> = if testing { Arc::new(MemoryStore::default()) } else { Arc::new(KeyringStore) };
     let loaded = Settings::load(&config_dir, &*secrets);
 
@@ -54,13 +54,13 @@ fn main() {
             log::error!("界面启动失败: {e}");
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
-                .set_title("Telegram Sticker Maker")
+                .set_title("cvEvth Sticker Maker")
                 .set_description(tr!("界面启动失败，请更新显卡驱动后重试。\n{error}", error = e))
                 .show();
             return;
         }
     };
-    ui.global::<T>().on_lookup(|text, _| tsm_core::i18n::translate(&text, &[]).into());
+    ui.global::<T>().on_lookup(|text, _| csm_core::i18n::translate(&text, &[]).into());
     ui.global::<Theme>().set_motion(platform::wants_motion());
     connect(&ui);
 
@@ -135,7 +135,7 @@ fn connect(ui: &AppWindow) {
     m.on_copy_log(|| {
         with(|a| {
             let copied = arboard::Clipboard::new().and_then(|mut c| c.set_text(a.log_text())).is_ok();
-            a.toast(if copied { tsm_core::tr!("已复制") } else { tsm_core::tr!("复制失败") });
+            a.toast(if copied { csm_core::tr!("已复制") } else { csm_core::tr!("复制失败") });
         })
     });
 }
@@ -192,7 +192,7 @@ fn start_log(dir: &Path) {
     impl log::Log for FileLog {
         fn enabled(&self, m: &log::Metadata) -> bool {
             // 图形库等第三方的提醒对用户没用，只记它们的错误
-            let ours = m.target().starts_with("tsm") || m.target().starts_with("Telegram");
+            let ours = m.target().starts_with("csm") || m.target().starts_with("cvEvth");
             m.level() <= if ours { log::Level::Info } else { log::Level::Error }
         }
         fn log(&self, r: &log::Record) {

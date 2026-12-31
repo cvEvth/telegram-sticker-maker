@@ -3,6 +3,11 @@
 发版前在这里加一节 `## vX.Y.Z`（与要推送的标签一致），列出这一版的改动。
 自动发版时会把对应的一节放到 GitHub Release 说明的「更新内容」里；没写时改为列出上一版以来的提交标题。
 
+## v0.5.0
+
+- 调整：软件改名为 cvEvth Sticker Maker（原名 Telegram Sticker Maker），程序、安装包和 GitHub 仓库的名称同步更改
+- 说明：首次启动时自动迁移原有的设置、列表和 AI 密钥。安装版直接覆盖安装；便携版的程序文件名改为 `cvEvthStickerMaker.exe`；macOS 版安装后需手动删除旧的 `TelegramStickerMaker.app`
+
 ## v0.4.4
 
 - 新增：AI 超分（Windows），放大并修复动漫小图、模糊图，静态图和动图均可；实拍会丢失纹理，不建议使用。选中贴纸后在右侧开启，可批量设置；组件 Real-CUGAN 约 46 MB，首次开启时经确认后从 GitHub 获取，画面只在本机处理

@@ -44,7 +44,7 @@ jobs:
                elseif ($env:GITHUB_EVENT_NAME -eq 'pull_request') { [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(\d+\.\d+\.\d+)"').Groups[1].Value }
                else { '${{ inputs.version }}' }
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$v' (expected x.y.z)" }
-          "TSM_VERSION=$v" >> $env:GITHUB_ENV
+          "CSM_VERSION=$v" >> $env:GITHUB_ENV
           Write-Host "Version $v"
 
       - name: Set up Rust
@@ -103,7 +103,7 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
           $dir = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1).FullName
           & "$dir\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
-          "TSM_TEST_FFMPEG=$dir\bin\ffmpeg.exe" >> $env:GITHUB_ENV
+          "CSM_TEST_FFMPEG=$dir\bin\ffmpeg.exe" >> $env:GITHUB_ENV
 
       - name: Set up Inno Setup
         shell: pwsh
@@ -120,7 +120,7 @@ jobs:
         run: cargo test --locked --workspace
 
       - name: Build
-        run: cargo build --locked --release -p tsm-app
+        run: cargo build --locked --release -p csm-app
 
       - name: Package
         shell: pwsh
@@ -150,7 +150,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
           elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
           else v='${{ inputs.version }}'; fi
-          echo "TSM_VERSION=$v" >> "$GITHUB_ENV"
+          echo "CSM_VERSION=$v" >> "$GITHUB_ENV"
 
       - name: Download packages
         uses: actions/download-artifact@v4
@@ -167,7 +167,7 @@ jobs:
           # 更新内容：CHANGELOG.md 里对应版本的一节；没写时列出上一个标签以来的提交标题
           $changelog = Get-Content CHANGELOG.md -Raw -Encoding UTF8
           # (?![\d.])：v0.1.1 不会误配 v0.1.10
-          $pattern = '(?ms)^## v' + [regex]::Escape($env:TSM_VERSION) + '(?![\d.])[^\n]*\n(.*?)(?=^## |\z)'
+          $pattern = '(?ms)^## v' + [regex]::Escape($env:CSM_VERSION) + '(?![\d.])[^\n]*\n(.*?)(?=^## |\z)'
           if ($changelog -match $pattern -and $Matches[1].Trim()) {
             $changes = $Matches[1].Trim()
             Write-Host "Changes from CHANGELOG.md"
@@ -176,9 +176,9 @@ jobs:
             $range = if ($prev) { "$prev..HEAD" } else { 'HEAD' }
             $changes = (git log $range --no-merges --format='- %s') -join "`n"
             if (-not $changes) { $changes = '- 无' }
-            Write-Host "CHANGELOG.md has no section for v$env:TSM_VERSION; listing commits in $range"
+            Write-Host "CHANGELOG.md has no section for v$env:CSM_VERSION; listing commits in $range"
           }
-          $notes = (Get-Content packaging/release-notes.md -Raw -Encoding UTF8).Replace('{{VERSION}}', $env:TSM_VERSION).Replace('{{CHANGES}}', $changes)
+          $notes = (Get-Content packaging/release-notes.md -Raw -Encoding UTF8).Replace('{{VERSION}}', $env:CSM_VERSION).Replace('{{CHANGES}}', $changes)
           $fence = '```'
           $notes += "`n## 🔐 SHA-256`n`n$fence`n" + ($sums -join "`n") + "`n$fence`n"
           Set-Content dist/release-notes.md $notes -Encoding UTF8
@@ -186,7 +186,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TelegramStickerMaker-${{ env.TSM_VERSION }}
+          name: cvEvthStickerMaker-${{ env.CSM_VERSION }}
           path: |
             dist/*.exe
             dist/*.zip

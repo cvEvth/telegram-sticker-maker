@@ -1,6 +1,6 @@
 //! 检查译文是否齐全：漏译、多余条目、占位符不一致都会报出来。
 //!
-//! 设环境变量 `TSM_DUMP_STRINGS=文件` 时，把全部源文连同所在文件写成 JSON，方便翻译。
+//! 设环境变量 `CSM_DUMP_STRINGS=文件` 时，把全部源文连同所在文件写成 JSON，方便翻译。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -132,7 +132,7 @@ fn russian_is_complete() {
 fn dump() {
     let sources = sources();
     assert!(sources.len() > 200, "只找到 {} 条，扫描规则可能失效了", sources.len());
-    if let Some(path) = std::env::var_os("TSM_DUMP_STRINGS") {
+    if let Some(path) = std::env::var_os("CSM_DUMP_STRINGS") {
         std::fs::write(path, serde_json::to_string_pretty(&sources).unwrap()).unwrap();
     }
 }

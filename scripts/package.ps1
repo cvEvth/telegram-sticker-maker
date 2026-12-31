@@ -1,5 +1,5 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-SkipBuild] [-SkipInstaller]
-# Builds the release exe, assembles <target>\package\TelegramStickerMaker-<version>-win64\ (exe, FFmpeg, VC++
+# Builds the release exe, assembles <target>\package\cvEvthStickerMaker-<version>-win64\ (exe, FFmpeg, VC++
 # runtime DLLs, licenses), zips it into dist\, and builds the Inno Setup installer when ISCC is found.
 # The unpacked copy in dist\ is only updated in place: when run from there, the app keeps its data in it.
 # NOTE: keep this file ASCII-only; Windows PowerShell 5.1 reads BOM-less files with the ANSI code page.
@@ -11,15 +11,15 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# ---- version: TSM_VERSION (set by the release workflow from the tag), else the one in Cargo.toml
-if ($env:TSM_VERSION) {
-    $version = $env:TSM_VERSION
+# ---- version: CSM_VERSION (set by the release workflow from the tag), else the one in Cargo.toml
+if ($env:CSM_VERSION) {
+    $version = $env:CSM_VERSION
 } else {
     if ((Get-Content (Join-Path $root 'Cargo.toml') -Raw) -notmatch '(?m)^version = "(\d+\.\d+\.\d+)"') { throw 'Cannot find the version in Cargo.toml' }
     $version = $Matches[1]
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$version' (expected x.y.z)" }
-$name = "TelegramStickerMaker-$version-win64"
+$name = "cvEvthStickerMaker-$version-win64"
 Write-Host "[package] version $version"
 
 # ---- FFmpeg: the small build made by scripts\build-ffmpeg.sh; the exe must be linked against the same one
@@ -30,11 +30,11 @@ if (-not (Test-Path $ffmpegLicenses)) { throw "$ffmpegRoot was not built by scri
 
 # ---- release build
 if (-not $SkipBuild) {
-    & cargo build --release --locked -p tsm-app
+    & cargo build --release --locked -p csm-app
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
 }
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
-$exe = Join-Path $targetDir 'release\TelegramStickerMaker.exe'
+$exe = Join-Path $targetDir 'release\cvEvthStickerMaker.exe'
 if (-not (Test-Path $exe)) { throw "Release build not found: $exe" }
 
 # ---- stage files

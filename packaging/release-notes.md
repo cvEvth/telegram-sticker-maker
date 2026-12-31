@@ -8,8 +8,8 @@ Telegram 贴纸批量制作工具：将视频、动图和图片转换为符合 T
 
 | 文件 | 说明 |
 |---|---|
-| `TelegramStickerMaker-{{VERSION}}-win64-setup.exe` | 安装程序，默认安装到当前用户，无需管理员权限 |
-| `TelegramStickerMaker-{{VERSION}}-win64.zip` | 便携版，解压后运行 `TelegramStickerMaker.exe` |
+| `cvEvthStickerMaker-{{VERSION}}-win64-setup.exe` | 安装程序，默认安装到当前用户，无需管理员权限 |
+| `cvEvthStickerMaker-{{VERSION}}-win64.zip` | 便携版，解压后运行 `cvEvthStickerMaker.exe` |
 
 系统要求：Windows 10 / 11 64 位。两个包均包含 VC++ 运行库。
 

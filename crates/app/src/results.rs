@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::{EncodePreset, OutputMode};
+use csm_media::encoder::Encoded;
+use csm_media::upscale::Plan;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EncodePreset, OutputMode};
-use tsm_media::encoder::Encoded;
-use tsm_media::upscale::Plan;
 
 /// 编码规则变化时加一，旧结果自动失效
 const ENGINE: u32 = 6;
@@ -175,7 +175,7 @@ impl ResultCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tsm_core::model::{MediaInfo, Rect};
+    use csm_core::model::{MediaInfo, Rect};
 
     fn task() -> StickerTask {
         let info = MediaInfo { is_video: true, width: 100, height: 100, duration: 5.0, ..Default::default() };

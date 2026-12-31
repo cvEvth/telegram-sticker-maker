@@ -1,13 +1,13 @@
 //! 设置页。改动立即生效并保存。
 
+use csm_core::ai_emoji::{default_prompt, filter_models};
+use csm_core::crop_math::aspect_label;
+use csm_core::format::{format_bytes, parse_timecode};
+use csm_core::spec::{CropAspect, EncodePreset};
+use csm_core::tr;
+use csm_services::ai::{AiConfig, list_models, validate};
+use csm_services::paths;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tsm_core::ai_emoji::{default_prompt, filter_models};
-use tsm_core::crop_math::aspect_label;
-use tsm_core::format::{format_bytes, parse_timecode};
-use tsm_core::spec::{CropAspect, EncodePreset};
-use tsm_core::tr;
-use tsm_services::ai::{AiConfig, list_models, validate};
-use tsm_services::paths;
 
 use crate::app::{App, post, spawn, with};
 use crate::*;
@@ -70,11 +70,11 @@ impl App {
         p.set_ai_prompt_custom(!s.ai_prompt.is_empty());
         p.set_ai_prompt(if s.ai_prompt.is_empty() { default_prompt() } else { s.ai_prompt.clone() }.into());
         p.set_data_dir(self.data_dir.to_string_lossy().as_ref().into());
-        p.set_version(env!("TSM_VERSION").into());
+        p.set_version(env!("CSM_VERSION").into());
     }
 
     /// 改一项设置：保存并刷新界面
-    pub fn set(&mut self, change: impl FnOnce(&mut tsm_services::settings::Settings)) {
+    pub fn set(&mut self, change: impl FnOnce(&mut csm_services::settings::Settings)) {
         change(&mut self.settings);
         self.settings.sanitize();
         self.sync_prefs();

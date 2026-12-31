@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
+use csm_core::model::{Rect, StickerTask};
+use csm_core::{keywords, tr};
 use serde_json::{Map, Value, json};
-use tsm_core::model::{Rect, StickerTask};
-use tsm_core::{keywords, tr};
 
 pub const KIND: &str = "sticker_maker_list";
 pub const VERSION: i32 = 1;

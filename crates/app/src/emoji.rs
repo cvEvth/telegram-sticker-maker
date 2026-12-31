@@ -3,9 +3,9 @@
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use csm_core::ai_emoji::MAX_EMOJI_CHARS;
+use csm_core::tr;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tsm_core::ai_emoji::MAX_EMOJI_CHARS;
-use tsm_core::tr;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::app::{App, strings, with};
@@ -213,7 +213,7 @@ pub fn connect(ui: &AppWindow) {
 
 #[cfg(test)]
 mod tests {
-    use tsm_core::ai_emoji::extract_emoji;
+    use csm_core::ai_emoji::extract_emoji;
 
     use super::*;
 
@@ -235,8 +235,8 @@ mod tests {
 
     #[test]
     fn ai_choices_are_in_the_panel() {
-        assert!(table().iter().any(|e| e.symbol == tsm_core::mosaic::TILE_EMOJI));
-        let missing: Vec<&str> = tsm_core::ai_emoji::choices().filter(|c| !table().iter().any(|e| e.symbol == *c)).collect();
+        assert!(table().iter().any(|e| e.symbol == csm_core::mosaic::TILE_EMOJI));
+        let missing: Vec<&str> = csm_core::ai_emoji::choices().filter(|c| !table().iter().any(|e| e.symbol == *c)).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
 

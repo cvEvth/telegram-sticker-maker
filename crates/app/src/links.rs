@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
+use csm_core::tr;
+use csm_media::export;
+use csm_services::links::{self, Link, Place};
+use csm_services::ytdlp;
 use slint::ComponentHandle;
-use tsm_core::tr;
-use tsm_media::export;
-use tsm_services::links::{self, Link, Place};
-use tsm_services::ytdlp;
 
 use crate::app::{App, ToastAction, post, spawn, with};
 use crate::prefs::{LINKS_DIR, TOOLS_DIR};

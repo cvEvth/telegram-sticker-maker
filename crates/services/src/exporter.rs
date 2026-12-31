@@ -7,9 +7,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tsm_core::model::StickerTask;
-use tsm_core::output_naming::{timestamped_name, unique_file_name, unique_name};
-use tsm_core::tr;
+use csm_core::model::StickerTask;
+use csm_core::output_naming::{timestamped_name, unique_file_name, unique_name};
+use csm_core::tr;
 
 use crate::sticker_list::{self, WriteOptions};
 use crate::{absolute_slashed, import_source, native, packager, zip_io};
@@ -291,7 +291,7 @@ pub fn export_trimmed(
 mod tests {
     use std::cell::RefCell;
 
-    use tsm_core::model::{MediaInfo, Rect};
+    use csm_core::model::{MediaInfo, Rect};
 
     use super::*;
     use crate::list_loader;

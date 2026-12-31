@@ -6,8 +6,8 @@ use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tsm_core::model::Size;
-use tsm_core::{tr, tr_key};
+use csm_core::model::Size;
+use csm_core::{tr, tr_key};
 
 use crate::ffi::*;
 
@@ -46,7 +46,7 @@ impl std::fmt::Display for Error {
             -28 => tr!("磁盘空间不足"),
             _ => String::new(),
         };
-        let what = tsm_core::i18n::translate(&self.what, &[]);
+        let what = csm_core::i18n::translate(&self.what, &[]);
         if !plain.is_empty() {
             return write!(f, "{what}: {plain}");
         }

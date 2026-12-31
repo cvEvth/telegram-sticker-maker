@@ -5,9 +5,9 @@ fn main() {
     slint_build::compile_with_config("ui/app.slint", config).expect("界面文件编译失败");
 
     // 发版时用标签里的版本号，平时用 Cargo.toml 里的
-    println!("cargo:rerun-if-env-changed=TSM_VERSION");
-    let version = env::var("TSM_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
-    println!("cargo:rustc-env=TSM_VERSION={version}");
+    println!("cargo:rerun-if-env-changed=CSM_VERSION");
+    let version = env::var("CSM_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
+    println!("cargo:rustc-env=CSM_VERSION={version}");
 
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("windows") => windows_resource(&version),
@@ -34,11 +34,11 @@ fn windows_resource(version: &str) {
     let mut resource = winresource::WindowsResource::new();
     resource
         .set_icon("../../resources/icons/app.ico")
-        .set("ProductName", "Telegram Sticker Maker")
-        .set("FileDescription", "Telegram Sticker Maker")
+        .set("ProductName", "cvEvth Sticker Maker")
+        .set("FileDescription", "cvEvth Sticker Maker")
         .set("CompanyName", "cvEvth")
-        .set("InternalName", "TelegramStickerMaker")
-        .set("OriginalFilename", "TelegramStickerMaker.exe")
+        .set("InternalName", "cvEvthStickerMaker")
+        .set("OriginalFilename", "cvEvthStickerMaker.exe")
         .set("LegalCopyright", "GPL-3.0")
         .set("FileVersion", version)
         .set("ProductVersion", version)

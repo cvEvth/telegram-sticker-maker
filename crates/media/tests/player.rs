@@ -8,9 +8,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use common::{file, luma_index};
-use tsm_core::model::Size;
-use tsm_media::player::{Player, Update};
-use tsm_media::probe::probe;
+use csm_core::model::Size;
+use csm_media::player::{Player, Update};
+use csm_media::probe::probe;
 
 struct Watch {
     player: Player,

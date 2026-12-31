@@ -1,7 +1,7 @@
 //! 写 GIF 和 APNG。相邻两帧只存变化的部分，还可以用看不太出来的误差换更小的体积。
 
-use tsm_core::model::Size;
-use tsm_core::tr;
+use csm_core::model::Size;
+use csm_core::tr;
 
 use crate::av::{Error, Result};
 use crate::palette::{Palette, Pixel, unpremultiply};

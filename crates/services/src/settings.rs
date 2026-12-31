@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use csm_core::spec::{CropAspect, EncodePreset, OutputMode};
+use csm_core::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tsm_core::spec::{CropAspect, EncodePreset, OutputMode};
-use tsm_core::tr;
 
 use crate::secrets::SecretStore;
 
@@ -180,6 +180,7 @@ impl Settings {
 
     /// 启动时确定数据目录；默认位置变了就把上次的列表带过去
     pub fn open_data_dir(&mut self, config_dir: &Path) -> PathBuf {
+        crate::paths::adopt_old_data_dir(&self.data_dir);
         let dir = self.resolved_data_dir(config_dir);
         if self.data_dir.trim().is_empty() {
             let last = if self.last_data_dir.is_empty() { config_dir.to_path_buf() } else { PathBuf::from(&self.last_data_dir) };
@@ -187,6 +188,7 @@ impl Settings {
                 log::warn!("上次的列表没能带到 {}: {e}", dir.display());
             }
         }
+        crate::paths::follow_config_move(&dir, config_dir);
         self.last_data_dir = dir.to_string_lossy().into_owned();
         dir
     }

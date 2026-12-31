@@ -132,8 +132,8 @@ pub fn open_url(url: &str) {
     imp::open(url.as_ref());
 }
 
-pub fn system_language() -> tsm_core::i18n::Lang {
-    tsm_core::i18n::Lang::from_locale(&locale())
+pub fn system_language() -> csm_core::i18n::Lang {
+    csm_core::i18n::Lang::from_locale(&locale())
 }
 
 #[cfg(windows)]

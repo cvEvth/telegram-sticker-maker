@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use tsm_core::format::normalize_frame_rate;
-use tsm_core::image_headers;
-use tsm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
-use tsm_core::model::MediaInfo;
-use tsm_core::tr;
+use csm_core::format::normalize_frame_rate;
+use csm_core::image_headers;
+use csm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
+use csm_core::model::MediaInfo;
+use csm_core::tr;
 
 use crate::av::Input;
 use crate::reader::load_still;
