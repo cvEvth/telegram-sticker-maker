@@ -1059,6 +1059,80 @@ dependencies = [
 ]
 
 [[package]]
+name = "csm-app"
+version = "0.5.0"
+dependencies = [
+ "arboard",
+ "chrono",
+ "csm-core",
+ "csm-media",
+ "csm-services",
+ "log",
+ "parking_lot",
+ "rfd",
+ "serde",
+ "serde_json",
+ "sha1",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "unicode-segmentation",
+ "uuid",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "csm-core"
+version = "0.5.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+ "uuid",
+]
+
+[[package]]
+name = "csm-media"
+version = "0.5.0"
+dependencies = [
+ "bindgen",
+ "cpal",
+ "csm-core",
+ "gif",
+ "image",
+ "libwebp-sys2 0.2.0",
+ "log",
+ "parking_lot",
+ "png",
+ "tempfile",
+]
+
+[[package]]
+name = "csm-services"
+version = "0.5.0"
+dependencies = [
+ "aes",
+ "cbc",
+ "chrono",
+ "csm-core",
+ "dirs",
+ "hmac",
+ "keyring",
+ "log",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "ureq",
+ "winreg",
+ "zip",
+]
+
+[[package]]
 name = "ctor"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5292,80 +5366,6 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
-
-[[package]]
-name = "tsm-app"
-version = "0.4.4"
-dependencies = [
- "arboard",
- "chrono",
- "log",
- "parking_lot",
- "rfd",
- "serde",
- "serde_json",
- "sha1",
- "slint",
- "slint-build",
- "tempfile",
- "tsm-core",
- "tsm-media",
- "tsm-services",
- "unicode-segmentation",
- "uuid",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "tsm-core"
-version = "0.4.4"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "unicode-segmentation",
- "uuid",
-]
-
-[[package]]
-name = "tsm-media"
-version = "0.4.4"
-dependencies = [
- "bindgen",
- "cpal",
- "gif",
- "image",
- "libwebp-sys2 0.2.0",
- "log",
- "parking_lot",
- "png",
- "tempfile",
- "tsm-core",
-]
-
-[[package]]
-name = "tsm-services"
-version = "0.4.4"
-dependencies = [
- "aes",
- "cbc",
- "chrono",
- "dirs",
- "hmac",
- "keyring",
- "log",
- "percent-encoding",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "tempfile",
- "tsm-core",
- "ureq",
- "winreg",
- "zip",
-]
 
 [[package]]
 name = "ttf-parser"

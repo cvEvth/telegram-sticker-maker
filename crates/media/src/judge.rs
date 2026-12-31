@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use tsm_core::model::Size;
+use csm_core::model::Size;
 
 use crate::av::{Cancel, Frame, Graph, Pull, Result, Source};
 use crate::encoder::{Clip, check};

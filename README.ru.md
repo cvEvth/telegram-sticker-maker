@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="resources/icons/app_256.png" width="128" alt="Telegram Sticker Maker">
+  <img src="resources/icons/app_256.png" width="128" alt="cvEvth Sticker Maker">
 </p>
 
-<h1 align="center">Telegram Sticker Maker</h1>
+<h1 align="center">cvEvth Sticker Maker</h1>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <b>Русский</b>
@@ -10,19 +10,20 @@
 
 <p align="center">
   Программа для Windows и macOS для пакетной конвертации видео, GIF и картинок в стикеры Telegram<br>
-  Обрезка фрагментов и кадра, эмодзи и ключевые слова; также вывод для WeChat, QQ, WhatsApp, LINE, Discord и в GIF
+  Обрезка фрагментов и кадра, эмодзи и ключевые слова; также вывод для WeChat, QQ, WhatsApp, LINE, Discord и в GIF<br>
+  <sub>Ранее — Telegram Sticker Maker</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F" alt="Последняя версия"></a>
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=%D0%B7%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8" alt="Загрузки"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/cvevth-sticker-maker?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F" alt="Последняя версия"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/cvevth-sticker-maker/total?label=%D0%B7%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8" alt="Загрузки"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ Скачать последнюю версию</b></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><b>⬇️ Скачать последнюю версию</b></a>
   ·
   <a href="https://sticker.cvevth.top/new"><b>🌐 Создать набор стикеров онлайн</b></a>
 </p>
@@ -64,13 +65,13 @@
 
 ## 📦 Скачать
 
-Страница загрузки: [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest)
+Страница загрузки: [Releases](https://github.com/cvEvth/cvevth-sticker-maker/releases/latest)
 
 | Файл | Описание |
 |---|---|
-| `TelegramStickerMaker-x.y.z-win64-setup.exe` | Установщик; по умолчанию устанавливает для текущего пользователя, права администратора не требуются |
-| `TelegramStickerMaker-x.y.z-win64.zip` | Портативная версия; распакуйте и запустите `TelegramStickerMaker.exe` |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | Версия для macOS; откройте образ и перетащите программу в «Программы» |
+| `cvEvthStickerMaker-x.y.z-win64-setup.exe` | Установщик; по умолчанию устанавливает для текущего пользователя, права администратора не требуются |
+| `cvEvthStickerMaker-x.y.z-win64.zip` | Портативная версия; распакуйте и запустите `cvEvthStickerMaker.exe` |
+| `cvEvthStickerMaker-x.y.z-macos-arm64.dmg` | Версия для macOS; откройте образ и перетащите программу в «Программы» |
 
 Требования: Windows 10 / 11, 64 бит; macOS 12 и новее на Apple Silicon. Пакеты содержат все необходимые библиотеки.
 
@@ -154,7 +155,7 @@
 <details>
 <summary><b>macOS пишет, что не удаётся проверить разработчика / программу нельзя открыть</b></summary>
 
-Версия для macOS не нотариально заверена Apple и блокируется при первом запуске. В «Системные настройки → Конфиденциальность и безопасность» нажмите «Всё равно открыть» или выполните в Терминале `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app`. Это требуется один раз.
+Версия для macOS не нотариально заверена Apple и блокируется при первом запуске. В «Системные настройки → Конфиденциальность и безопасность» нажмите «Всё равно открыть» или выполните в Терминале `xattr -dr com.apple.quarantine /Applications/cvEvthStickerMaker.app`. Это требуется один раз.
 </details>
 
 <details>
@@ -197,7 +198,7 @@
 <details>
 <summary><b>Где хранятся настройки и кэш</b></summary>
 
-В Windows стикеры по умолчанию сохраняются в `output` в папке программы, а автосохранённый список и результаты конвертации — в `data` там же. Если в папку программы нельзя писать (например, в Program Files), используются `TG_Stickers` на рабочем столе и `%LOCALAPPDATA%\TelegramStickerMaker`. Настройки всегда хранятся в `%LOCALAPPDATA%\TelegramStickerMaker`. В macOS стикеры сохраняются в `TG_Stickers` на рабочем столе, остальное — в `~/Library/Preferences/TelegramStickerMaker`.
+В Windows стикеры по умолчанию сохраняются в `output` в папке программы, а автосохранённый список и результаты конвертации — в `data` там же. Если в папку программы нельзя писать (например, в Program Files), используются `TG_Stickers` на рабочем столе и `%LOCALAPPDATA%\cvEvthStickerMaker`. Настройки всегда хранятся в `%LOCALAPPDATA%\cvEvthStickerMaker`. В macOS стикеры сохраняются в `TG_Stickers` на рабочем столе, остальное — в `~/Library/Preferences/cvEvthStickerMaker`.
 
 В расположении по умолчанию стикеры и эмодзи попадают в отдельные папки `sticker` и `emoji`. Изменить расположение или очистить кэш можно в «Настройки» → «Вывод» и «Хранилище». При обновлении портативной версии сначала один раз запустите новую, чтобы перенести список, и заберите стикеры из старой папки `output`, затем удалите старую версию. При удалении программы эти данные сохраняются; при обновлении с 0.3 прежние настройки и список остаются.
 </details>

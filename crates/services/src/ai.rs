@@ -6,9 +6,9 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tsm_core::ai_emoji as core;
-use tsm_core::model::StickerTask;
-use tsm_core::tr;
+use csm_core::ai_emoji as core;
+use csm_core::model::StickerTask;
+use csm_core::tr;
 
 pub const DEFAULT_CONCURRENCY: usize = 4;
 const POLL: Duration = Duration::from_millis(30);
@@ -433,7 +433,7 @@ mod tests {
         assert!(requests[0].head.starts_with("POST /v1/chat/completions"));
         let head = requests[0].head.to_lowercase();
         assert!(!head.contains("authorization")); // 本机且没填 Key
-        assert!(head.contains("user-agent: telegramstickermaker/"));
+        assert!(head.contains("user-agent: cvevthstickermaker/"));
         let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(body["model"], "vision-model");
     }

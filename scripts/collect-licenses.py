@@ -30,7 +30,7 @@ def main() -> None:
 
     crates = sorted((packages[i] for i in seen if packages[i]["source"]), key=lambda p: (p["name"], p["version"]))
     texts: dict[str, list[str]] = {}
-    lines = ["Rust crates used by Telegram Sticker Maker", "=" * 42, ""]
+    lines = ["Rust crates used by cvEvth Sticker Maker", "=" * 42, ""]
     for crate in crates:
         label = f'{crate["name"]} {crate["version"]}'
         lines.append(f'{label}  -  {crate["license"] or "see below"}  -  {crate["repository"] or ""}'.rstrip(" -"))

@@ -6,8 +6,8 @@ use libwebp_sys as w;
 
 use crate::av::{Error, Frame, Result};
 use crate::ffi::AV_PIX_FMT_RGBA;
-use tsm_core::image_headers::DEFAULT_FRAME_MS;
-use tsm_core::model::Size;
+use csm_core::image_headers::DEFAULT_FRAME_MS;
+use csm_core::model::Size;
 
 /// 逐帧解码的动图
 pub struct Animation {
@@ -30,7 +30,7 @@ impl Drop for Animation {
 }
 
 fn bad() -> Error {
-    Error::new(tsm_core::tr!("无法解码动态 WebP"), 0)
+    Error::new(csm_core::tr!("无法解码动态 WebP"), 0)
 }
 
 impl Animation {
@@ -111,7 +111,7 @@ extern "C" fn memory_write(data: *const u8, size: usize, picture: *const w::WebP
 /// 把紧密排列的 RGBA 编码为 WebP
 pub fn encode(rgba: &[u8], width: i32, height: i32, mode: Mode) -> Result<Vec<u8>> {
     assert!(rgba.len() >= width as usize * height as usize * 4);
-    let fail = |code: i32| Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = code), 0);
+    let fail = |code: i32| Error::new(csm_core::tr!("WebP 编码失败（{code}）", code = code), 0);
     // SAFETY: 按 libwebp 约定初始化；picture 和 writer 在所有分支都会释放
     unsafe {
         let mut config = MaybeUninit::<w::WebPConfig>::zeroed().assume_init();
@@ -178,7 +178,7 @@ impl Drop for AnimationEncoder {
 
 impl AnimationEncoder {
     pub fn new(size: Size, quality: f32) -> Result<Self> {
-        let fail = || Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = -1), 0);
+        let fail = || Error::new(csm_core::tr!("WebP 编码失败（{code}）", code = -1), 0);
         // SAFETY: 按 libwebp 约定初始化
         unsafe {
             let mut config = MaybeUninit::<w::WebPConfig>::zeroed().assume_init();
@@ -209,7 +209,7 @@ impl AnimationEncoder {
                 && w::WebPAnimEncoderAdd(self.encoder, &mut picture, at, &self.config) != 0;
             let code = picture.error_code as i32;
             w::WebPPictureFree(&mut picture);
-            if ok { Ok(()) } else { Err(Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = code), 0)) }
+            if ok { Ok(()) } else { Err(Error::new(csm_core::tr!("WebP 编码失败（{code}）", code = code), 0)) }
         }
     }
 
@@ -222,7 +222,7 @@ impl AnimationEncoder {
                 && w::WebPAnimEncoderAssemble(self.encoder, &mut data) != 0;
             let out = if ok { std::slice::from_raw_parts(data.bytes, data.size).to_vec() } else { Vec::new() };
             w::WebPFree(data.bytes.cast_mut().cast());
-            if ok { Ok(out) } else { Err(Error::new(tsm_core::tr!("WebP 编码失败（{code}）", code = -1), 0)) }
+            if ok { Ok(out) } else { Err(Error::new(csm_core::tr!("WebP 编码失败（{code}）", code = -1), 0)) }
         }
     }
 }

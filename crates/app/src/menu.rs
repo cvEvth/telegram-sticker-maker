@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
+use csm_core::model::StickerTask;
+use csm_core::spec::OutputMode;
+use csm_core::tr;
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
-use tsm_core::model::StickerTask;
-use tsm_core::spec::OutputMode;
-use tsm_core::tr;
 
 use crate::app::{App, SITE_URL, with};
 use crate::*;

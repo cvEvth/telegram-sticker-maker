@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/package-macos.sh [--skip-build]
 #
-# Builds TelegramStickerMaker.app and wraps it in a .dmg that contains the app plus an
+# Builds cvEvthStickerMaker.app and wraps it in a .dmg that contains the app plus an
 # /Applications shortcut. The app is ad-hoc code signed; it is not notarized (no Developer ID here).
 # Required environment:
 #   FFMPEG_ROOT   FFmpeg 8.x shared build whose libraries use @rpath install names
@@ -13,8 +13,8 @@ cd "$ROOT"
 : "${FFMPEG_ROOT:?set FFMPEG_ROOT to a shared FFmpeg 8 build}"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
 
-# ---- version: TSM_VERSION (CI tag), else the one in Cargo.toml
-VERSION="${TSM_VERSION:-$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)}"
+# ---- version: CSM_VERSION (CI tag), else the one in Cargo.toml
+VERSION="${CSM_VERSION:-$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)}"
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "invalid version '$VERSION' (expected x.y.z)" >&2
     exit 2
@@ -22,16 +22,16 @@ fi
 echo "[package] version $VERSION"
 
 if [ "${1:-}" != "--skip-build" ]; then
-    cargo build --release --locked -p tsm-app
+    cargo build --release --locked -p csm-app
 fi
-EXE="${CARGO_TARGET_DIR:-target}/release/TelegramStickerMaker"
+EXE="${CARGO_TARGET_DIR:-target}/release/cvEvthStickerMaker"
 [ -x "$EXE" ] || { echo "release build not found: $EXE" >&2; exit 1; }
 
 ARCH="$(lipo -archs "$EXE" | awk '{print $1}')"
-NAME="TelegramStickerMaker-$VERSION-macos-$ARCH"
+NAME="cvEvthStickerMaker-$VERSION-macos-$ARCH"
 DIST="$ROOT/dist"
 STAGE="$DIST/$NAME"
-APP="$STAGE/TelegramStickerMaker.app"
+APP="$STAGE/cvEvthStickerMaker.app"
 rm -rf "$STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 
@@ -71,7 +71,7 @@ codesign --verify --deep --strict "$APP"
 ln -s /Applications "$STAGE/Applications"
 DMG="$DIST/$NAME.dmg"
 rm -f "$DMG"
-hdiutil create -volname "Telegram Sticker Maker $VERSION" \
+hdiutil create -volname "cvEvth Sticker Maker $VERSION" \
     -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
 rm -rf "$STAGE"
 echo "[package] $DMG"

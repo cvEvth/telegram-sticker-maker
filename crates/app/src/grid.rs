@@ -5,14 +5,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use csm_core::format::format_bytes;
+use csm_core::model::StickerTask;
+use csm_core::mosaic::Mosaic;
+use csm_core::spec::OutputMode;
+use csm_core::tr;
+use csm_media::cancel_flag;
+use csm_media::stills::{self, Picture};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
-use tsm_core::format::format_bytes;
-use tsm_core::model::StickerTask;
-use tsm_core::mosaic::Mosaic;
-use tsm_core::spec::OutputMode;
-use tsm_core::tr;
-use tsm_media::cancel_flag;
-use tsm_media::stills::{self, Picture};
 
 use crate::app::{App, post, with};
 use crate::pool::Pool;
@@ -180,7 +180,7 @@ impl GridView {
 }
 
 impl App {
-    fn thumb_ready(&mut self, key: String, id: &str, picture: tsm_media::Result<Picture>) {
+    fn thumb_ready(&mut self, key: String, id: &str, picture: csm_media::Result<Picture>) {
         self.thumbs.waiting.remove(&key);
         match picture {
             Ok(p) => {

@@ -1,6 +1,6 @@
 //! 自动化测试用：按脚本模拟鼠标键盘并截图。只在调试版里有。
 //!
-//! 环境变量 `TSM_SCRIPT` 指向脚本文件，每行一条命令：
+//! 环境变量 `CSM_SCRIPT` 指向脚本文件，每行一条命令：
 //! `wait 毫秒`、`click x y`、`rclick x y`、`dclick x y`、`hover x y`、`drag x1 y1 x2 y2`、`wheel x y dy`、
 //! `key 名称`（可写 `ctrl+shift+z`）、`type 文字`、`drop 路径`、`size 宽 高`、`shot 文件`、
 //! `answer 路径`（代替下一个文件对话框的选择）、`paste 图片`（当作剪贴板里的图片）、`link 文字`（当作剪贴板里的文字，导入其中的链接）、`dump`、`quit`
@@ -8,9 +8,9 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
+use csm_media::stills::Picture;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString, Timer};
-use tsm_media::stills::Picture;
 
 use crate::*;
 
@@ -23,7 +23,7 @@ pub fn take_answer() -> Option<std::path::PathBuf> {
 }
 
 pub fn start(ui: &AppWindow) {
-    let Some(path) = std::env::var_os("TSM_SCRIPT") else { return };
+    let Some(path) = std::env::var_os("CSM_SCRIPT") else { return };
     let text = std::fs::read_to_string(path).expect("读不到脚本");
     let lines: VecDeque<String> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(Into::into).collect();
     let weak = ui.as_weak();
@@ -88,7 +88,7 @@ fn next(weak: slint::Weak<AppWindow>, mut lines: VecDeque<String>) {
             app::with(move |a| a.paste_picture(picture));
         }
         "link" => {
-            let links = tsm_services::links::extract(rest);
+            let links = csm_services::links::extract(rest);
             app::with(move |a| a.paste_links(links));
         }
         "size" => ui.window().set_size(slint::LogicalSize::new(n[0], n[1])),

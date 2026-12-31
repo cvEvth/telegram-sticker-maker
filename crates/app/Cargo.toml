@@ -1,12 +1,12 @@
 [package]
-name = "tsm-app"
+name = "csm-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Telegram Sticker Maker 桌面程序"
+description = "cvEvth Sticker Maker 桌面程序"
 
 [[bin]]
-name = "TelegramStickerMaker"
+name = "cvEvthStickerMaker"
 path = "src/main.rs"
 
 [dependencies]
@@ -19,9 +19,9 @@ serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06", "unstable-winit-030"] }
-tsm-core.workspace = true
-tsm-media.workspace = true
-tsm-services.workspace = true
+csm-core.workspace = true
+csm-media.workspace = true
+csm-services.workspace = true
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 

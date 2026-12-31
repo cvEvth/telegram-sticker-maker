@@ -6,17 +6,17 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use csm_core::format::format_bytes;
+use csm_core::model::StickerTask;
+use csm_core::output_naming::{split_into_sets, sticker_file_name};
+use csm_core::spec::OutputMode;
+use csm_core::tr;
+use csm_media::encoder::{self, Encoded, Request};
+use csm_media::sheet::{Shared, Tile};
+use csm_media::{Cancel, Error, cancel_flag, upscale};
+use csm_services::packager::{self, Item, Packaged};
+use csm_services::upscaler;
 use slint::{ComponentHandle, Timer, TimerMode};
-use tsm_core::format::format_bytes;
-use tsm_core::model::StickerTask;
-use tsm_core::output_naming::{split_into_sets, sticker_file_name};
-use tsm_core::spec::OutputMode;
-use tsm_core::tr;
-use tsm_media::encoder::{self, Encoded, Request};
-use tsm_media::sheet::{Shared, Tile};
-use tsm_media::{Cancel, Error, cancel_flag, upscale};
-use tsm_services::packager::{self, Item, Packaged};
-use tsm_services::upscaler;
 
 use crate::app::{App, ToastAction, post, spawn, with};
 use crate::grid::Status;
@@ -464,7 +464,7 @@ impl App {
             let sizes: Vec<usize> = items.iter().map(Vec::len).collect();
             let count = sizes.iter().sum();
             let sets: Vec<Vec<Item>> = split_into_sets(&sizes, limit).into_iter().map(|r| items[r].concat()).collect();
-            let packed = packager::package_sets(&sets, zip, &dir, &tsm_services::now_stamp(), &options);
+            let packed = packager::package_sets(&sets, zip, &dir, &csm_services::now_stamp(), &options);
             post(move |a| a.packed(packed, count, failed, zip));
         });
     }

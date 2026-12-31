@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
-use tsm_media::export;
+use csm_media::export;
 
 const PATTERN: &str = "geq=lum='20+mod(N,25)*8':cb=128:cr=128";
 
@@ -14,7 +14,7 @@ struct Media {
 
 fn ffmpeg(dir: &Path, args: &str, output: &str) {
     // 随程序分发的 ffmpeg 没有生成素材要用的编码器
-    let full = std::env::var_os("TSM_TEST_FFMPEG").map(PathBuf::from).filter(|p| p.is_file());
+    let full = std::env::var_os("CSM_TEST_FFMPEG").map(PathBuf::from).filter(|p| p.is_file());
     let status = Command::new(full.unwrap_or_else(export::ffmpeg_path))
         .current_dir(dir)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
@@ -26,7 +26,7 @@ fn ffmpeg(dir: &Path, args: &str, output: &str) {
 }
 
 static MEDIA: LazyLock<Media> = LazyLock::new(|| {
-    tsm_media::av::init();
+    csm_media::av::init();
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     let video = |size: &str, rate: u32| format!("-f|lavfi|-i|nullsrc=s={size}:r={rate},{PATTERN}");

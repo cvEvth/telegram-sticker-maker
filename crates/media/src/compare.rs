@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use csm_core::encode_plan::{canvas_size, static_content_size, video_content_size};
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::{EncodePreset, OutputMode};
+use csm_core::tr;
 use parking_lot::{Condvar, Mutex};
-use tsm_core::encode_plan::{canvas_size, static_content_size, video_content_size};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EncodePreset, OutputMode};
-use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Result};
 use crate::reader::{Options, Reader, Timed};
@@ -163,12 +163,14 @@ fn run(request: &Request, shared: &Shared, each: &mut dyn FnMut(Update)) -> Resu
         let mut s = shared.state.lock();
         if s.playing && video && s.seek.is_none() && !shared.cancel.load(Ordering::Relaxed) {
             shared.wake.wait_for(&mut s, step.saturating_sub(started.elapsed()));
-            at += started.elapsed().as_secs_f64() * s.speed;
-            if at >= length {
-                at %= length;
-            }
+            at = advance(at, started.elapsed(), s.speed, length);
         }
     }
+}
+
+/// 过了 `elapsed` 之后播放到哪里；播完从头再来
+fn advance(at: f64, elapsed: Duration, speed: f64, length: f64) -> f64 {
+    (at + elapsed.as_secs_f64() * speed) % length
 }
 
 /// 原片在成品画面里占多大；四周有透明填充的平台才与整张不同
@@ -203,6 +205,16 @@ fn subtract(a: &Picture, b: &Picture) -> Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn position_follows_real_time_and_speed() {
+        let after = |at, ms, speed| advance(at, Duration::from_millis(ms), speed, 2.0);
+        for (got, want) in
+            [(after(0.5, 100, 1.0), 0.6), (after(0.5, 100, 3.0), 0.8), (after(1.9, 200, 1.0), 0.1), (after(0.5, 5000, 1.0), 1.5)]
+        {
+            assert!((got - want).abs() < 1e-9, "{got} {want}");
+        }
+    }
 
     #[test]
     fn difference_shows_colour_and_transparency() {

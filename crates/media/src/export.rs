@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 
-use tsm_core::filter_graph::{build, round_mask};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::EncodePreset;
-use tsm_core::tr;
+use csm_core::filter_graph::{build, round_mask};
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::EncodePreset;
+use csm_core::tr;
 
 use crate::av::{Cancel, Error, Result};
 use crate::reader::{Options, Reader};
@@ -302,7 +302,7 @@ fn render_image(task: &StickerTask, extension: &str, output: &Path, cancel: &Can
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tsm_core::model::{MediaInfo, Rect};
+    use csm_core::model::{MediaInfo, Rect};
 
     fn task(path: &str, video: bool) -> StickerTask {
         let info = MediaInfo { is_video: video, width: 100, height: 100, duration: 5.0, ..Default::default() };

@@ -7,18 +7,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use csm_core::i18n::{self, Lang};
+use csm_core::model::StickerTask;
+use csm_core::output_naming::split_into_sets;
+use csm_core::spec::OutputMode;
+use csm_core::tr;
+use csm_media::Cancel;
+use csm_services::paths;
+use csm_services::secrets::SecretStore;
+use csm_services::session::SessionStore;
+use csm_services::settings::Settings;
 use parking_lot::Mutex;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use tsm_core::i18n::{self, Lang};
-use tsm_core::model::StickerTask;
-use tsm_core::output_naming::split_into_sets;
-use tsm_core::spec::OutputMode;
-use tsm_core::tr;
-use tsm_media::Cancel;
-use tsm_services::paths;
-use tsm_services::secrets::SecretStore;
-use tsm_services::session::SessionStore;
-use tsm_services::settings::Settings;
 
 use crate::convert::Converter;
 use crate::doc::Document;
@@ -410,7 +410,7 @@ impl App {
                 None if failed > 0 => tr!("{n} 张失败", n = failed),
                 None if todo > 0 && ready > 0 => tr!("{ready} 张已就绪", ready = ready),
                 None if todo > 0 => String::new(),
-                None => tr!("全部就绪，共 {size}", size = tsm_core::format::format_bytes(self.ready_bytes())),
+                None => tr!("全部就绪，共 {size}", size = csm_core::format::format_bytes(self.ready_bytes())),
             }
             .into(),
         );
@@ -576,7 +576,7 @@ impl App {
         self.save_session(true);
         self.results.save();
         self.write_settings();
-        tsm_services::links::wait_for_cleanup(Duration::from_secs(2));
+        csm_services::links::wait_for_cleanup(Duration::from_secs(2));
     }
 
     fn stop_everything(&mut self) {

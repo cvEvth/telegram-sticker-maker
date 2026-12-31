@@ -5,11 +5,11 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
 
+use csm_core::encode_plan::{self, Plan};
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
+use csm_core::tr;
 use parking_lot::Mutex;
-use tsm_core::encode_plan::{self, Plan};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::{EMOJI_SIDE, EncodePreset, OutputMode};
-use tsm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Result};
 use crate::encoder::input_for;
@@ -25,7 +25,7 @@ const MEMORY_LIMIT: usize = 256 << 20;
 #[derive(Default)]
 pub struct Shared(Mutex<Option<Arc<Sheet>>>);
 
-/// 拼图里的一块。任务要给整张的（[`tsm_core::mosaic::Mosaic::whole`]）
+/// 拼图里的一块。任务要给整张的（[`csm_core::mosaic::Mosaic::whole`]）
 #[derive(Clone, Copy)]
 pub struct Tile<'a> {
     pub shared: &'a Shared,

@@ -3,11 +3,11 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
+use csm_core::tr;
 use serde_json::Value;
-use tsm_core::tr;
 
-pub const LATEST_RELEASE_API_URL: &str = "https://api.github.com/repos/cvEvth/telegram-sticker-maker/releases/latest";
-pub const RELEASES_PAGE_URL: &str = "https://github.com/cvEvth/telegram-sticker-maker/releases/latest";
+pub const LATEST_RELEASE_API_URL: &str = "https://api.github.com/repos/cvEvth/cvevth-sticker-maker/releases/latest";
+pub const RELEASES_PAGE_URL: &str = "https://github.com/cvEvth/cvevth-sticker-maker/releases/latest";
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn releases() {
-        let page = "https://github.com/cvEvth/telegram-sticker-maker/releases/tag/v1.3.0";
+        let page = "https://github.com/cvEvth/cvevth-sticker-maker/releases/tag/v1.3.0";
         let r = parse_release(format!(r#"{{"tag_name":"v1.3.0","html_url":"{page}"}}"#).as_bytes()).unwrap();
         assert_eq!((r.version.as_str(), r.page_url.as_str()), ("1.3.0", page));
         let odd = parse_release(br#"{"tag_name":"1.3.0","html_url":"https://example.com/x"}"#).unwrap();

@@ -5,13 +5,13 @@
 
 use std::path::Path;
 
-use tsm_core::encode_plan::smooth_fps;
-use tsm_core::filter_graph::Spec;
-use tsm_core::format::{fixed, format_fps, normalize_frame_rate};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::platforms::{Format, Target, Timing};
-use tsm_core::spec::OutputMode;
-use tsm_core::tr;
+use csm_core::encode_plan::smooth_fps;
+use csm_core::filter_graph::Spec;
+use csm_core::format::{fixed, format_fps, normalize_frame_rate};
+use csm_core::model::{Size, StickerTask};
+use csm_core::platforms::{Format, Target, Timing};
+use csm_core::spec::OutputMode;
+use csm_core::tr;
 
 use crate::animation::{Apng, Gif, Loss, still_png};
 use crate::av::{Cancel, Error, Result};

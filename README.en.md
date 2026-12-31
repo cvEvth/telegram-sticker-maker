@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="resources/icons/app_256.png" width="128" alt="Telegram Sticker Maker">
+  <img src="resources/icons/app_256.png" width="128" alt="cvEvth Sticker Maker">
 </p>
 
-<h1 align="center">Telegram Sticker Maker</h1>
+<h1 align="center">cvEvth Sticker Maker</h1>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <b>English</b> · <a href="README.ru.md">Русский</a>
@@ -10,19 +10,20 @@
 
 <p align="center">
   A desktop tool for Windows and macOS that converts videos, GIFs and images to Telegram stickers in bulk<br>
-  Trim clips, crop, set emoji and keywords, and also export for WeChat, QQ, WhatsApp, LINE and Discord, or as GIF
+  Trim clips, crop, set emoji and keywords, and also export for WeChat, QQ, WhatsApp, LINE and Discord, or as GIF<br>
+  <sub>Formerly Telegram Sticker Maker</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=latest" alt="Latest release"></a>
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/cvevth-sticker-maker?label=latest" alt="Latest release"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/cvevth-sticker-maker/total?label=downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ Download latest</b></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><b>⬇️ Download latest</b></a>
   ·
   <a href="https://sticker.cvevth.top/new"><b>🌐 Create a sticker pack online</b></a>
 </p>
@@ -64,13 +65,13 @@
 
 ## 📦 Download
 
-Download from [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest):
+Download from [Releases](https://github.com/cvEvth/cvevth-sticker-maker/releases/latest):
 
 | File | Description |
 |---|---|
-| `TelegramStickerMaker-x.y.z-win64-setup.exe` | Installer; installs for the current user by default, no admin rights required |
-| `TelegramStickerMaker-x.y.z-win64.zip` | Portable version; unzip and run `TelegramStickerMaker.exe` |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS version; open it and drag the app into Applications |
+| `cvEvthStickerMaker-x.y.z-win64-setup.exe` | Installer; installs for the current user by default, no admin rights required |
+| `cvEvthStickerMaker-x.y.z-win64.zip` | Portable version; unzip and run `cvEvthStickerMaker.exe` |
+| `cvEvthStickerMaker-x.y.z-macos-arm64.dmg` | macOS version; open it and drag the app into Applications |
 
 Requirements: Windows 10 / 11, 64-bit; macOS 12 or later on Apple Silicon. All packages include the required runtimes.
 
@@ -154,7 +155,7 @@ The app is not code-signed, so Windows SmartScreen reports an "unknown publisher
 <details>
 <summary><b>macOS says the developer cannot be verified / the app can't be opened</b></summary>
 
-The macOS version is not notarized by Apple and is blocked on first launch. In System Settings → Privacy & Security, click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app` in Terminal. This is needed only once.
+The macOS version is not notarized by Apple and is blocked on first launch. In System Settings → Privacy & Security, click "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/cvEvthStickerMaker.app` in Terminal. This is needed only once.
 </details>
 
 <details>
@@ -197,7 +198,7 @@ Long clips with complex, fast-moving content may exceed 256 KB even at the lowes
 <details>
 <summary><b>Location of settings and caches</b></summary>
 
-On Windows, stickers are saved to `output` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\TelegramStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\TelegramStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/TelegramStickerMaker`.
+On Windows, stickers are saved to `output` in the program folder by default, and the autosaved list and converted results to `data` in the same folder. If the program folder is not writable (for example in Program Files), `TG_Stickers` on the desktop and `%LOCALAPPDATA%\cvEvthStickerMaker` are used instead. Settings are always in `%LOCALAPPDATA%\cvEvthStickerMaker`. On macOS, stickers go to `TG_Stickers` on the desktop and everything else to `~/Library/Preferences/cvEvthStickerMaker`.
 
 In the default location, stickers and custom emoji go to separate `sticker` and `emoji` folders. Change the locations or clear the cache under "Settings" → "Output" and "Storage". To update the portable version, run the new one once to migrate the list and move your stickers out of the old `output` folder before deleting the old version. Uninstalling keeps this data; upgrading from 0.3 keeps your existing settings and list.
 </details>

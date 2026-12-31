@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use tsm_core::ai_emoji;
-use tsm_core::filter_graph::Spec;
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::EncodePreset;
-use tsm_core::tr;
+use csm_core::ai_emoji;
+use csm_core::filter_graph::Spec;
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::EncodePreset;
+use csm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Result};
 use crate::reader::{Options, Reader, Timed};

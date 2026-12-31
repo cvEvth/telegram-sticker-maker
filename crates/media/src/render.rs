@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use tsm_core::filter_graph::{self, Spec};
-use tsm_core::model::{Size, StickerTask};
-use tsm_core::spec::EncodePreset;
-use tsm_core::tr;
+use csm_core::filter_graph::{self, Spec};
+use csm_core::model::{Size, StickerTask};
+use csm_core::spec::EncodePreset;
+use csm_core::tr;
 
 use crate::av::{Cancel, Error, Frame, Graph, Pull, Result, Rotation, Source, q2d};
 use crate::ffi::{AV_PIX_FMT_GRAY8, TIME_BASE_Q};

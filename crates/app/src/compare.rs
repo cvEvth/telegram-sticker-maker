@@ -1,12 +1,12 @@
-//! 原片和成品的对比：侧栏里是滑块，放大后有更多对比方式。画面由 `tsm_media::compare` 成对取来。
+//! 原片和成品的对比：侧栏里是滑块，放大后有更多对比方式。画面由 `csm_media::compare` 成对取来。
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use csm_core::model::{Size, StickerTask};
+use csm_media::compare::{Comparer, Pair, Request, Update};
 use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Model};
-use tsm_core::model::{Size, StickerTask};
-use tsm_media::compare::{Comparer, Pair, Request, Update};
 
 use crate::app::{App, post, with};
 use crate::grid::to_image;

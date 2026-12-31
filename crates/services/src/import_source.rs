@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use csm_core::tr;
 use sha1::{Digest, Sha1};
-use tsm_core::tr;
 
 use crate::sticker_list::{self, ParsedList};
 use crate::{native, zip_io};

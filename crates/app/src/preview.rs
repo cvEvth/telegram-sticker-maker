@@ -4,18 +4,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use csm_core::ai_emoji;
+use csm_core::format::{format_bytes, format_fps};
+use csm_core::model::{Rect, Size, StickerTask};
+use csm_core::mosaic::{self, Mosaic};
+use csm_core::spec::{MAX_KEYWORD_CHARS, MAX_KEYWORDS};
+use csm_core::{keywords, tr};
+use csm_media::av::Frame;
+use csm_media::cancel_flag;
+use csm_media::player::{Player, Update};
+use csm_media::stills;
 use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
-use tsm_core::ai_emoji;
-use tsm_core::format::{format_bytes, format_fps};
-use tsm_core::model::{Rect, Size, StickerTask};
-use tsm_core::mosaic::{self, Mosaic};
-use tsm_core::spec::{MAX_KEYWORD_CHARS, MAX_KEYWORDS};
-use tsm_core::{keywords, tr};
-use tsm_media::av::Frame;
-use tsm_media::cancel_flag;
-use tsm_media::player::{Player, Update};
-use tsm_media::stills;
 
 use crate::app::{App, ask, post, spawn, strings, with};
 use crate::compare::Comparing;
@@ -230,7 +230,7 @@ impl App {
         // 静态图：借缩略图的流程取整幅画面
         let whole = StickerTask {
             input_path: s.path.to_string_lossy().into_owned(),
-            info: tsm_core::model::MediaInfo { width: s.size.w, height: s.size.h, has_alpha: true, ..t.info.clone() },
+            info: csm_core::model::MediaInfo { width: s.size.w, height: s.size.h, has_alpha: true, ..t.info.clone() },
             ..Default::default()
         };
         let side = s.bounds.w.max(s.bounds.h);
@@ -465,7 +465,7 @@ fn spec_text(t: &StickerTask) -> String {
         parts.push(tr!("裁切 {size}", size = format!("{}×{}", c.w, c.h)));
     }
     if t.crop_radius > 0.0 {
-        parts.push(tsm_core::model::shape_label(t.crop_radius));
+        parts.push(csm_core::model::shape_label(t.crop_radius));
     }
     if t.mirror {
         parts.push(tr!("镜像"));

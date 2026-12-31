@@ -1,4 +1,4 @@
-﻿; Telegram Sticker Maker 安装程序（Inno Setup 6）
+﻿; cvEvth Sticker Maker 安装程序（Inno Setup 6）
 ; 由 scripts\package.ps1 调用：ISCC /DAppVersion=x.y.z /DSourceDir=<打包目录> /DOutputDir=<输出目录> installer.iss
 
 #ifndef AppVersion
@@ -11,8 +11,8 @@
   #define OutputDir "..\dist"
 #endif
 
-#define AppName "Telegram Sticker Maker"
-#define AppExe "TelegramStickerMaker.exe"
+#define AppName "cvEvth Sticker Maker"
+#define AppExe "cvEvthStickerMaker.exe"
 #define SiteUrl "https://sticker.cvevth.top/new"
 
 [Setup]
@@ -23,7 +23,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=cvEvth
 AppPublisherURL={#SiteUrl}
 AppSupportURL={#SiteUrl}
-DefaultDirName={autopf}\TelegramStickerMaker
+DefaultDirName={autopf}\cvEvthStickerMaker
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; 默认为当前用户安装，不需要管理员权限；安装时可改为所有用户
@@ -36,7 +36,7 @@ SetupIconFile=..\resources\icons\app.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#OutputDir}
-OutputBaseFilename=TelegramStickerMaker-{#AppVersion}-win64-setup
+OutputBaseFilename=cvEvthStickerMaker-{#AppVersion}-win64-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
@@ -74,6 +74,10 @@ Type: filesandordirs; Name: "{app}\styles"
 Type: filesandordirs; Name: "{app}\tls"
 Type: filesandordirs; Name: "{app}\translations"
 Type: filesandordirs; Name: "{app}\licenses"
+; 0.4 及以前叫 Telegram Sticker Maker：覆盖安装时去掉旧程序和旧快捷方式
+Type: files; Name: "{app}\TelegramStickerMaker.exe"
+Type: files; Name: "{autoprograms}\Telegram Sticker Maker.lnk"
+Type: files; Name: "{autodesktop}\Telegram Sticker Maker.lnk"
 ; 0.1.0 附带过、之后已移除的说明文件
 Type: files; Name: "{app}\使用说明.txt"
 
@@ -89,4 +93,4 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{#SiteUrl}"; Description: "{cm:VisitSite}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 ; 覆盖安装和卸载都不动 {app}\data（列表、转换结果）、{app}\output（输出的贴纸）
-; 和 %LOCALAPPDATA%\TelegramStickerMaker（设置），重新安装后可继续使用
+; 和 %LOCALAPPDATA%\cvEvthStickerMaker（设置），重新安装后可继续使用

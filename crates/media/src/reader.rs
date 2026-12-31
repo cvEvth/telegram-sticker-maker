@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tsm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
-use tsm_core::tr;
+use csm_core::media_kinds::{MediaKind, classify, is_webp_animation_format};
+use csm_core::tr;
 
 use crate::av::{self, Cancel, Decoder, Error, Frame, Graph, Input, Packet, Pull, Result, Rotation, Source, TileGrid};
 use crate::ffi::*;

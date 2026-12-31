@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="resources/icons/app_256.png" width="128" alt="Telegram Sticker Maker">
+  <img src="resources/icons/app_256.png" width="128" alt="cvEvth Sticker Maker">
 </p>
 
-<h1 align="center">Telegram Sticker Maker</h1>
+<h1 align="center">cvEvth Sticker Maker</h1>
 
 <p align="center">
   <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="README.ru.md">Русский</a>
@@ -10,19 +10,20 @@
 
 <p align="center">
   批量将视频、动图和图片转换为 Telegram 贴纸的桌面工具（Windows / macOS）<br>
-  支持截取片段、裁切画面、设置 Emoji 和关键词，也可输出微信、QQ、WhatsApp、LINE、Discord 贴纸和 GIF
+  支持截取片段、裁切画面、设置 Emoji 和关键词，也可输出微信、QQ、WhatsApp、LINE、Discord 贴纸和 GIF<br>
+  <sub>原名 Telegram Sticker Maker</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/telegram-sticker-maker?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="最新版本"></a>
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/telegram-sticker-maker/total?label=%E4%B8%8B%E8%BD%BD" alt="下载次数"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><img src="https://img.shields.io/github/v/release/cvEvth/cvevth-sticker-maker?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="最新版本"></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases"><img src="https://img.shields.io/github/downloads/cvEvth/cvevth-sticker-maker/total?label=%E4%B8%8B%E8%BD%BD" alt="下载次数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/macOS-12%2B%20(Apple%20Silicon)-000000" alt="macOS 12+ (Apple Silicon)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cvEvth/telegram-sticker-maker/releases/latest"><b>⬇️ 下载最新版</b></a>
+  <a href="https://github.com/cvEvth/cvevth-sticker-maker/releases/latest"><b>⬇️ 下载最新版</b></a>
   ·
   <a href="https://sticker.cvevth.top/new"><b>🌐 在线创建贴纸包</b></a>
 </p>
@@ -64,13 +65,13 @@
 
 ## 📦 下载安装
 
-从 [Releases](https://github.com/cvEvth/telegram-sticker-maker/releases/latest) 下载：
+从 [Releases](https://github.com/cvEvth/cvevth-sticker-maker/releases/latest) 下载：
 
 | 文件 | 说明 |
 |---|---|
-| `TelegramStickerMaker-x.y.z-win64-setup.exe` | 安装程序，默认安装到当前用户，无需管理员权限 |
-| `TelegramStickerMaker-x.y.z-win64.zip` | 便携版，解压后运行 `TelegramStickerMaker.exe` |
-| `TelegramStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后将程序拖入「应用程序」文件夹 |
+| `cvEvthStickerMaker-x.y.z-win64-setup.exe` | 安装程序，默认安装到当前用户，无需管理员权限 |
+| `cvEvthStickerMaker-x.y.z-win64.zip` | 便携版，解压后运行 `cvEvthStickerMaker.exe` |
+| `cvEvthStickerMaker-x.y.z-macos-arm64.dmg` | macOS 版，打开后将程序拖入「应用程序」文件夹 |
 
 系统要求：Windows 10 / 11 64 位；macOS 12 及以上，Apple Silicon。安装包已包含所需运行库。
 
@@ -154,7 +155,7 @@
 <details>
 <summary><b>macOS 提示无法验证开发者 / 无法打开</b></summary>
 
-macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 → 隐私与安全性」中点「仍要打开」，或在终端执行 `xattr -dr com.apple.quarantine /Applications/TelegramStickerMaker.app`。仅需操作一次。
+macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 → 隐私与安全性」中点「仍要打开」，或在终端执行 `xattr -dr com.apple.quarantine /Applications/cvEvthStickerMaker.app`。仅需操作一次。
 </details>
 
 <details>
@@ -197,7 +198,7 @@ macOS 版未经 Apple 公证，首次打开会被阻止。在「系统设置 →
 <details>
 <summary><b>设置和缓存的存储位置</b></summary>
 
-Windows 上，输出的贴纸默认在程序文件夹的 `output`，自动保存的列表和转换结果在程序文件夹的 `data`；程序文件夹不能写入时（如装在 Program Files），分别改用桌面的 `TG_Stickers` 和 `%LOCALAPPDATA%\TelegramStickerMaker`。设置始终保存在 `%LOCALAPPDATA%\TelegramStickerMaker`。macOS 上，贴纸输出到桌面的 `TG_Stickers`，其余在 `~/Library/Preferences/TelegramStickerMaker`。
+Windows 上，输出的贴纸默认在程序文件夹的 `output`，自动保存的列表和转换结果在程序文件夹的 `data`；程序文件夹不能写入时（如装在 Program Files），分别改用桌面的 `TG_Stickers` 和 `%LOCALAPPDATA%\cvEvthStickerMaker`。设置始终保存在 `%LOCALAPPDATA%\cvEvthStickerMaker`。macOS 上，贴纸输出到桌面的 `TG_Stickers`，其余在 `~/Library/Preferences/cvEvthStickerMaker`。
 
 默认位置下，贴纸和自定义表情分别保存在 `sticker` 和 `emoji` 文件夹。可在「设置 → 输出」和「设置 → 存储」中更改位置或清除缓存。卸载时保留这些数据；从 0.3 升级会沿用原来的设置和列表。更新便携版时，先运行一次新版以迁移列表，并取出旧文件夹 `output` 中的贴纸，再删除旧文件夹。
 </details>

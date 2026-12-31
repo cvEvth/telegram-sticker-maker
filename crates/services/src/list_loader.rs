@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use tsm_core::media_kinds::{MediaKind, classify};
-use tsm_core::model::{MediaInfo, Rect, StickerTask};
-use tsm_core::tr;
+use csm_core::media_kinds::{MediaKind, classify};
+use csm_core::model::{MediaInfo, Rect, StickerTask};
+use csm_core::tr;
 
 use crate::sticker_list::Entry;
 

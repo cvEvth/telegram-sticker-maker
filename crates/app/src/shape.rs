@@ -1,11 +1,11 @@
 //! 选中的一张或多张一起改：裁切比例、圆角、镜像。裁切框按每张自己的画面来算。
 
+use csm_core::crop_math;
+use csm_core::model::{StickerTask, shape_label};
+use csm_core::spec::CropAspect;
+use csm_core::tr;
+use csm_services::upscaler;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tsm_core::crop_math;
-use tsm_core::model::{StickerTask, shape_label};
-use tsm_core::spec::CropAspect;
-use tsm_core::tr;
-use tsm_services::upscaler;
 
 use crate::app::{App, post, spawn, with};
 use crate::editor::is_aspect;
@@ -186,7 +186,7 @@ pub fn connect(ui: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tsm_core::model::{MediaInfo, Rect};
+    use csm_core::model::{MediaInfo, Rect};
 
     fn task(w: i32, h: i32) -> StickerTask {
         StickerTask { info: MediaInfo { width: w, height: h, ..Default::default() }, ..Default::default() }

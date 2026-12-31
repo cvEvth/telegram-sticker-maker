@@ -1,4 +1,4 @@
-Telegram Sticker Maker - Third-party components (macOS build)
+cvEvth Sticker Maker - Third-party components (macOS build)
 =============================================================
 
 This program is distributed together with the following libraries and tools.

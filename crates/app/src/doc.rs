@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use tsm_core::model::StickerTask;
+use csm_core::model::StickerTask;
 
 pub type Tasks = Vec<Arc<StickerTask>>;
 
@@ -107,7 +107,7 @@ impl Document {
 
     /// 把选中的几张移到第 `to` 个位置之前，保持它们之间的先后
     pub fn move_to(&mut self, ids: &[String], to: usize) -> bool {
-        self.edit(tsm_core::tr!("调整顺序"), None, |tasks| {
+        self.edit(csm_core::tr!("调整顺序"), None, |tasks| {
             let ahead = tasks[..to.min(tasks.len())].iter().filter(|t| ids.contains(&t.id)).count();
             let (moved, mut rest): (Tasks, Tasks) = tasks.drain(..).partition(|t| ids.contains(&t.id));
             let at = (to - ahead).min(rest.len());
