@@ -90,7 +90,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; 软件内更新时静默安装，完成后重新打开
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent runasoriginaluser; Check: Relaunch
 Filename: "{#SiteUrl}"; Description: "{cm:VisitSite}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 ; 覆盖安装和卸载都不动 {app}\data（列表、转换结果）、{app}\output（输出的贴纸）
 ; 和 %LOCALAPPDATA%\cvEvthStickerMaker（设置），重新安装后可继续使用
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

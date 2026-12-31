@@ -21,6 +21,7 @@ mod results;
 #[cfg(debug_assertions)]
 mod script;
 mod shape;
+mod updates;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -75,12 +76,19 @@ fn main() {
     ui.window().set_maximized(app.settings.window_maximized);
     loaded.notices.into_iter().for_each(|n| app.warn(n));
     app.restore();
+    app.after_update();
     app.add_paths(std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).collect());
     app::install(app);
 
     watch_window(&ui);
     if !testing {
-        Timer::single_shot(Duration::from_secs(4), || with(|a| a.check_update(false)));
+        Timer::single_shot(Duration::from_secs(4), || {
+            with(|a| {
+                if a.settings.auto_update_check {
+                    a.check_update(false);
+                }
+            })
+        });
     }
     #[cfg(debug_assertions)]
     script::start(&ui);
@@ -88,8 +96,12 @@ fn main() {
     if let Err(e) = ui.run() {
         log::error!("{e}");
     }
-    if let Some(app) = app::uninstall() {
+    if let Some(mut app) = app::uninstall() {
+        let next = app.take_next();
         app.shut_down();
+        if let Some(next) = next {
+            next.run();
+        }
     }
 }
 
@@ -110,6 +122,7 @@ fn connect(ui: &AppWindow) {
     shape::connect(ui);
     prefs::connect(ui);
     editor::connect(ui);
+    updates::connect(ui);
 
     let t = ui.global::<Toasts>();
     t.on_act(|id| with(move |a| a.act_toast(id)));
@@ -127,7 +140,6 @@ fn connect(ui: &AppWindow) {
     m.on_open_settings(|| with(|a| a.open_settings(a.ui.global::<Prefs>().get_tab())));
     m.on_stop_activity(|| with(App::stop_activity));
     m.on_set_filter(|f| with(move |a| a.set_filter(f)));
-    m.on_open_update(|| with(|a| platform::open_url(&a.update_url)));
     m.on_open_site(|| platform::open_url(app::SITE_URL));
     m.on_open_bot(|| platform::open_url(app::BOT_URL));
     m.on_reveal_output(|| with(App::open_output));
